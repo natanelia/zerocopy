@@ -73,13 +73,25 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     profile.lookupMs+=found-start;profile.materializeMs+=end-found;profile.count++;if(i!==undefined)profile.hits++;
     return value;
   };
-  function edit(s,{remove,upsert},packedPayloads=false,profile,columnBulk=false){
+  function edit(s,{remove,upsert},packedPayloads=false,profile,columnBulk=false,reuseDeletedSlots=false){
     let tick=profile?performance.now():0;
     const mark=name=>{if(profile){const now=performance.now();profile[name]=now-tick;tick=now;}};
     // Validate all user inputs and key collisions before allocating.
     const seen=new Set(),deletions=[],updates=[];
     for(const id of remove){const k=keyOf(id),i=lookup(s,id);if(i===undefined||seen.has(k))throw Error('invalid deletion');seen.add(k);deletions.push([k,i]);}
     for(const [id,row] of upsert){const k=checkRow(id,row);if(seen.has(k))throw Error('duplicate operation');seen.add(k);updates.push([k,lookup(s,id),row]);}
+    // Proof only: reuse slots deleted in this transaction, never from a mutable
+    // global free list. Old roots retain their original values via persistent lists.
+    const reused=new Set();
+    if(reuseDeletedSlots&&deletions.length){
+      let at=0;
+      for(const update of updates){
+        if(at===deletions.length)break;
+        if(update[1]!==undefined)continue;
+        const slot=deletions[at++][1];
+        update[1]=slot;reused.add(slot);
+      }
+    }
     mark('validateLookupMs');
     // A batch containing only new rows can append whole columns directly.
     // Validation, identity lookup and duplicate detection above remain identical.
@@ -123,10 +135,11 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       if(fresh)plans[r].append.push(v);
       else if(!Object.is(c[r].get(i),v))plans[r].patch.push([i,v]);
     };
-    for(const [,i] of deletions)write('occupied',i,false,false);
+    for(const [,i] of deletions)if(!reused.has(i))write('occupied',i,false,false);
     for(const [k,old,row] of updates){
       const fresh=old===undefined,i=fresh?next++:old;
       if(fresh){additions.push([k,i]);write('occupied',i,true,true);}
+      else if(reused.has(i))additions.push([k,i]);
       for(const f of fields){
         const r=f.root,v=row[f.name],present=v!==null;
         if(f.nullable)write(r+'p',i,present,fresh);

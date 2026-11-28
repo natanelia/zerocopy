@@ -657,3 +657,25 @@ No maintenance is 37–47% faster than scheduled on these bounded traces; initia
 ### Next gate: allocation pressure instead of fixed cadence
 
 Per-owner per-shard allocated used bytes immediately after build/repack are the reference. After edits choose at most one shard per owner at 1.5x relative growth, worst ratio first; update the reference only after repacking. 1.5 is a provisional screen above aggregate lower-churn growth (1.33–1.36), not a learned production threshold. Both owners can compact concurrently before the revision barrier; all measurement and selection overhead is charged. Used bytes are not exact reclaimable live bytes; fixed cardinality does not establish behavior under net growth, hard capacity budgets or allocation failure. Compare fixed cadence, adaptive, selective compacted JSON and duplicate fixed cadence A/A on light and heavy local/point-heavy workloads in both browsers; prior no-maintenance light data is context, not a paired control for this run. Four balanced rounds, same 100k, 96 revisions, four readers, retention and full correctness verification. Inspect actual counts, full cycle and answer p95, cold, current/peak tracked bytes and PSS. Reject if light still overcompacts or heavy tails/memory regress; no production threshold from this fixture. Main unchanged; #100 exact-head draft with empty formal reviews and existing deployment gate. Representative real map trace remains outstanding.
+
+
+## Allocation-pressure decision — Nov 29
+
+[Run 46196955806](https://github.com/natanelia/zerocopy/actions/runs/46196955806), exact head `066ae1dcb55cecaf72cb351fd61de1503a29c3e6`: eight successful jobs, 128/128 measured executions verified (four rounds per mode, warmup excluded). Recomputed medians from complete job-log JSON. Raw artifacts retained in that run. Fixed / adaptive / JSON / duplicate fixed A/A:
+
+| Engine/workload | Full cycle total (ms) | Full cycle p95 fixed → adaptive (ms) | Shards fixed → adaptive | Peak tracked retained/handoff bytes fixed → adaptive |
+|---|---:|---:|---:|---:|
+| Chromium local heavy | 3862.10 / 4032.54 / 4798.18 / 3883.36 | 94.10 → 117.63 | 16 → 34 | 334102032 → 396786556 |
+| Chromium point heavy | 4182.56 / 4599.80 / 4073.61 / 4181.30 | 110.31 → 129.36 | 16 → 40 | 334647428 → 350102636 |
+| Firefox local heavy | 3395.71 / 3682.67 / 6237.47 / 3453.05 | 90.34 → 114.85 | 16 → 34 | 334102032 → 396786556 |
+| Firefox point heavy | 4872.88 / 5795.47 / 5903.95 / 4822.42 | 131.50 → 174.66 | 16 → 40 | 334647428 → 350102636 |
+| Chromium local light | 2810.09 / 1860.11 / 3962.09 / 2820.17 | 75.28 → 49.98 | 16 → 0 | 185085980 → 109400184 |
+| Chromium point light | 2332.61 / 1577.75 / 2108.45 / 2339.92 | 69.58 → 46.13 | 16 → 2 | 189302500 → 119042644 |
+| Firefox local light | 3440.29 / 2032.04 / 6763.09 / 3384.09 | 99.07 → 50.00 | 16 → 0 | 185085980 → 109400184 |
+| Firefox point light | 2656.79 / 1634.94 / 2360.55 / 2644.17 | 83.24 → 43.56 | 16 → 2 | 189302500 → 119042644 |
+
+All 16 light pairs improve (median total 32–41% lower); all 16 heavy pairs regress (median total 4–19% higher, p95 17–33% higher). Light peak tracked arena bytes fall 37–41%, heavy peak increases 5–19%; final current heavy arena is lower, not peak. Whole-browser PSS includes verification and is not equivalent to arena memory. Reject 1.5x policy as default; preserve fixed cadence as heavy control and bounded no-maintenance as light control. Do not tune threshold repeatedly on this fixture. #100 formal reviews still empty and draft hold remains; main unchanged.
+
+### Next gate: eliminate some of the need for compaction, not another scheduling heuristic
+
+Current append-only row allocation leaves tombstones and unused variable-array ranges even when a single edit replaces rows. In a proof-only mode pair newly inserted keys with slots deleted in the same shard and transaction, in deletion order. Reuse existing array ranges only when lengths match (persistent list writes preserve older snapshots); otherwise append the new payload. No mutable global free list, no format changes, no reuse of previously deleted slots. Existing rows and unmatched insertions/deletions keep their original semantics. The direct bulk append fast path remains for batches without reusable slots; the reused path uses existing grouped column patches, which may cost more than append. Test same/unequal lengths, null/empty, old/fork/attached roots, unmatched edits and repack. Compare fixed cadence, identical fixed cadence with reuse, selective JSON, and fixed A/A across the existing heavy local/point-heavy 100k browser trace. Check total/tails, phase costs, final slot counts, current/peak tracked bytes, PSS and all historical digests. No claim of improvement until measured; no new production PR or deployment. A real trace and physical GPU remain outstanding.

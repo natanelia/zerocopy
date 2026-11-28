@@ -351,3 +351,26 @@ test('two-owner routing and selected repack preserve global shard order and reta
   for(const row of rows)assert.deepEqual(api.get(mode,first,row.id),row);
   assert.throws(()=>combinePublications(1,owners.map(o=>({rev:0,p:api.payload(local,o),usage:api.arenaUsage(o,local)}))),/revision/);
 });
+
+test('same-batch deleted slot reuse preserves historical roots, array ranges and unmatched edits',async()=>{
+  const old=schema.buildPacked([a,b,c]),reader=await schema.attach(structuredClone(schema.wire(old)));
+  const d={...a,id:'d',label:'新',xy:[9,8,7,6]},e={...c,id:'e',xy:[1,2]},b2={...b,xy:null};
+  const batch={remove:[a.id,'c'],upsert:[['d',d],['b',b2],['e',e]]};
+  const next=schema.edit(old,batch,true,undefined,true,true);
+  const plain=schema.edit(old,batch,true,undefined,true);
+  assert.equal(schema.slotCount(next),3);assert.equal(schema.slotCount(plain),5);
+  const attached=await schema.attach(structuredClone(schema.wire(next)),reader);
+  for(const row of [d,b2,e])assert.deepEqual(schema.get(attached,row.id),row);
+  for(const row of [a,b,c])assert.deepEqual(schema.get(reader,row.id),row);
+  assert.equal(schema.get(attached,a.id),undefined);assert.equal(schema.get(attached,'c'),undefined);
+  const f={...d,id:'f',xy:[]},g={...e,id:'g',xy:[3,4,5,6]};
+  const next2=schema.edit(next,{remove:['d'],upsert:[['f',f],['g',g]]},true,undefined,true,true);
+  assert.equal(schema.slotCount(next2),4);assert.deepEqual(schema.get(next2,'f'),f);assert.deepEqual(schema.get(next2,'g'),g);
+  const next3=schema.edit(next2,{remove:['f','g'],upsert:[]},true,undefined,true,true);
+  assert.equal(schema.size(next3),2);assert.equal(schema.get(next3,'f'),undefined);assert.equal(schema.get(next3,'g'),undefined);
+  assert.deepEqual(schema.get(next2,'f'),f);assert.deepEqual(schema.get(next,'d'),d);
+  const packed=schema.repack(next3,true);assert.equal(schema.slotCount(packed),2);
+  for(const row of [b2,e])assert.deepEqual(schema.get(packed,row.id),row);
+  assert.throws(()=>schema.edit(old,{remove:[a.id],upsert:[['b',{...b,value:NaN}]]},true,undefined,true,true),TypeError);
+  assert.deepEqual(schema.get(old,a.id),a);
+});
