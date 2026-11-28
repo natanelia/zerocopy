@@ -1,4 +1,4 @@
-name: Persistent schema 100k dedicated writer (proof only)
+name: Persistent schema 100k writer transfer (proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -44,7 +44,7 @@ jobs:
       - run: bun run build:wasm && bun run build:browser
       - run: bunx playwright install --with-deps ${{ matrix.engine }}
       - name: Dynamic schema and generation semantics
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs
+        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/writer-transport.test.mjs
       - name: Browser schema replay
         shell: bash
         run: |
@@ -52,11 +52,11 @@ jobs:
           mkdir -p columnar-results
           git rev-parse HEAD | tee columnar-results/commit.txt
           sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/dynamic-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.size }} 4 96 ${{ matrix.retention }} ${{ matrix.pattern }} mixed-writer-repack | tee columnar-results/raw.log
+          node proofs/persistent-columnar-table-20261127/dynamic-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.size }} 4 96 ${{ matrix.retention }} ${{ matrix.pattern }} mixed-writer-transfer | tee columnar-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-schema-dedicated-writer-${{ matrix.engine }}-${{ matrix.size }}-${{ matrix.pattern }}-hold${{ matrix.retention }}-${{ github.run_id }}
+          name: columnar-schema-writer-transfer-${{ matrix.engine }}-${{ matrix.size }}-${{ matrix.pattern }}-hold${{ matrix.retention }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn

@@ -1,13 +1,14 @@
 import {configureMemory} from '../../dist/shared.js';
 import {build,edit,payload,repack,shouldRepack,arenaUsage} from './schema-lane-runtime.mjs';
 import {lane,bounds,queryFor,matches,validate,equal,digest,mixedMode,mixedLane,mixedMetadata,mixedQuery,mixedMatches,validateMixed} from './lane-fixture.mjs';
+import {packRows,rowTransfers,packBatch,batchTransfers} from './writer-transport.mjs';
 const readerCount=4;
-function send(w,m){return new Promise((resolve,reject)=>{
+function send(w,m,transfer=[]){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>done(Error('worker timeout')),90000);
   function onmessage(e){done(e.data.error?Error(e.data.error):null,e.data);}
   function onerror(e){done(Error(e.message));}
   function done(err,result){clearTimeout(timer);w.removeEventListener('message',onmessage);w.removeEventListener('error',onerror);err?reject(err):resolve(result);}
-  w.addEventListener('message',onmessage);w.addEventListener('error',onerror);w.postMessage(m);
+  w.addEventListener('message',onmessage);w.addEventListener('error',onerror);w.postMessage(m,transfer);
 });}
 const percentile=(a,q)=>a.slice().sort((x,y)=>x-y)[Math.max(0,Math.ceil(a.length*q)-1)];
 // A changing tile window: replace 10% of rows every fourth revision at
@@ -46,12 +47,15 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
   const sumUsage=ids=>{const a=[...new Set(ids)].map(id=>lastUsage.get(id));return {used:a.reduce((s,x)=>s+x.used,0),capacity:a.reduce((s,x)=>s+x.capacity,0),arenas:a.length};};
   // A dedicated writer owns all mutable arenas for its entire lifetime.
   // The page relays only immutable wire roots; it never attaches as a writer.
-  const remote=mode.includes('-writer-');
+  const remote=mode.includes('-writer-'),packed=mode.includes('-transfer-');
   let nextId=n,owner,writer,initialPublication,currentUsage;
   const t0=performance.now();
   if(remote){
     writer=new Worker(new URL('./dynamic-writer.mjs',import.meta.url),{type:'module'});
-    try{initialPublication=await send(writer,{mode,rev:0,initial,maximumBytes});}
+    try{
+      if(packed){const wire=packRows(initial);initialPublication=await send(writer,{mode,rev:0,packedInitial:wire,maximumBytes},rowTransfers(wire));}
+      else initialPublication=await send(writer,{mode,rev:0,initial,maximumBytes});
+    }
     catch(error){writer.terminate();throw error;}
   }else owner=build(mode,initial);
   const buildMs=performance.now()-t0;
@@ -73,16 +77,20 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
       const probe=new Promise(resolve=>setTimeout(()=>resolve(performance.now()-queuedAt),0));
       const t=performance.now();
       const work={removed:b.remove.length,changed:b.upsert.length,scan:!!queries[0]};
-      let editMs=0,compactionMs=0,handoff=null,p,usage,mainMutationTaskMs=0,writerRoundTripMs=0,payloadMs=0;
+      let editMs=0,compactionMs=0,handoff=null,p,usage,mainMutationTaskMs=0,writerRoundTripMs=0,payloadMs=0,packMs=0,unpackMs=0;
       if(remote){
-        const d=performance.now(),pending=rev?send(writer,{mode,rev,b,work}):null;
+        const d=performance.now();let pending=null;
+        if(rev){
+          if(packed&&b.upsert.length>=256){const wire=packBatch(b);packMs=performance.now()-d;pending=send(writer,{mode,rev,packedBatch:wire,work},batchTransfers(wire));}
+          else pending=send(writer,{mode,rev,b,work});
+        }
         mainMutationTaskMs=performance.now()-d;
         const publication=rev?await pending:initialPublication;
         initialPublication=null;
         if(publication.rev!==rev)throw Error('writer revision mismatch');
         writerRoundTripMs=rev?performance.now()-d:0;
         const resume=performance.now();
-        ({editMs,compactionMs,payloadMs,p,usage}=publication);
+        ({editMs,compactionMs,payloadMs,p,usage,unpackMs=0}=publication);
         if(publication.before){
           updateUsage(publication.before);updateUsage(usage);
           handoff=sumUsage([...heldIds(),...publication.before.map(a=>a.id),...usage.map(a=>a.id)]);
@@ -116,7 +124,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
       updateUsage(usage);if(hold)heldArenas.set(rev,usage.map(x=>x.id));
       const retainedUsage=sumUsage([...heldIds(),...usage.map(x=>x.id)]);
       for(let i=0;i<replies.length;i++){const r=replies[i];equal(r.rev,rev,'revision');equal(r.size,n,'size');equal(r.points,expected[i].points,'points');equal(r.visible,expected[i].visible,'visible');}
-      events.push({rev,removed:b.remove.length,changed:b.upsert.length,mutationMs,editMs,mainMutationTaskMs,writerRoundTripMs,pageTaskDelayMs,editProfile,pointProfiles:replies.map(r=>r.pointProfile??null),compactionMs,handoff,retainedUsage,payloadMs,replyMs,editToAnswerMs:mutationMs+replyMs,firstElapsedMs:rev===0?performance.now()-initialWorkers:null,
+      events.push({rev,removed:b.remove.length,changed:b.upsert.length,mutationMs,editMs,mainMutationTaskMs,writerRoundTripMs,pageTaskDelayMs,packMs,unpackMs,editProfile,pointProfiles:replies.map(r=>r.pointProfile??null),compactionMs,handoff,retainedUsage,payloadMs,replyMs,editToAnswerMs:mutationMs+replyMs,firstElapsedMs:rev===0?performance.now()-initialWorkers:null,
         scan:!!queries[0],visibleRows:replies.reduce((s,r)=>s+(r.visible?.length??0),0),attachMs:Math.max(...replies.map(r=>r.attachMs)),pointMs:Math.max(...replies.map(r=>r.pointMs)),scanMs:Math.max(...replies.map(r=>r.scanMs)),memory:p.memory});
       // Verify each expiring root in all readers before releasing it. The same
       // lifetime and verification policy applies to every arm. This diagnostic
@@ -139,7 +147,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
     const peakRetainedUsed=Math.max(...events.map(e=>e.retainedUsage.used));
     const peakHandoffUsed=Math.max(peakRetainedUsed,...events.map(e=>e.handoff?.used??0));
     return {mode,n,retention,pattern,expiredVerified,verificationMs,buildMs,firstMs:events[0].firstElapsedMs,buildAndFirstMs:buildMs+events[0].firstElapsedMs,bulk:phaseStats(bulk),sparse:phaseStats(sparse),scanRevisions:timed.filter(e=>e.scan).length,totalEditToAnswerMs:timed.reduce((s,r)=>s+r.editToAnswerMs,0),
-      p95MainMutationTaskMs:percentile(timed.map(r=>r.mainMutationTaskMs),.95),maxMainMutationTaskMs:Math.max(...timed.map(r=>r.mainMutationTaskMs)),p95PageTaskDelayMs:percentile(timed.map(r=>r.pageTaskDelayMs),.95),maxPageTaskDelayMs:Math.max(...timed.map(r=>r.pageTaskDelayMs)),p95WriterRoundTripMs:percentile(timed.map(r=>r.writerRoundTripMs),.95),p95EditToAnswerMs:percentile(timed.map(r=>r.editToAnswerMs),.95),maxEditToAnswerMs:Math.max(...timed.map(r=>r.editToAnswerMs)),maxCompactionMs:Math.max(...timed.map(r=>r.compactionMs)),compactionEvents:timed.filter(r=>r.handoff).map(r=>({rev:r.rev,removed:r.removed,changed:r.changed,scan:r.scan,ms:r.compactionMs,editToAnswerMs:r.editToAnswerMs,used:r.memory.used,handoff:r.handoff.used})),p95PointMs:percentile(timed.map(r=>r.pointMs),.95),p95AttachMs:percentile(timed.map(r=>r.attachMs),.95),p95MutationMs:percentile(timed.map(r=>r.mutationMs),.95),p95ScanMs:percentile(timed.filter(r=>r.scan).map(r=>r.scanMs),.95),
+      p95MainMutationTaskMs:percentile(timed.map(r=>r.mainMutationTaskMs),.95),maxMainMutationTaskMs:Math.max(...timed.map(r=>r.mainMutationTaskMs)),p95PageTaskDelayMs:percentile(timed.map(r=>r.pageTaskDelayMs),.95),maxPageTaskDelayMs:Math.max(...timed.map(r=>r.pageTaskDelayMs)),p95WriterRoundTripMs:percentile(timed.map(r=>r.writerRoundTripMs),.95),totalPackMs:timed.reduce((s,r)=>s+r.packMs,0),totalUnpackMs:timed.reduce((s,r)=>s+r.unpackMs,0),totalWriterResidualMs:timed.reduce((s,r)=>s+(remote?r.writerRoundTripMs-r.packMs-r.unpackMs-r.editMs-r.compactionMs-r.payloadMs:0),0),p95EditToAnswerMs:percentile(timed.map(r=>r.editToAnswerMs),.95),maxEditToAnswerMs:Math.max(...timed.map(r=>r.editToAnswerMs)),maxCompactionMs:Math.max(...timed.map(r=>r.compactionMs)),compactionEvents:timed.filter(r=>r.handoff).map(r=>({rev:r.rev,removed:r.removed,changed:r.changed,scan:r.scan,ms:r.compactionMs,editToAnswerMs:r.editToAnswerMs,used:r.memory.used,handoff:r.handoff.used})),p95PointMs:percentile(timed.map(r=>r.pointMs),.95),p95AttachMs:percentile(timed.map(r=>r.attachMs),.95),p95MutationMs:percentile(timed.map(r=>r.mutationMs),.95),p95ScanMs:percentile(timed.filter(r=>r.scan).map(r=>r.scanMs),.95),
       attribution:mode.includes('-profile')?{
         bulk:bulk.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles})),
         sparse: sparse.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles}))
