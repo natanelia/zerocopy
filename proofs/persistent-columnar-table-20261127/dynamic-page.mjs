@@ -16,9 +16,10 @@ const percentile=(a,q)=>a.slice().sort((x,y)=>x-y)[Math.max(0,Math.ceil(a.length
 // similar map positions, with new unrelated keys and varied vertex lengths.
 // Other revisions move/insert/remove vertices without changing identity.
 function batch(rows,ids,rev,nextId,pattern,mixed){
-  const n=ids.length,replace=rev%4===0,count=replace?Math.floor(n/10):rev%6===0?25:1,remove=[],upsert=[];
+  const n=ids.length,replace=rev%4===0,count=replace?Math.max(1,Math.floor(n/(pattern.endsWith('-light')?100:10))):rev%6===0?25:1,remove=[],upsert=[];
   for(let j=0;j<count;j++){
-    const span=pattern==='local'?Math.floor(n/8):n,start=pattern==='local'?(Math.floor((rev-1)/24)%8)*span:0;
+    const local=pattern==='local'||pattern==='local-light';
+    const span=local?Math.floor(n/8):n,start=local?(Math.floor((rev-1)/24)%8)*span:0;
     const slot=start+((Math.imul(rev,8191)>>>0)+Math.floor(j*span/count))%span,id=ids[slot],old=rows.get(id);
     if(replace){
       const fresh=(mixed?mixedLane:lane)(nextId++),dx=old.left-fresh.left,dy=old.bottom-fresh.bottom;
@@ -73,7 +74,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
       for(const id of b.remove){rows.delete(id);dead.push(id);}for(const [id,r] of b.upsert)rows.set(id,r);
       const hold=rev===0||rev%24===0||rev===revisions;
       if(hold)retained.set(rev,{rows:new Map(rows),missing:dead.slice()});
-      const pointHeavy=pattern==='spread-point',scanNow=pointHeavy?(rev===0||rev%12===1):rev%3===0;
+      const pointHeavy=pattern==='spread-point'||pattern==='spread-point-light',scanNow=pointHeavy?(rev===0||rev%12===1):rev%3===0;
       const queries=workers.map((_,w)=>scanNow?(mixed?mixedQuery:queryFor)(n,rev,w):null);
       const pointIds=workers.map((_,w)=>[...b.remove.slice(0,8),...b.upsert.slice(0,8).map(([id])=>id),...Array.from({length:pointHeavy?128:8},(_,j)=>ids[(rev*997+w*103+j*7187)%n])]);
       const expected=queries.map((q,w)=>({points:pointIds[w].map(id=>rows.get(id)),visible:q?[...rows.values()].filter(r=>(mixed?mixedMatches:matches)(r,q)).map(mixed?validateMixed:validate).sort((a,b)=>a[0]-b[0]):null}));
@@ -91,7 +92,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
         if(rev){
           if(parallel){
             const groups=splitBatch(b),localMode=ownerMode(mode);
-            const selected=mode.includes('-paired-maintenance-')?pairedMaintenance(rev,parallelRepacks,work):(shouldRepack(mode,rev,{repacked:parallelRepacks},work)?[parallelRepacks%8]:[]);
+            const selected=mode.includes('-no-maintenance-')?[]:mode.includes('-paired-maintenance-')?pairedMaintenance(rev,parallelRepacks,work):(shouldRepack(mode,rev,{repacked:parallelRepacks},work)?[parallelRepacks%8]:[]);
             if(mode.includes('-deferred-')&&rev<revisions)deferredShards=selected;
             const inline=deferredShards.length?[]:selected;
             const requests=writerPool.map((w,i)=>{
