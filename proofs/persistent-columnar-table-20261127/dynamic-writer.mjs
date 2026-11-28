@@ -3,9 +3,18 @@
 import {configureMemory} from '../../dist/shared.js';
 import {build,edit,payload,repack,shouldRepack,arenaUsage,repackSelected} from './schema-lane-runtime.mjs';
 import {unpackRows,unpackBatch} from './writer-transport.mjs';
-let owner,mode,last=-1;
+let owner,mode,last=-1,lastMaintenance=-1;
 self.onmessage=({data:m})=>{
   try{
+    if(m.maintenance){
+      if(m.rev!==last||last<1||m.mode!==mode||!mode.includes('-half-')||!mode.includes('-deferred-')||lastMaintenance===last)throw Error('invalid maintenance revision');
+      const before=arenaUsage(owner,mode),a=performance.now();
+      owner=repackSelected(mode,owner,m.repackShard);
+      const compactionMs=performance.now()-a,t=performance.now(),p=payload(mode,owner),payloadMs=performance.now()-t;
+      lastMaintenance=last;
+      self.postMessage({rev:last,p,usage:arenaUsage(owner,mode),before,editMs:0,compactionMs,payloadMs,unpackMs:0});
+      return;
+    }
     if(m.rev!==last+1)throw Error('writer revision out of order');
     let editMs=0,compactionMs=0,unpackMs=0,before=null;
     if(m.rev===0){

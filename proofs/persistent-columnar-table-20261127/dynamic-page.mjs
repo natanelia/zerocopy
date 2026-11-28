@@ -84,15 +84,18 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
       const probe=new Promise(resolve=>setTimeout(()=>resolve(performance.now()-queuedAt),0));
       const t=performance.now();
       const work={removed:b.remove.length,changed:b.upsert.length,scan:!!queries[0]};
-      let editMs=0,compactionMs=0,handoff=null,p,usage,mainMutationTaskMs=0,writerRoundTripMs=0,payloadMs=0,packMs=0,unpackMs=0;
+      let editMs=0,compactionMs=0,handoff=null,p,usage,mainMutationTaskMs=0,writerRoundTripMs=0,payloadMs=0,packMs=0,unpackMs=0,deferredShards=[];
+      const previousReaderIds=currentUsage?.map(a=>a.id)??[];
       if(remote){
         const d=performance.now();let pending=null;
         if(rev){
           if(parallel){
             const groups=splitBatch(b),localMode=ownerMode(mode);
             const selected=mode.includes('-paired-maintenance-')?pairedMaintenance(rev,parallelRepacks,work):(shouldRepack(mode,rev,{repacked:parallelRepacks},work)?[parallelRepacks%8]:[]);
+            if(mode.includes('-deferred-')&&rev<revisions)deferredShards=selected;
+            const inline=deferredShards.length?[]:selected;
             const requests=writerPool.map((w,i)=>{
-              const globalShard=selected.find(shard=>shard%2===i);
+              const globalShard=inline.find(shard=>shard%2===i);
               const repackShard=globalShard===undefined?null:Math.floor(globalShard/2);
               const msg={mode:localMode,rev,work,repackShard};
               if(groups[i].upsert.length>=256){const wire=packBatch(groups[i]);return send(w,{...msg,packedBatch:wire},batchTransfers(wire));}
@@ -100,7 +103,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
             });
             packMs=performance.now()-d;
             pending=Promise.all(requests).then(parts=>{
-              const result=combinePublications(rev,parts);parallelRepacks+=selected.length;return result;
+              const result=combinePublications(rev,parts);parallelRepacks+=inline.length;return result;
             });
           }else if(packed&&b.upsert.length>=256){const wire=packBatch(b);packMs=performance.now()-d;pending=send(writer,{mode,rev,packedBatch:wire,work},batchTransfers(wire));}
           else pending=send(writer,{mode,rev,b,work});
@@ -138,14 +141,31 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
       }
       const mutationMs=performance.now()-t;
       const a=performance.now();
-      const replies=await Promise.all(workers.map((w,i)=>send(w,{mode,n,rev,wire:p.wire,query:queries[i],ids:pointIds[i],hold})));
-      const replyMs=performance.now()-a;
-      const pageTaskDelayMs=await probe;
+      const readerReply=Promise.all(workers.map((w,i)=>send(w,{mode,n,rev,wire:p.wire,query:queries[i],ids:pointIds[i],hold}))).then(replies=>({replies,replyMs:performance.now()-a}));
+      // Repacking allocates a new generation; readers keep immutable published roots.
+      const maintenance=deferredShards.length?Promise.all(writerPool.map((w,i)=>{
+        const shard=deferredShards.find(x=>x%2===i);
+        if(shard===undefined)throw Error('expected one shard per owner');
+        return send(w,{mode:ownerMode(mode),rev,maintenance:true,repackShard:Math.floor(shard/2)});
+      })).then(parts=>combinePublications(rev,parts)):Promise.resolve(null);
+      const [{replies,replyMs},compacted,pageTaskDelayMs]=await Promise.all([readerReply,maintenance,probe]);
+      const cycleMs=performance.now()-t;
       usage=remote?usage:arenaUsage(owner,mode);currentUsage=usage;
-      updateUsage(usage);if(hold)heldArenas.set(rev,usage.map(x=>x.id));
-      const retainedUsage=sumUsage([...heldIds(),...usage.map(x=>x.id)]);
+      updateUsage(usage);
+      let ownerUsage=usage;
+      if(compacted){
+        parallelRepacks+=deferredShards.length;
+        compactionMs=compacted.compactionMs;
+        ownerUsage=compacted.usage;
+        updateUsage(compacted.before);updateUsage(ownerUsage);
+        handoff=sumUsage([...heldIds(),...previousReaderIds,...usage.map(x=>x.id),...compacted.before.map(x=>x.id),...ownerUsage.map(x=>x.id)]);
+      }
+      if(hold)heldArenas.set(rev,usage.map(x=>x.id));
+      const retainedUsage=sumUsage([...heldIds(),...usage.map(x=>x.id),...ownerUsage.map(x=>x.id)]);
+      // Upper bound: previous readers may release before maintenance finishes.
+      const publicationPeakUsed=Math.max(handoff?.used??0,sumUsage([...previousReaderIds,...heldIds(),...usage.map(x=>x.id),...ownerUsage.map(x=>x.id)]).used);
       for(let i=0;i<replies.length;i++){const r=replies[i];equal(r.rev,rev,'revision');equal(r.size,n,'size');equal(r.points,expected[i].points,'points');equal(r.visible,expected[i].visible,'visible');}
-      events.push({rev,removed:b.remove.length,changed:b.upsert.length,mutationMs,editMs,mainMutationTaskMs,writerRoundTripMs,pageTaskDelayMs,packMs,unpackMs,editProfile,pointProfiles:replies.map(r=>r.pointProfile??null),compactionMs,handoff,retainedUsage,payloadMs,replyMs,editToAnswerMs:mutationMs+replyMs,firstElapsedMs:rev===0?performance.now()-initialWorkers:null,
+      events.push({rev,removed:b.remove.length,changed:b.upsert.length,cycleMs,publicationPeakUsed,deferred:deferredShards.length,mutationMs,editMs,mainMutationTaskMs,writerRoundTripMs,pageTaskDelayMs,packMs,unpackMs,editProfile,pointProfiles:replies.map(r=>r.pointProfile??null),compactionMs,handoff,retainedUsage,payloadMs,replyMs,editToAnswerMs:mutationMs+replyMs,firstElapsedMs:rev===0?performance.now()-initialWorkers:null,
         reusedShards:replies.reduce((s,r)=>s+(r.reusedShards??0),0),scan:!!queries[0],visibleRows:replies.reduce((s,r)=>s+(r.visible?.length??0),0),attachMs:Math.max(...replies.map(r=>r.attachMs)),pointMs:Math.max(...replies.map(r=>r.pointMs)),scanMs:Math.max(...replies.map(r=>r.scanMs)),memory:p.memory});
       // Verify each expiring root in all readers before releasing it. The same
       // lifetime and verification policy applies to every arm. This diagnostic
@@ -156,18 +176,20 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
         for(const r of await Promise.all(workers.map(w=>send(w,{expire:true,mode,history}))))equal(r.digests,expected,'expired full rows');
         retained.delete(oldRev);heldArenas.delete(oldRev);expiredVerified++;verificationMs+=performance.now()-v;
       }
-      events.at(-1).afterExpiryUsage=sumUsage([...heldIds(),...usage.map(x=>x.id)]);
+      events.at(-1).afterExpiryUsage=sumUsage([...heldIds(),...usage.map(x=>x.id),...ownerUsage.map(x=>x.id)]);
     }
     const history=[],expected=[];
     for(const [rev,r] of retained){const ids=[...r.rows.keys()].sort((a,b)=>a-b);history.push({rev,ids,missing:r.missing});expected.push([rev,await digest(ids.length,i=>r.rows.get(ids[i]))]);}
     for(const r of await Promise.all(workers.map(w=>send(w,{verify:true,mode,history}))))equal(r.digests,expected,'retained full rows');
     const timed=events.slice(1),bulk=timed.filter(e=>e.removed>0),sparse=timed.filter(e=>e.removed===0);
+    if(mode.includes('-deferred-')&&(!timed.some(e=>e.deferred===2)||timed.at(-1).deferred!==0||parallelRepacks!==16))throw Error('deferred proof cadence/drain mismatch');
     const phaseStats=group=>group.length?{count:group.length,totalMs:group.reduce((a,e)=>a+e.editToAnswerMs,0),p95EditMs:percentile(group.map(e=>e.editToAnswerMs),.95),p95MutationMs:percentile(group.map(e=>e.mutationMs),.95),p95PointMs:percentile(group.map(e=>e.pointMs),.95)}:null;
     const releaseReplies=await Promise.all(workers.map(w=>send(w,{release:true,mode,ids:history.at(-1).ids})));
     for(const r of releaseReplies)equal(r.digest,expected.at(-1)[1],'current after release');
     const peakRetainedUsed=Math.max(...events.map(e=>e.retainedUsage.used));
     const peakHandoffUsed=Math.max(peakRetainedUsed,...events.map(e=>e.handoff?.used??0));
     return {mode,n,retention,pattern,expiredVerified,verificationMs,buildMs,firstMs:events[0].firstElapsedMs,buildAndFirstMs:buildMs+events[0].firstElapsedMs,bulk:phaseStats(bulk),sparse:phaseStats(sparse),scanRevisions:timed.filter(e=>e.scan).length,totalEditToAnswerMs:timed.reduce((s,r)=>s+r.editToAnswerMs,0),
+      totalCycleMs:timed.reduce((s,e)=>s+e.cycleMs,0),p95CycleMs:percentile(timed.map(e=>e.cycleMs),.95),peakPublicationUpperBoundUsed:Math.max(...events.map(e=>e.publicationPeakUsed)),deferredEvents:timed.filter(e=>e.deferred).length,
       p95MainMutationTaskMs:percentile(timed.map(r=>r.mainMutationTaskMs),.95),maxMainMutationTaskMs:Math.max(...timed.map(r=>r.mainMutationTaskMs)),p95PageTaskDelayMs:percentile(timed.map(r=>r.pageTaskDelayMs),.95),maxPageTaskDelayMs:Math.max(...timed.map(r=>r.pageTaskDelayMs)),p95WriterRoundTripMs:percentile(timed.map(r=>r.writerRoundTripMs),.95),totalPackMs:timed.reduce((s,r)=>s+r.packMs,0),totalUnpackMs:timed.reduce((s,r)=>s+r.unpackMs,0),totalWriterResidualMs:parallel?null:timed.reduce((s,r)=>s+(remote?r.writerRoundTripMs-r.packMs-r.unpackMs-r.editMs-r.compactionMs-r.payloadMs:0),0),p95EditToAnswerMs:percentile(timed.map(r=>r.editToAnswerMs),.95),maxEditToAnswerMs:Math.max(...timed.map(r=>r.editToAnswerMs)),maxCompactionMs:Math.max(...timed.map(r=>r.compactionMs)),compactionEvents:timed.filter(r=>r.handoff).map(r=>({rev:r.rev,removed:r.removed,changed:r.changed,scan:r.scan,ms:r.compactionMs,editToAnswerMs:r.editToAnswerMs,used:r.memory.used,handoff:r.handoff.used})),reusedShardAttachments:timed.reduce((s,r)=>s+r.reusedShards,0),phaseTotals:Object.fromEntries(['mutationMs','editMs','compactionMs','payloadMs','replyMs','attachMs','pointMs','scanMs'].map(k=>[k,timed.reduce((s,r)=>s+r[k],0)])),p95PointMs:percentile(timed.map(r=>r.pointMs),.95),p95AttachMs:percentile(timed.map(r=>r.attachMs),.95),p95MutationMs:percentile(timed.map(r=>r.mutationMs),.95),p95ScanMs:percentile(timed.filter(r=>r.scan).map(r=>r.scanMs),.95),
       attribution:mode.includes('-profile')?{
         bulk:bulk.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles})),
