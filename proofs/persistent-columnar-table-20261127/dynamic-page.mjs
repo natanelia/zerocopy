@@ -92,7 +92,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
         if(rev){
           if(parallel){
             const groups=splitBatch(b),localMode=ownerMode(mode);
-            const selected=mode.includes('-no-maintenance-')?[]:mode.includes('-paired-maintenance-')?pairedMaintenance(rev,parallelRepacks,work):(shouldRepack(mode,rev,{repacked:parallelRepacks},work)?[parallelRepacks%8]:[]);
+            const selected=(mode.includes('-no-maintenance-')||mode.includes('-adaptive-'))?[]:mode.includes('-paired-maintenance-')?pairedMaintenance(rev,parallelRepacks,work):(shouldRepack(mode,rev,{repacked:parallelRepacks},work)?[parallelRepacks%8]:[]);
             if(mode.includes('-deferred-')&&rev<revisions)deferredShards=selected;
             const inline=deferredShards.length?[]:selected;
             const requests=writerPool.map((w,i)=>{
@@ -104,7 +104,7 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
             });
             packMs=performance.now()-d;
             pending=Promise.all(requests).then(parts=>{
-              const result=combinePublications(rev,parts);parallelRepacks+=inline.length;return result;
+              const result=combinePublications(rev,parts);parallelRepacks+=mode.includes('-adaptive-')?result.repackedShards.length:inline.length;return result;
             });
           }else if(packed&&b.upsert.length>=256){const wire=packBatch(b);packMs=performance.now()-d;pending=send(writer,{mode,rev,packedBatch:wire,work},batchTransfers(wire));}
           else pending=send(writer,{mode,rev,b,work});

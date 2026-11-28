@@ -27,7 +27,7 @@ export function combinePublications(rev,parts){
   const memory={used:parts.reduce((s,x)=>s+x.p.memory.used,0),capacity:parts.reduce((s,x)=>s+x.p.memory.capacity,0),slots:parts.reduce((s,x)=>s+x.p.memory.slots,0),coordinateSlots:null,free:0};
   // Independent phase maxima overlap; never subtract their sum from wall time.
   const max=k=>Math.max(...parts.map(x=>x[k]??0));
-  return {rev,p:{wire:{shards},memory},usage,before:before.length?before:null,editMs:max('editMs'),compactionMs:max('compactionMs'),payloadMs:max('payloadMs'),unpackMs:max('unpackMs'),ownerTimes:parts.map(({editMs,compactionMs,payloadMs,unpackMs})=>({editMs,compactionMs,payloadMs,unpackMs}))};
+  return {rev,p:{wire:{shards},memory},usage,before:before.length?before:null,editMs:max('editMs'),compactionMs:max('compactionMs'),payloadMs:max('payloadMs'),unpackMs:max('unpackMs'),repackedShards:parts.flatMap((x,i)=>x.repackedShard==null?[]:[x.repackedShard*2+i]),ownerTimes:parts.map(({editMs,compactionMs,payloadMs,unpackMs})=>({editMs,compactionMs,payloadMs,unpackMs}))};
 }
 
 // Proof policy: pair one shard per independent owner; prefer a bulk command
@@ -37,4 +37,19 @@ export function pairedMaintenance(rev,completed,work){
   if(!Number.isInteger(rev)||rev<0||!Number.isInteger(completed)||completed<0||completed%2!==0)throw Error('invalid maintenance state');
   const due=(completed+2)*6;
   return rev>=due||(rev>=due-2&&work?.removed>0)?[completed%8,(completed+1)%8]:[];
+}
+
+// Proof only: used bytes are allocation high-water marks, not live bytes.
+// Fixed-cardinality screen; select one shard per owner, highest pressure first.
+export function growthMaintenance(packed,used,ratio=1.5){
+  if(!Array.isArray(packed)||!Array.isArray(used)||packed.length!==used.length||
+      !Number.isFinite(ratio)||ratio<=1)throw Error('invalid growth state');
+  let selected=null,worst=ratio;
+  for(let i=0;i<used.length;i++){
+    if(!Number.isSafeInteger(packed[i])||packed[i]<=0||
+       !Number.isSafeInteger(used[i])||used[i]<packed[i])throw Error('invalid shard usage');
+    const growth=used[i]/packed[i];
+    if(growth>=ratio&&(selected===null||growth>worst)){selected=i;worst=growth;}
+  }
+  return selected;
 }

@@ -65,3 +65,15 @@ test('paired maintenance selects independent owners, honors a deadline and prese
     assert.equal(done,16);assert.deepEqual(counts,Array(8).fill(2));
   }
 });
+
+import {growthMaintenance} from './parallel-writer.mjs';
+test('growth maintenance observes allocated bytes, not revision cadence',()=>{
+  assert.equal(growthMaintenance([100,100],[130,149]),null);
+  assert.equal(growthMaintenance([100,100],[150,150]),0);
+  assert.equal(growthMaintenance([100,200],[150,400]),1);
+  assert.equal(growthMaintenance([100,200],[149,301]),1);
+  assert.equal(growthMaintenance([100,125],[100,125]),null);
+  assert.throws(()=>growthMaintenance([0],[10]),/invalid shard usage/);
+  assert.throws(()=>growthMaintenance([100],[99]),/invalid shard usage/);
+  assert.throws(()=>growthMaintenance([100,100],[200]),/invalid growth state/);
+});
