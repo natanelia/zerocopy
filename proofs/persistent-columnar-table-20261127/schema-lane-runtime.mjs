@@ -14,6 +14,20 @@ const shardCount=m=>m.includes('-eight-')?8:4,sharded=m=>m.includes('-shard-'),s
 const shardOf=(m,id)=>{if(!Number.isSafeInteger(id)||id<0)throw TypeError('invalid shard identity');return id%shardCount(m);};
 const cadence=m=>48/shardCount(m);
 const shardMode='schema-mixed-packed-column-bulk-range-repack48';
+// Proof-only trusted publisher identity: unchanged immutable shard objects
+// keep their token, changed/repacked roots receive a new token. No public wire
+// contract and no claim of authenticating arbitrary external descriptors.
+const shardStamps=new WeakMap();
+let publisherId,nextStamp=0;
+function stampFor(shard){
+  let stamp=shardStamps.get(shard);
+  if(stamp===undefined){
+    publisherId??=globalThis.crypto.randomUUID();
+    stamp=publisherId+':'+(++nextStamp);
+    shardStamps.set(shard,stamp);
+  }
+  return stamp;
+}
 export function build(m,rows){
   if(!sharded(m))return typed(m)?(m.includes('packed')?tableFor(m).buildPacked(rows):tableFor(m).build(rows)):base.build(m,rows);
   const groups=Array.from({length:shardCount(m)},()=>[]);
@@ -50,7 +64,7 @@ export function payload(m,o){
   if(sharded(m)){
     const parts=o.shards.map(s=>payload(shardMode,s));
     const sum=key=>parts.reduce((n,x)=>n+x.memory[key],0);
-    return {wire:{shards:parts.map(p=>p.wire)},memory:{used:sum('used'),capacity:sum('capacity'),slots:sum('slots'),coordinateSlots:null,free:0}};
+    return {wire:{shards:parts.map(p=>p.wire),...(m.includes('-reuse-')?{stamps:o.shards.map(stampFor)}:{})},memory:{used:sum('used'),capacity:sum('capacity'),slots:sum('slots'),coordinateSlots:null,free:0}};
   }
   if(!typed(m))return base.payload(m,o);
   const table=tableFor(m),wire=table.wire(o),a=wire.data.arenas;
@@ -59,9 +73,15 @@ export function payload(m,o){
 export async function attach(m,p,prev){
   if(!sharded(m))return typed(m)?tableFor(m).attach(p,prev):base.attach(m,p,prev);
   if(!Array.isArray(p.shards)||p.shards.length!==shardCount(m))throw Error('invalid shard wire');
-  const shards=[];
-  for(let i=0;i<shardCount(m);i++)shards.push(await attach(shardMode,p.shards[i],prev?.shards[i]));
-  return {shards};
+  const reuse=m.includes('-reuse-'),stamps=reuse?p.stamps:undefined;
+  if(reuse&&(!Array.isArray(stamps)||stamps.length!==shardCount(m)||stamps.some(s=>typeof s!=='string'||!s)||new Set(stamps).size!==stamps.length))throw Error('invalid shard stamps');
+  const shards=[];let reusedShards=0;
+  for(let i=0;i<shardCount(m);i++){
+    if(reuse&&prev?.stamps?.[i]===stamps[i]&&prev.shards[i]){
+      shards.push(prev.shards[i]);reusedShards++;
+    }else shards.push(await attach(shardMode,p.shards[i],prev?.shards[i]));
+  }
+  return {shards,stamps,reusedShards};
 }
 export function scan(m,s,q){
   if(sharded(m))return s.shards.flatMap(x=>scan(shardMode,x,q)).sort((a,b)=>a[0]-b[0]);

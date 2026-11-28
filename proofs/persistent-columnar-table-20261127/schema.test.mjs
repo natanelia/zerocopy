@@ -271,3 +271,44 @@ test('opt-in Float64 command views are copied into persistent columns before sou
   assert.throws(()=>typed.edit(fresh,{remove:[],upsert:[[a.id,{...a,xy:new Float64Array([NaN])}]]}),TypeError);
   assert.throws(()=>typed.buildPacked([{...a,xy:new Int32Array([1,2])}]),TypeError);
 });
+
+
+test('trusted unchanged shard stamps reuse only matching immutable roots',async()=>{
+  const api=await import('./schema-lane-runtime.mjs');
+  const {mixedLane,mixedQuery}=await import('./lane-fixture.mjs');
+  const mode='schema-mixed-packed-column-bulk-range-shard-stagger-quiet-eight-writer-transfer-views-reuse-repack48';
+  const rows=Array.from({length:64},(_,i)=>mixedLane(i));
+  const wire=o=>structuredClone(api.payload(mode,o).wire);
+  const old=api.build(mode,rows),first=await api.attach(mode,wire(old));
+  assert.equal(first.reusedShards,0);
+  const repeated=await api.attach(mode,wire(old),first);
+  assert.equal(repeated.reusedShards,8);
+  for(let i=0;i<8;i++)assert.equal(repeated.shards[i],first.shards[i]);
+  const changed={...rows[1],roadName:'changed 🌏',connections:[]};
+  let next=api.edit(mode,old,{remove:[],upsert:[[1,changed]]});
+  const second=await api.attach(mode,wire(next),first);
+  assert.equal(second.reusedShards,7);
+  assert.notEqual(second.shards[1],first.shards[1]);
+  assert.deepEqual(api.get(mode,second,1),changed);
+  const changed2={...rows[2],reviewed:!rows[2].reviewed};
+  next=api.edit(mode,next,{remove:[],upsert:[[2,changed2]]});
+  // Skipped publication and compaction both require changed roots to attach.
+  next=api.repack(mode,next,6,{removed:0,changed:1,scan:false});
+  const skipped=await api.attach(mode,wire(next),first);
+  assert.equal(skipped.reusedShards,5);
+  const fresh=await api.attach(mode,wire(next));
+  assert.equal(fresh.reusedShards,0);
+  for(const row of rows){
+    assert.deepEqual(api.get(mode,first,row.id),row);
+    assert.deepEqual(api.get(mode,skipped,row.id),api.get(mode,fresh,row.id));
+  }
+  assert.deepEqual(api.get(mode,skipped,1),changed);
+  assert.deepEqual(api.get(mode,skipped,2),changed2);
+  assert.deepEqual(api.scan(mode,skipped,mixedQuery(64,6,0)),api.scan(mode,fresh,mixedQuery(64,6,0)));
+  const unrelated=api.build(mode,rows);
+  const independent=await api.attach(mode,wire(unrelated),skipped);
+  assert.equal(independent.reusedShards,0);
+  assert.deepEqual(api.get(mode,independent,1),rows[1]);
+  const invalid=wire(next);invalid.stamps.pop();
+  await assert.rejects(api.attach(mode,invalid,skipped),/invalid shard stamps/);
+});
