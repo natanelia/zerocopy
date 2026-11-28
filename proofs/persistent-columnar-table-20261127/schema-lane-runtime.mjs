@@ -35,11 +35,11 @@ export function build(m,rows){
   return {repacked:0,shards:groups.map(group=>{resetMap();resetSharedList();return build(shardMode,group);})};
 }
 export function edit(m,o,b,profile){
-  if(!sharded(m))return typed(m)?tableFor(m).edit(o,b,m.includes('-bulk'),profile,m.includes('-column-bulk'),m.includes('-slot-reuse-')):base.edit(m,o,b);
+  if(!sharded(m))return typed(m)?tableFor(m).edit(o,b,m.includes('-bulk'),profile,m.includes('-column-bulk'),m.includes('-slotreuse-')):base.edit(m,o,b);
   const groups=Array.from({length:shardCount(m)},()=>({remove:[],upsert:[]}));
   for(const id of b.remove)groups[shardOf(m,id)].remove.push(id);
   for(const entry of b.upsert)groups[shardOf(m,entry[0])].upsert.push(entry);
-  return {...o,shards:o.shards.map((s,i)=>groups[i].remove.length||groups[i].upsert.length?edit(m.includes('-slot-reuse-')?shardMode.replace('-repack48','-slot-reuse-repack48'):shardMode,s,groups[i]):s)};
+  return {...o,shards:o.shards.map((s,i)=>groups[i].remove.length||groups[i].upsert.length?edit(m.includes('-slotreuse-')?shardMode.replace('-repack48','-slotreuse-repack48'):shardMode,s,groups[i]):s)};
 }
 export const get=(m,s,id,profile)=>sharded(m)?get(shardMode,s.shards[shardOf(m,id)],id,profile):typed(m)?tableFor(m).get(s,id,profile,m.includes('-direct-row')):base.get(m,s,id);
 export const size=(m,s)=>sharded(m)?s.shards.reduce((n,x)=>n+size(shardMode,x),0):typed(m)?tableFor(m).size(s):base.size(m,s);
