@@ -11,11 +11,11 @@ self.onmessage=({data:m})=>{
     if(m.rev===0){
       mode=m.mode;
       if(m.maximumBytes!==undefined)configureMemory({maximumBytes:m.maximumBytes});
-      const t=performance.now(),initial=m.packedInitial?unpackRows(m.packedInitial):m.initial;unpackMs=performance.now()-t;
+      const t=performance.now(),initial=m.packedInitial?unpackRows(m.packedInitial,mode.includes('-views-')):m.initial;unpackMs=performance.now()-t;
       owner=build(mode,initial);
     }else{
       if(m.mode!==mode)throw Error('writer mode mismatch');
-      const u=performance.now(),b=m.packedBatch?unpackBatch(m.packedBatch):m.b;unpackMs=performance.now()-u;
+      const u=performance.now(),b=m.packedBatch?unpackBatch(m.packedBatch,mode.includes('-views-')):m.b;unpackMs=performance.now()-u;
       const t=performance.now();owner=edit(mode,owner,b);editMs=performance.now()-t;
       if(shouldRepack(mode,m.rev,owner,m.work)){
         const a=performance.now();before=arenaUsage(owner,mode);

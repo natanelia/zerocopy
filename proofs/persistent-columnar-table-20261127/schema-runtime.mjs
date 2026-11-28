@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id)) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -29,7 +29,7 @@ export function compileSchema(definition, keyOf = id => String(id)) {
       const v=row[f.name];
       if(v===null&&f.nullable)continue;
       if(f.kind==='number')number(v);
-      else if(f.kind==='number[]'){if(!Array.isArray(v))throw TypeError('numeric array required');for(const x of v)number(x);}
+      else if(f.kind==='number[]'){if(!Array.isArray(v)&&!(allowFloat64Arrays&&v instanceof Float64Array))throw TypeError('numeric array required');for(const x of v)number(x);}
       else if(typeof v!==f.kind)throw TypeError('invalid field type');
     }
     if(typeof id==='number'&&!Number.isSafeInteger(id))throw TypeError('invalid numeric identity');

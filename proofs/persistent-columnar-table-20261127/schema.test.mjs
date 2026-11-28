@@ -249,3 +249,25 @@ test('quiet shard compaction respects deadlines and old roots for 4/8 shards',as
     assert.deepEqual(api.scan(mode,last,mixedQuery(32,96,0)),api.scan(mode,owner,mixedQuery(32,96,0)));
   }
 });
+
+test('opt-in Float64 command views are copied into persistent columns before source reuse',async()=>{
+  const typed=compileSchema({id:'string',label:'string?',value:'number?',flag:'boolean',xy:'number[]?'},undefined,{allowFloat64Arrays:true});
+  const buffer=new Float64Array([-0,2,3,4,5,6]);
+  const row={...a,xy:buffer.subarray(0,4)},second={...b,xy:buffer.subarray(4,4)};
+  assert.throws(()=>schema.buildPacked([row]),/numeric array required/);
+  const old=typed.buildPacked([row,second,c]),reader=await typed.attach(structuredClone(typed.wire(old)));
+  const row2={...a,xy:buffer.subarray(4,6)},d={...c,id:'d',xy:buffer.subarray(0,2)};
+  const next=typed.edit(old,{remove:['b'],upsert:[[a.id,row2],['d',d]]},true,undefined,true);
+  const e={...b,id:'e',xy:buffer.subarray(2,4)};
+  const fresh=typed.edit(next,{remove:[],upsert:[['e',e]]},true,undefined,true);
+  buffer.fill(99);
+  assert.deepEqual(typed.get(reader,a.id).xy,[0,2,3,4]);
+  assert.deepEqual(typed.get(reader,'b').xy,[]);
+  assert.equal(typed.get(reader,'c').xy,null);
+  assert.deepEqual(typed.get(next,a.id).xy,[5,6]);
+  assert.deepEqual(typed.get(next,'d').xy,[0,2]);
+  assert.deepEqual(typed.get(fresh,'e').xy,[3,4]);
+  assert.equal(typed.get(next,'e'),undefined);
+  assert.throws(()=>typed.edit(fresh,{remove:[],upsert:[[a.id,{...a,xy:new Float64Array([NaN])}]]}),TypeError);
+  assert.throws(()=>typed.buildPacked([{...a,xy:new Int32Array([1,2])}]),TypeError);
+});

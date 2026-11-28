@@ -22,3 +22,25 @@ test('batch keys, removals, new ids and empty updates survive transfer',()=>{
   const broken=packRows([row]);broken.fixed[10]=1e9;
   assert.throws(()=>unpackRows(broken),/range mismatch/);
 });
+
+test('view decoding reuses only the transferred command payload and preserves exact ranges',()=>{
+  const rows=[{...mixedLane(0),xy:[-0,2],connections:[]},{...mixedLane(1),xy:[3,4],connections:null},{...mixedLane(2),connections:[7,8]}];
+  const packed=packRows(rows),received=structuredClone(packed,{transfer:rowTransfers(packed)});
+  const views=unpackRows(received,true);
+  assert.equal(views[0].xy.buffer,received.xy.buffer);
+  assert.equal(views[1].xy.byteOffset,16);
+  assert.equal(views[0].connections.length,0);
+  assert.equal(views[1].connections,null);
+  assert.equal(views[2].connections.buffer,received.connections.buffer);
+  for(let i=0;i<rows.length;i++){
+    const row=views[i];
+    assert.deepEqual({...row,xy:Array.from(row.xy),connections:row.connections===null?null:Array.from(row.connections)},rows[i]);
+  }
+  const batch={remove:[8],upsert:[[9,rows[0]]],nextId:10};
+  const wire=packBatch(batch),copy=structuredClone(wire,{transfer:batchTransfers(wire)});
+  const decoded=unpackBatch(copy,true);
+  assert.equal(decoded.upsert[0][0],9);
+  assert.equal(decoded.upsert[0][1].xy.buffer,copy.rows.xy.buffer);
+  copy.rows.fixed[10]=1e9;
+  assert.throws(()=>unpackBatch(copy,true),/range mismatch/);
+});

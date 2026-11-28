@@ -19,13 +19,16 @@ export function packRows(rows){
   }
   return {fixed,xy,connections,labels};
 }
-export function unpackRows({fixed,xy,connections,labels}){
+export function unpackRows({fixed,xy,connections,labels},views=false){
+  // Optional proof-only views: the receiver owns the transferred command buffers.
+  // The schema consumes them synchronously and copies values into persistent columns.
+  const range=(a,start,count)=>{const slice=a.subarray(start,start+count);return views?slice:Array.from(slice);};
   if(fixed.length!==labels.length*stride)throw Error('row transport count mismatch');
   const rows=new Array(labels.length);let x=0,c=0;
   for(let i=0;i<rows.length;i++){
     const j=i*stride,n=fixed[j+10],k=fixed[j+11];
     if(!Number.isSafeInteger(n)||n<0||x+n>xy.length||!Number.isSafeInteger(k)||k< -1||c+Math.max(0,k)>connections.length)throw Error('row transport range mismatch');
-    rows[i]={id:fixed[j],kind:fixed[j+1],active:fixed[j+2]===1,left:fixed[j+3],bottom:fixed[j+4],right:fixed[j+5],top:fixed[j+6],xy:Array.from(xy.subarray(x,x+n)),roadName:labels[i],speedLimit:fixed[j+8]===0?null:fixed[j+9],reviewed:fixed[j+7]===1,connections:k<0?null:Array.from(connections.subarray(c,c+k))};
+    rows[i]={id:fixed[j],kind:fixed[j+1],active:fixed[j+2]===1,left:fixed[j+3],bottom:fixed[j+4],right:fixed[j+5],top:fixed[j+6],xy:range(xy,x,n),roadName:labels[i],speedLimit:fixed[j+8]===0?null:fixed[j+9],reviewed:fixed[j+7]===1,connections:k<0?null:range(connections,c,k)};
     x+=n;c+=Math.max(0,k);
   }
   if(x!==xy.length||c!==connections.length)throw Error('trailing row transport data');
@@ -38,8 +41,8 @@ export function packBatch(b){
   for(let i=0;i<rows.length;i++){keys[i]=b.upsert[i][0];rows[i]=b.upsert[i][1];}
   return {remove:Float64Array.from(b.remove),keys,rows:packRows(rows),nextId:b.nextId};
 }
-export function unpackBatch(b){
-  const rows=unpackRows(b.rows);if(rows.length!==b.keys.length)throw Error('key transport count mismatch');
+export function unpackBatch(b,views=false){
+  const rows=unpackRows(b.rows,views);if(rows.length!==b.keys.length)throw Error('key transport count mismatch');
   return {remove:Array.from(b.remove),upsert:rows.map((r,i)=>[b.keys[i],r]),nextId:b.nextId};
 }
 export const batchTransfers=b=>[...rowTransfers(b.rows),b.remove.buffer,b.keys.buffer];
