@@ -1,7 +1,7 @@
 // Proof only: never migrate writable arena handles across threads.
 // One owner processes strictly ordered edits and publishes read-only roots.
 import {configureMemory} from '../../dist/shared.js';
-import {build,edit,payload,repack,shouldRepack,arenaUsage} from './schema-lane-runtime.mjs';
+import {build,edit,payload,repack,shouldRepack,arenaUsage,repackSelected} from './schema-lane-runtime.mjs';
 import {unpackRows,unpackBatch} from './writer-transport.mjs';
 let owner,mode,last=-1;
 self.onmessage=({data:m})=>{
@@ -17,9 +17,9 @@ self.onmessage=({data:m})=>{
       if(m.mode!==mode)throw Error('writer mode mismatch');
       const u=performance.now(),b=m.packedBatch?unpackBatch(m.packedBatch,mode.includes('-views-')):m.b;unpackMs=performance.now()-u;
       const t=performance.now();owner=edit(mode,owner,b);editMs=performance.now()-t;
-      if(shouldRepack(mode,m.rev,owner,m.work)){
+      if(mode.includes('-half-')?m.repackShard!=null:shouldRepack(mode,m.rev,owner,m.work)){
         const a=performance.now();before=arenaUsage(owner,mode);
-        owner=repack(mode,owner,m.rev,m.work);
+        owner=mode.includes('-half-')?repackSelected(mode,owner,m.repackShard):repack(mode,owner,m.rev,m.work);
         compactionMs=performance.now()-a;
       }
     }

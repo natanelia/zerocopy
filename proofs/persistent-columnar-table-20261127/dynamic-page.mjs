@@ -2,6 +2,7 @@ import {configureMemory} from '../../dist/shared.js';
 import {build,edit,payload,repack,shouldRepack,arenaUsage} from './schema-lane-runtime.mjs';
 import {lane,bounds,queryFor,matches,validate,equal,digest,mixedMode,mixedLane,mixedMetadata,mixedQuery,mixedMatches,validateMixed} from './lane-fixture.mjs';
 import {packRows,rowTransfers,packBatch,batchTransfers} from './writer-transport.mjs';
+import {splitInitial,splitBatch,ownerMode,combinePublications} from './parallel-writer.mjs';
 const readerCount=4;
 function send(w,m,transfer=[]){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>done(Error('worker timeout')),90000);
@@ -48,15 +49,21 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
   // A dedicated writer owns all mutable arenas for its entire lifetime.
   // The page relays only immutable wire roots; it never attaches as a writer.
   const remote=mode.includes('-writer-'),packed=mode.includes('-transfer-');
-  let nextId=n,owner,writer,initialPublication,currentUsage;
+  const parallel=mode.includes('-parallel-');let nextId=n,owner,writer,writerPool=[],parallelRepacks=0,initialPublication,currentUsage;
   const t0=performance.now();
   if(remote){
-    writer=new Worker(new URL('./dynamic-writer.mjs',import.meta.url),{type:'module'});
+    if(parallel)writerPool=Array.from({length:2},()=>new Worker(new URL('./dynamic-writer.mjs',import.meta.url),{type:'module'}));
+    else writer=new Worker(new URL('./dynamic-writer.mjs',import.meta.url),{type:'module'});
     try{
-      if(packed){const wire=packRows(initial);initialPublication=await send(writer,{mode,rev:0,packedInitial:wire,maximumBytes},rowTransfers(wire));}
+      if(parallel){
+        const groups=splitInitial(initial),localMode=ownerMode(mode);
+        initialPublication=combinePublications(0,await Promise.all(writerPool.map((w,i)=>{
+          const wire=packRows(groups[i]);return send(w,{mode:localMode,rev:0,packedInitial:wire,maximumBytes},rowTransfers(wire));
+        })));
+      }else if(packed){const wire=packRows(initial);initialPublication=await send(writer,{mode,rev:0,packedInitial:wire,maximumBytes},rowTransfers(wire));}
       else initialPublication=await send(writer,{mode,rev:0,initial,maximumBytes});
     }
-    catch(error){writer.terminate();throw error;}
+    catch(error){writer?.terminate();for(const w of writerPool)w.terminate();throw error;}
   }else owner=build(mode,initial);
   const buildMs=performance.now()-t0;
   const initialWorkers=performance.now(),workers=Array.from({length:readerCount},()=>new Worker(new URL('./dynamic-worker.mjs',import.meta.url),{type:'module'}));
@@ -81,7 +88,20 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
       if(remote){
         const d=performance.now();let pending=null;
         if(rev){
-          if(packed&&b.upsert.length>=256){const wire=packBatch(b);packMs=performance.now()-d;pending=send(writer,{mode,rev,packedBatch:wire,work},batchTransfers(wire));}
+          if(parallel){
+            const groups=splitBatch(b),localMode=ownerMode(mode);
+            const selected=shouldRepack(mode,rev,{repacked:parallelRepacks},work)?parallelRepacks%8:null;
+            const requests=writerPool.map((w,i)=>{
+              const repackShard=selected!==null&&selected%2===i?Math.floor(selected/2):null;
+              const msg={mode:localMode,rev,work,repackShard};
+              if(groups[i].upsert.length>=256){const wire=packBatch(groups[i]);return send(w,{...msg,packedBatch:wire},batchTransfers(wire));}
+              return send(w,{...msg,b:groups[i]});
+            });
+            packMs=performance.now()-d;
+            pending=Promise.all(requests).then(parts=>{
+              const result=combinePublications(rev,parts);if(selected!==null)parallelRepacks++;return result;
+            });
+          }else if(packed&&b.upsert.length>=256){const wire=packBatch(b);packMs=performance.now()-d;pending=send(writer,{mode,rev,packedBatch:wire,work},batchTransfers(wire));}
           else pending=send(writer,{mode,rev,b,work});
         }
         mainMutationTaskMs=performance.now()-d;
@@ -147,11 +167,11 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
     const peakRetainedUsed=Math.max(...events.map(e=>e.retainedUsage.used));
     const peakHandoffUsed=Math.max(peakRetainedUsed,...events.map(e=>e.handoff?.used??0));
     return {mode,n,retention,pattern,expiredVerified,verificationMs,buildMs,firstMs:events[0].firstElapsedMs,buildAndFirstMs:buildMs+events[0].firstElapsedMs,bulk:phaseStats(bulk),sparse:phaseStats(sparse),scanRevisions:timed.filter(e=>e.scan).length,totalEditToAnswerMs:timed.reduce((s,r)=>s+r.editToAnswerMs,0),
-      p95MainMutationTaskMs:percentile(timed.map(r=>r.mainMutationTaskMs),.95),maxMainMutationTaskMs:Math.max(...timed.map(r=>r.mainMutationTaskMs)),p95PageTaskDelayMs:percentile(timed.map(r=>r.pageTaskDelayMs),.95),maxPageTaskDelayMs:Math.max(...timed.map(r=>r.pageTaskDelayMs)),p95WriterRoundTripMs:percentile(timed.map(r=>r.writerRoundTripMs),.95),totalPackMs:timed.reduce((s,r)=>s+r.packMs,0),totalUnpackMs:timed.reduce((s,r)=>s+r.unpackMs,0),totalWriterResidualMs:timed.reduce((s,r)=>s+(remote?r.writerRoundTripMs-r.packMs-r.unpackMs-r.editMs-r.compactionMs-r.payloadMs:0),0),p95EditToAnswerMs:percentile(timed.map(r=>r.editToAnswerMs),.95),maxEditToAnswerMs:Math.max(...timed.map(r=>r.editToAnswerMs)),maxCompactionMs:Math.max(...timed.map(r=>r.compactionMs)),compactionEvents:timed.filter(r=>r.handoff).map(r=>({rev:r.rev,removed:r.removed,changed:r.changed,scan:r.scan,ms:r.compactionMs,editToAnswerMs:r.editToAnswerMs,used:r.memory.used,handoff:r.handoff.used})),reusedShardAttachments:timed.reduce((s,r)=>s+r.reusedShards,0),phaseTotals:Object.fromEntries(['mutationMs','editMs','compactionMs','payloadMs','replyMs','attachMs','pointMs','scanMs'].map(k=>[k,timed.reduce((s,r)=>s+r[k],0)])),p95PointMs:percentile(timed.map(r=>r.pointMs),.95),p95AttachMs:percentile(timed.map(r=>r.attachMs),.95),p95MutationMs:percentile(timed.map(r=>r.mutationMs),.95),p95ScanMs:percentile(timed.filter(r=>r.scan).map(r=>r.scanMs),.95),
+      p95MainMutationTaskMs:percentile(timed.map(r=>r.mainMutationTaskMs),.95),maxMainMutationTaskMs:Math.max(...timed.map(r=>r.mainMutationTaskMs)),p95PageTaskDelayMs:percentile(timed.map(r=>r.pageTaskDelayMs),.95),maxPageTaskDelayMs:Math.max(...timed.map(r=>r.pageTaskDelayMs)),p95WriterRoundTripMs:percentile(timed.map(r=>r.writerRoundTripMs),.95),totalPackMs:timed.reduce((s,r)=>s+r.packMs,0),totalUnpackMs:timed.reduce((s,r)=>s+r.unpackMs,0),totalWriterResidualMs:parallel?null:timed.reduce((s,r)=>s+(remote?r.writerRoundTripMs-r.packMs-r.unpackMs-r.editMs-r.compactionMs-r.payloadMs:0),0),p95EditToAnswerMs:percentile(timed.map(r=>r.editToAnswerMs),.95),maxEditToAnswerMs:Math.max(...timed.map(r=>r.editToAnswerMs)),maxCompactionMs:Math.max(...timed.map(r=>r.compactionMs)),compactionEvents:timed.filter(r=>r.handoff).map(r=>({rev:r.rev,removed:r.removed,changed:r.changed,scan:r.scan,ms:r.compactionMs,editToAnswerMs:r.editToAnswerMs,used:r.memory.used,handoff:r.handoff.used})),reusedShardAttachments:timed.reduce((s,r)=>s+r.reusedShards,0),phaseTotals:Object.fromEntries(['mutationMs','editMs','compactionMs','payloadMs','replyMs','attachMs','pointMs','scanMs'].map(k=>[k,timed.reduce((s,r)=>s+r[k],0)])),p95PointMs:percentile(timed.map(r=>r.pointMs),.95),p95AttachMs:percentile(timed.map(r=>r.attachMs),.95),p95MutationMs:percentile(timed.map(r=>r.mutationMs),.95),p95ScanMs:percentile(timed.filter(r=>r.scan).map(r=>r.scanMs),.95),
       attribution:mode.includes('-profile')?{
         bulk:bulk.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles})),
         sparse: sparse.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles}))
       }:undefined,
       initial:events[0].memory,final:events.at(-1).memory,peakRetainedUsed,peakHandoffUsed,finalRetained:events.at(-1).afterExpiryUsage,compactions:timed.filter(e=>e.handoff).length,compactionMs:timed.reduce((s,e)=>s+e.compactionMs,0),releasedCurrentOnly:sumUsage(currentUsage.map(a=>a.id)),events,digests:expected,verified:true};
-  }finally{for(const w of workers)w.terminate();writer?.terminate();}
+  }finally{for(const w of workers)w.terminate();writer?.terminate();for(const w of writerPool)w.terminate();}
 }

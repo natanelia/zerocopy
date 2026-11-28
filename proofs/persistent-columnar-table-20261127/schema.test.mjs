@@ -312,3 +312,42 @@ test('trusted unchanged shard stamps reuse only matching immutable roots',async(
   const invalid=wire(next);invalid.stamps.pop();
   await assert.rejects(api.attach(mode,invalid,skipped),/invalid shard stamps/);
 });
+
+
+test('two-owner routing and selected repack preserve global shard order and retained roots',async()=>{
+  const api=await import('./schema-lane-runtime.mjs');
+  const {splitInitial,splitBatch,ownerMode,combinePublications}=await import('./parallel-writer.mjs');
+  const {mixedLane,mixedQuery}=await import('./lane-fixture.mjs');
+  const mode='schema-mixed-packed-column-bulk-range-shard-stagger-quiet-eight-writer-transfer-views-parallel-repack48',local=ownerMode(mode);
+  const rows=Array.from({length:64},(_,i)=>mixedLane(i)),groups=splitInitial(rows);
+  let owners=groups.map(g=>api.build(local,g)),baseline=api.build(mode,rows);
+  const publication=(rev,oldUsage)=>combinePublications(rev,owners.map((o,i)=>({rev,p:api.payload(local,o),usage:api.arenaUsage(o,local),before:oldUsage?.[i]??null})));
+  const first=await api.attach(mode,structuredClone(publication(0).p.wire));
+  let current=first;
+  const expected=new Map(rows.map(r=>[r.id,r]));
+  let repacked=0;
+  for(let rev=1;rev<=96;rev++){
+    const id=rev%64||64,row={...expected.get(id),reviewed:!expected.get(id).reviewed};
+    const b=rev===1?{remove:[0],upsert:[[id,row],[64,mixedLane(64)]]}:{remove:[],upsert:[[id,row]]};
+    for(const removed of b.remove)expected.delete(removed);for(const [k,v] of b.upsert)expected.set(k,v);
+    const groups=splitBatch(b);owners=owners.map((o,i)=>groups[i].remove.length||groups[i].upsert.length?api.edit(local,o,groups[i]):o);
+    baseline=api.edit(mode,baseline,b);
+    let oldUsage=null;
+    const work={removed:b.remove.length,changed:b.upsert.length,scan:rev%3===0};
+    if(api.shouldRepack(mode,rev,{repacked},work)){
+      const s=repacked%8,i=s%2;
+      oldUsage=[];oldUsage[i]=api.arenaUsage(owners[i],local);
+      owners[i]=api.repackSelected(local,owners[i],Math.floor(s/2));
+      baseline=api.repack(mode,baseline,rev,work);repacked++;
+    }
+    const combined=publication(rev,oldUsage);
+    current=await api.attach(mode,structuredClone(combined.p.wire),current);
+    assert.equal(api.size(mode,current),64);
+    for(const [id,row] of expected)assert.deepEqual(api.get(mode,current,id),row);
+    assert.equal(api.get(mode,current,0),undefined);
+    assert.deepEqual(api.scan(mode,current,mixedQuery(64,rev,0)),api.scan(mode,baseline,mixedQuery(64,rev,0)));
+  }
+  assert.equal(repacked,16);
+  for(const row of rows)assert.deepEqual(api.get(mode,first,row.id),row);
+  assert.throws(()=>combinePublications(1,owners.map(o=>({rev:0,p:api.payload(local,o),usage:api.arenaUsage(o,local)}))),/revision/);
+});

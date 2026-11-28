@@ -11,7 +11,7 @@ const tableFor=m=>mixedMode(m)?mixedTable:table;
 // shard, never a physical slot. Global reset is only for this isolated writer
 // when allocating a fresh shard; existing roots retain their own arena.
 const shardCount=m=>m.includes('-eight-')?8:4,sharded=m=>m.includes('-shard-'),stagger=m=>m.includes('-shard-stagger-'),quiet=m=>m.includes('-quiet-');
-const shardOf=(m,id)=>{if(!Number.isSafeInteger(id)||id<0)throw TypeError('invalid shard identity');return id%shardCount(m);};
+const shardOf=(m,id)=>{if(!Number.isSafeInteger(id)||id<0)throw TypeError('invalid shard identity');return (m.includes('-half-')?Math.floor(id/2):id)%shardCount(m);};
 const cadence=m=>48/shardCount(m);
 const shardMode='schema-mixed-packed-column-bulk-range-repack48';
 // Proof-only trusted publisher identity: unchanged immutable shard objects
@@ -58,6 +58,12 @@ export function repack(m,o,rev,work){
   if(!shouldRepack(m,rev,o,work))throw Error('unexpected shard repack');
   const selected=o.repacked%shardCount(m);
   return {repacked:o.repacked+1,shards:o.shards.map((s,i)=>!stagger(m)||selected===i?repack(shardMode,s):s)};
+}
+// Explicit local shard selection for the two-owner proof; the coordinator
+// alone decides the global compaction schedule.
+export function repackSelected(m,o,selected){
+  if(!m.includes('-half-')||!Number.isInteger(selected)||selected<0||selected>=shardCount(m))throw Error('invalid owner shard');
+  return {...o,shards:o.shards.map((s,i)=>i===selected?repack(shardMode,s):s)};
 }
 export const arenaUsage=(o,m)=>sharded(m)?o.shards.flatMap(s=>arenaUsage(s,shardMode)):typed(m)?tableFor(m).arenaUsage(o):base.arenaUsage(o,m);
 export function payload(m,o){
