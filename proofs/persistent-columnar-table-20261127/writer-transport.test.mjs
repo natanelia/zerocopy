@@ -44,3 +44,24 @@ test('view decoding reuses only the transferred command payload and preserves ex
   copy.rows.fixed[10]=1e9;
   assert.throws(()=>unpackBatch(copy,true),/range mismatch/);
 });
+
+import {pairedMaintenance} from './parallel-writer.mjs';
+test('paired maintenance selects independent owners, honors a deadline and preserves cadence',()=>{
+  assert.deepEqual(pairedMaintenance(9,0,{removed:100}),[]);
+  assert.deepEqual(pairedMaintenance(10,0,{removed:100}),[0,1]);
+  assert.deepEqual(pairedMaintenance(11,0,{removed:0}),[]);
+  assert.deepEqual(pairedMaintenance(12,0,{removed:0}),[0,1]);
+  assert.deepEqual(pairedMaintenance(13,2,{removed:100}),[]);
+  assert.deepEqual(pairedMaintenance(100,8,{removed:0}),[0,1]);
+  assert.throws(()=>pairedMaintenance(12,1,{removed:0}),/invalid maintenance state/);
+  for(const pattern of ['bulk','sparse']){
+    let done=0;const counts=Array(8).fill(0);
+    for(let rev=1;rev<=96;rev++){
+      const picked=pairedMaintenance(rev,done,{removed:pattern==='bulk'&&rev%4===0?100:0});
+      assert(picked.length===0||picked[0]%2!==picked[1]%2);
+      for(const id of picked)counts[id]++;
+      done+=picked.length;
+    }
+    assert.equal(done,16);assert.deepEqual(counts,Array(8).fill(2));
+  }
+});

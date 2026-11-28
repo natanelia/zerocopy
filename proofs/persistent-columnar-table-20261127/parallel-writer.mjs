@@ -29,3 +29,12 @@ export function combinePublications(rev,parts){
   const max=k=>Math.max(...parts.map(x=>x[k]??0));
   return {rev,p:{wire:{shards},memory},usage,before:before.length?before:null,editMs:max('editMs'),compactionMs:max('compactionMs'),payloadMs:max('payloadMs'),unpackMs:max('unpackMs'),ownerTimes:parts.map(({editMs,compactionMs,payloadMs,unpackMs})=>({editMs,compactionMs,payloadMs,unpackMs}))};
 }
+
+// Proof policy: pair one shard per independent owner; prefer a bulk command
+// within two revisions of the deadline, but do not starve maintenance.
+// The average budget remains one shard per six revisions.
+export function pairedMaintenance(rev,completed,work){
+  if(!Number.isInteger(rev)||rev<0||!Number.isInteger(completed)||completed<0||completed%2!==0)throw Error('invalid maintenance state');
+  const due=(completed+2)*6;
+  return rev>=due||(rev>=due-2&&work?.removed>0)?[completed%8,(completed+1)%8]:[];
+}

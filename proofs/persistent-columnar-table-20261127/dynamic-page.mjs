@@ -2,7 +2,7 @@ import {configureMemory} from '../../dist/shared.js';
 import {build,edit,payload,repack,shouldRepack,arenaUsage} from './schema-lane-runtime.mjs';
 import {lane,bounds,queryFor,matches,validate,equal,digest,mixedMode,mixedLane,mixedMetadata,mixedQuery,mixedMatches,validateMixed} from './lane-fixture.mjs';
 import {packRows,rowTransfers,packBatch,batchTransfers} from './writer-transport.mjs';
-import {splitInitial,splitBatch,ownerMode,combinePublications} from './parallel-writer.mjs';
+import {splitInitial,splitBatch,ownerMode,combinePublications,pairedMaintenance} from './parallel-writer.mjs';
 const readerCount=4;
 function send(w,m,transfer=[]){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>done(Error('worker timeout')),90000);
@@ -90,16 +90,17 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
         if(rev){
           if(parallel){
             const groups=splitBatch(b),localMode=ownerMode(mode);
-            const selected=shouldRepack(mode,rev,{repacked:parallelRepacks},work)?parallelRepacks%8:null;
+            const selected=mode.includes('-paired-maintenance-')?pairedMaintenance(rev,parallelRepacks,work):(shouldRepack(mode,rev,{repacked:parallelRepacks},work)?[parallelRepacks%8]:[]);
             const requests=writerPool.map((w,i)=>{
-              const repackShard=selected!==null&&selected%2===i?Math.floor(selected/2):null;
+              const globalShard=selected.find(shard=>shard%2===i);
+              const repackShard=globalShard===undefined?null:Math.floor(globalShard/2);
               const msg={mode:localMode,rev,work,repackShard};
               if(groups[i].upsert.length>=256){const wire=packBatch(groups[i]);return send(w,{...msg,packedBatch:wire},batchTransfers(wire));}
               return send(w,{...msg,b:groups[i]});
             });
             packMs=performance.now()-d;
             pending=Promise.all(requests).then(parts=>{
-              const result=combinePublications(rev,parts);if(selected!==null)parallelRepacks++;return result;
+              const result=combinePublications(rev,parts);parallelRepacks+=selected.length;return result;
             });
           }else if(packed&&b.upsert.length>=256){const wire=packBatch(b);packMs=performance.now()-d;pending=send(writer,{mode,rev,packedBatch:wire,work},batchTransfers(wire));}
           else pending=send(writer,{mode,rev,b,work});
@@ -172,6 +173,6 @@ export async function run(mode,n,revisions=96,retention=2,pattern='spread',maxim
         bulk:bulk.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles})),
         sparse: sparse.map(e=>({rev:e.rev,edit:e.editProfile,points:e.pointProfiles}))
       }:undefined,
-      initial:events[0].memory,final:events.at(-1).memory,peakRetainedUsed,peakHandoffUsed,finalRetained:events.at(-1).afterExpiryUsage,compactions:timed.filter(e=>e.handoff).length,compactionMs:timed.reduce((s,e)=>s+e.compactionMs,0),releasedCurrentOnly:sumUsage(currentUsage.map(a=>a.id)),events,digests:expected,verified:true};
+      initial:events[0].memory,final:events.at(-1).memory,peakRetainedUsed,peakHandoffUsed,finalRetained:events.at(-1).afterExpiryUsage,compactions:timed.filter(e=>e.handoff).length,compactedShards:parallel?parallelRepacks:undefined,compactionMs:timed.reduce((s,e)=>s+e.compactionMs,0),releasedCurrentOnly:sumUsage(currentUsage.map(a=>a.id)),events,digests:expected,verified:true};
   }finally{for(const w of workers)w.terminate();writer?.terminate();for(const w of writerPool)w.terminate();}
 }
