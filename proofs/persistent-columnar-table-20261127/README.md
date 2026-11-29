@@ -963,3 +963,26 @@ Decision: reject general steady-state editor speedup/default promotion on this s
 ### Indexed replay attribution (unverified) — Nov 30
 
 After 46306765033, instrument the same indexed controls to distinguish initWorker from schema dictionary reconstruction and shape/padding validation, and owner validation/lookup, payload sizing, planning, column application and index writes. Preserve the existing bulk append fast path when diagnostics are requested (previous profile callers retain their fallback); scalar patches are unchanged and labelled separately. Count changed vs total wire descriptors outside timed command windows; descriptor equality is diagnostic only, not authorization to skip validation or reuse a wrapper. Retain JSON A/A, same fixture, 10k/100k, four readers, six balanced rounds, all historical and viewport verification. Timer calls and retained diagnostics perturb timings, particularly sub-ms phases; use only for coarse attribution, not speedup claims. No public API change or main change. Existing read-only bounded workflow; only this branch push triggers the diagnostic.
+
+
+## Indexed replay attribution decision — Nov 30
+
+[Run 46317559116](https://github.com/natanelia/zerocopy/actions/runs/46317559116), exact head `94af84981548c67c20a72fe195dffc452e82431e`: all four jobs passed. Parsed complete JSON trial rows from job logs: 18 measured trials per browser/size (six per arm, warmups excluded), 72 total, all verified. Raw artifacts: [Chromium 10k](https://github.com/natanelia/zerocopy/actions/runs/46317559116/artifacts/15332886121), [Firefox 10k](https://github.com/natanelia/zerocopy/actions/runs/46317559116/artifacts/15332352805), [Chromium 100k](https://github.com/natanelia/zerocopy/actions/runs/46317559116/artifacts/15332906551), [Firefox 100k](https://github.com/natanelia/zerocopy/actions/runs/46317559116/artifacts/15333006727).
+
+| Metric (JSON -> schema, ms; medians of per-trial sums over 36 commands) | Chromium 10k | Firefox 10k | Chromium 100k | Firefox 100k |
+|---|---:|---:|---:|---:|
+| Command total | 61.71 -> 74.66 | 44.26 -> 53.58 | 179.83 -> 187.17 | 53.14 -> 64.63 |
+| JSON A/A command total (control) | 61.82 | 43.61 | 178.57 | 58.65 |
+| Owner write | 2.50 -> 5.18 | 1.80 -> 4.84 | 2.65 -> 6.87 | 1.62 -> 5.08 |
+| Slowest-reader attach | 8.33 -> 13.39 | 5.73 -> 9.96 | 16.23 -> 23.13 | 5.93 -> 13.20 |
+| Slowest-reader initWorker | 7.38 -> 12.70 | 5.01 -> 7.71 | 14.51 -> 22.53 | 4.88 -> 9.71 |
+| Schema dictionary only | 0.23 | 0.60 | 0.20 | 3.30 |
+| Schema shape validation only | 0.32 | 0.59 | 0.26 | 0.61 |
+| Schema mutation planning only | 0.68 | 0.65 | 0.57 | 0.77 |
+| Schema column application | 2.01 | 2.38 | 1.64 | 2.46 |
+
+Independent per-command maxima and medians are not additive critical-path attribution. Instrumentation perturbs sub-ms timings; these are diagnostics, not performance proof. Typical edit changes 3 of 21 descriptors: metadata 1, drag/insert-vertex 3, delete 2, insert/undo-delete about 20. Source audit: initWorker creates fresh per-payload Arena/WASM instances and collection wrappers, not just a schema dictionary; registry and used bounds must remain snapshot-correct. Reusing wrappers based only on arena ID/root equality is unsafe for copied/replaced arenas and dependency graphs. Prior shard-reuse experiment did not meet total-time gate. Do not add a descriptor identity cache or skip validation for a few milliseconds of potential savings; owner writes are also small in absolute terms. Keep current implementation experimental.
+
+### Next bounded qualification: owner-seeded cold spatial index
+
+The robust benefit remaining from 46306765033 is cold startup, but both storage arms built a local index by reading the entire stored dataset independently in each reader. Real importers may already have normalized bounding boxes. Test a stronger JSON baseline that packs seven spatial fields once from the same normalized input, into an immutable-by-protocol shared Float64Array, and hydrates the identical existing worker-local grid without scanning serialized records. Include the pack in owner build time, send only at initial revision, release after first replies, and use the existing incremental changed-ID update path thereafter. This is proof-only trusted import input; it neither makes a shared mutable index nor proposes a production wire/API contract. Compare unseeded JSON, seeded JSON, seeded JSON A/A, seeded schema, 10k/100k and Chromium/Firefox, eight balanced rounds, four actual readers, 36 commands, final exact index field checks plus prior retained snapshot/viewport verification. No per-command diagnostic timers/descriptor serialization. Include seed bytes, pack time, first query, command p95 and sampled PSS; no precomputed work outside the cold timer. If cold columnar advantage disappears, qualify it only for workloads where data must be read as columns, not ordinary indexed editors. No production trace, GPU, 1M or default claim. Main remains 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, #100 draft at 172839f20b24392d96ba21723fd300efa2e5ee8b with no formal reviews or unresolved threads; no scope-matched approval, production PR, merge, or publication.

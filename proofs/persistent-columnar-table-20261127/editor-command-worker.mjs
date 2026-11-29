@@ -1,5 +1,5 @@
 import {attach,get,scan,size,pointMetadata,spatialRows} from './schema-lane-runtime.mjs';
-import {ViewportIndex,spatialFields} from './editor-viewport-index.mjs';
+import {ViewportIndex,spatialFields,hydrateSpatialSeed} from './editor-viewport-index.mjs';
 import {digest,mixedMatches,validateMixed} from './lane-fixture.mjs';
 let current,revision=-1,request=-1;
 const held=new Map();
@@ -15,6 +15,16 @@ self.onmessage=async ({data:m})=>{
         for(const id of missing)if(get(m.mode,s,id)!==undefined)throw Error('deleted identity resurrected');
         digests.push([step,await digest(ids.length,i=>get(m.mode,s,ids[i]))]);
       }
+      // Final editor state restores the original logical content. Compare the
+      // entire current index projection with the stored snapshot outside timing.
+      let indexedCount=0;
+      for(const row of spatialRows(m.mode,current)){
+        const stored=index.rows.get(row.id);
+        if(!row.active){if(stored)throw Error('inactive index row');continue;}
+        indexedCount++;
+        if(!stored||spatialFields.some(f=>stored.row[f]!==row[f]))throw Error('index row mismatch '+row.id);
+      }
+      if(indexedCount!==index.rows.size)throw Error('index row count');
       self.postMessage({digests});return;
     }
     if(m.step!==request+1)throw Error('request sequence');
@@ -25,7 +35,13 @@ self.onmessage=async ({data:m})=>{
     }else if(!current||revision!==m.revision)throw Error('stale reader');
     const attached=performance.now();
     if(m.indexed){
-      if(!index){index=new ViewportIndex();for(const row of spatialRows(m.mode,current))index.upsert(row);}
+      if(!index){
+        index=new ViewportIndex();
+        if(m.spatialSeed!==undefined){
+          if(m.revision!==0)throw Error('seed revision');
+          hydrateSpatialSeed(index,m.spatialSeed,size(m.mode,current));
+        }else for(const row of spatialRows(m.mode,current))index.upsert(row);
+      }
       else if(m.wire){for(const id of m.changedIds){const row=get(m.mode,current,id);if(row===undefined)index.remove(id);else index.upsert(Object.fromEntries(spatialFields.map(f=>[f,row[f]])));}}
     }
     const indexed=performance.now();

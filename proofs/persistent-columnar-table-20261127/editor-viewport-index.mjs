@@ -3,6 +3,25 @@
 // directly, never through this mutable index. Cache is bounded by visible work.
 const fields=['id','left','bottom','right','top','active','kind'];
 export {fields as spatialFields};
+// Proof-only seed from the same trusted normalized import rows. A shared
+// buffer avoids four copies; no writer mutates it after publication.
+export function packSpatialSeed(rows){
+  const values=new Float64Array(new SharedArrayBuffer(rows.length*fields.length*8));
+  let i=0;
+  for(const r of rows){
+    values[i++]=r.id;values[i++]=r.left;values[i++]=r.bottom;
+    values[i++]=r.right;values[i++]=r.top;values[i++]=r.active?1:0;values[i++]=r.kind;
+  }
+  return values;
+}
+export function hydrateSpatialSeed(index,values,count){
+  if(!(values instanceof Float64Array)||!(values.buffer instanceof SharedArrayBuffer)||values.length!==count*fields.length)throw Error('invalid spatial seed');
+  for(let i=0;i<values.length;i+=fields.length){
+    const id=values[i],left=values[i+1],bottom=values[i+2],right=values[i+3],top=values[i+4],active=values[i+5],kind=values[i+6];
+    if(!Number.isSafeInteger(id)||!Number.isSafeInteger(kind)||(active!==0&&active!==1)||![left,bottom,right,top].every(Number.isFinite))throw Error('invalid seed row');
+    index.upsert({id,left,bottom,right,top,active:active===1,kind});
+  }
+}
 export class ViewportIndex {
   constructor(cell=64,cacheLimit=4096){this.cell=cell;this.cacheLimit=cacheLimit;this.cells=new Map();this.rows=new Map();this.overflow=new Set();this.cache=new Map();}
   keys(r){

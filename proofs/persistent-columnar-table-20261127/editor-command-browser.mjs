@@ -21,21 +21,22 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:6,commands:36,retention:3,cpu:cpus()[0]?.model,diagnostic:'instrumented indexed replay; attribution only, not speedup proof',rows:[]};
-const modes=['schema-indexed','json-indexed','json-indexed-control'];
-const forward=Array.from({length:3},(_,i)=>modes.map((_,j)=>modes[(i+j)%3]));
+const report={engine,n,rounds:8,commands:36,retention:3,cpu:cpus()[0]?.model,diagnostic:'owner-seeded cold spatial index; matched indexed incremental replay',rows:[]};
+const modes=['json-indexed','json-seeded','json-seeded-control','schema-seeded'];
+const forward=Array.from({length:4},(_,i)=>[0,1,3,2].map(j=>modes[(i+j)%4]));
 const orders=forward.flatMap(o=>[o,[...o].reverse()]);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function install({dir,arm,n}){
   const {configureMemory}=await import('/dist/shared.js');
   const {build,edit,payload,get,size,patchScalars,pointFields}=await import(dir+'/schema-lane-runtime.mjs');
   const {mixedLane,mixedMatches,validateMixed,bounds,equal,digest}=await import(dir+'/lane-fixture.mjs');
+  const {packSpatialSeed}=await import(dir+'/editor-viewport-index.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
   const json=arm.startsWith('json-'),mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const initial=Array.from({length:n},(_,i)=>mixedLane(i));
   const observations=[],events=[];
-  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={},previousDescriptors;
+  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={},seedMs=0,seedBytes=0;
   function ask(w,m){
     return new Promise((resolve,reject)=>{
       const sent=performance.now();let postMs;
@@ -84,14 +85,13 @@ async function install({dir,arm,n}){
     const needsScan=c.type!=='select'&&c.type!=='metadata'&&c.type!=='reject';
     return workers.map((_,w)=>needsScan?{left:x,bottom:y-3,right:x+37,top:y+17,kind:(area+w)%4,reviewedOnly:false,minimumSpeed:0}:null);
   }
-  async function step(i){
+  async function step(i,spatialSeed){
     const started=performance.now();
     const c=command(i,id=>get(mode,owner,id),state);
     const prepared=performance.now(),changed=c.remove.length+c.upsert.length>0;
-    const editProfile=changed&&!json?{preserveBulk:true}:null;
     if(changed){
-      if(c.type==='metadata'&&!json){editProfile.path='scalar';owner=patchScalars(mode,owner,c.upsert.map(([id,r])=>[id,{reviewed:r.reviewed}]));}
-      else owner=edit(mode,owner,c,editProfile);
+      if(c.type==='metadata'&&!json){owner=patchScalars(mode,owner,c.upsert.map(([id,r])=>[id,{reviewed:r.reviewed}]));}
+      else owner=edit(mode,owner,c);
     }
     const written=performance.now();
     let wire;
@@ -99,24 +99,21 @@ async function install({dir,arm,n}){
     const published=performance.now(),qs=queries(c),hold=[0,5,36].includes(i);
     const ids=workers.map((_,w)=>[c.target,c.id??c.target,n+3,...Array.from({length:8},(_,j)=>(c.target+w*17+j*7)%n)]);
     const geometryId=['select','drag','insert-vertex','undo-delete','insert-lane','restore'].includes(c.type)?c.target:null;
-    const replies=await Promise.all(workers.map((w,j)=>ask(w,{mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,diagnostic:true,changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]})));
+    const replies=await Promise.all(workers.map((w,j)=>ask(w,{mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,spatialSeed,changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]})));
     const answered=performance.now();
-    let descriptorCounts=null;
-    if(wire){
-      const next=Object.fromEntries(Object.entries(wire.data.structures).map(([name,d])=>[name,JSON.stringify(d)]));
-      descriptorCounts={total:Object.keys(next).length,changed:Object.keys(next).filter(name=>next[name]!==previousDescriptors?.[name]).length,arenas:wire.data.arenas.length};
-      previousDescriptors=next;
-    }
     const ownerRows=c.upsert.map(([id])=>get(mode,owner,id));
     for(const id of c.remove)if(get(mode,owner,id)!==undefined)throw Error('owner delete failed');
     observations.push({i,c,qs,ids,geometryId,hold,revision,replies,ownerRows,ownerSize:size(mode,owner)});
     if(i===0){firstMs=answered-started;initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits}));}
-    else events.push({step:i,command:c.type,revision,changed,editProfile,descriptorCounts,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
+    else events.push({step:i,command:c.type,revision,changed,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
       readers:replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,loaded:a.loaded,hits:a.hits}))});
   }
   globalThis.phaseTrial={
-    async cold(){const t=performance.now();owner=build(mode,initial);buildMs=performance.now()-t;
-      workers=Array.from({length:4},()=>new Worker(dir+'/editor-command-worker.mjs',{type:'module'}));await step(0);},
+    async cold(){const t=performance.now();owner=build(mode,initial);
+      let seed;
+      if(arm.includes('seeded')){const start=performance.now();seed=packSpatialSeed(initial);seedMs=performance.now()-start;seedBytes=seed.byteLength;}
+      buildMs=performance.now()-t;
+      workers=Array.from({length:4},()=>new Worker(dir+'/editor-command-worker.mjs',{type:'module'}));await step(0,seed);},
     async edits(){for(let i=1;i<=36;i++)await step(i);},
     async verify(){
       const expected=new Map(initial.map(r=>[r.id,r])),s={},history=[],hashes=[],dead=new Set();
@@ -143,7 +140,7 @@ async function install({dir,arm,n}){
       const ids=[...expected.keys()].sort((a,b)=>a-b);
       equal(await digest(ids.length,i=>get(mode,owner,ids[i])),hashes.at(-1)[1],'final owner');
       equal(hashes[0][1],hashes.at(-1)[1],'restored content');
-      return {arm,n,buildMs,firstMs,firstReaders,initialUsed,finalUsed,events,verified:true,verifiedSnapshots:12};
+      return {arm,n,buildMs,seedMs,seedBytes,firstMs,firstReaders,initialUsed,finalUsed,events,verified:true,verifiedSnapshots:12};
     },
     release(){for(const w of workers)w.terminate();workers=[];observations.length=0;return {ownerRetained:!!owner};}
   };
