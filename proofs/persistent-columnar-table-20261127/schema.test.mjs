@@ -374,3 +374,42 @@ test('same-batch deleted slot reuse preserves historical roots, array ranges and
   assert.throws(()=>schema.edit(old,{remove:[a.id],upsert:[['b',{...b,value:NaN}]]},true,undefined,true,true),TypeError);
   assert.deepEqual(schema.get(old,a.id),a);
 });
+
+
+test('packed occupancy: partial words, deletes, mixed edits, forks, attachments, compaction and empty roots',async()=>{
+  const definition={id:'number',value:'number?',xy:'number[]?'};
+  const plain=compileSchema(definition),packed=compileSchema(definition,undefined,{packedOccupancy:true});
+  const row=id=>({id,value:id%3?null:id,xy:id%2?[id,0]:[]});
+  for(const n of [0,1,31,32,33,63,64,65]){
+    const rows=Array.from({length:n},(_,i)=>row(i));
+    let a=plain.buildPacked(rows),b=packed.buildPacked(rows);
+    const old=b,oldReader=await packed.attach(structuredClone(packed.wire(b)));
+    const check=(x,y)=>{
+      assert.equal(plain.slotCount(x),packed.slotCount(y));assert.equal(plain.size(x),packed.size(y));
+      for(let i=0;i<plain.slotCount(x);i++)assert.equal(packed.isLive(y,i),plain.isLive(x,i));
+      for(let id=0;id<n+40;id++)assert.deepEqual(packed.get(y,id),plain.get(x,id));
+    };
+    check(a,b);await assert.rejects(plain.attach(packed.wire(b)),/schema mismatch/);
+    const batches=[
+      {remove:rows.filter(r=>r.id%11===0).map(r=>r.id),upsert:Array.from({length:34},(_,i)=>[n+i,row(n+i)])},
+      {remove:[n+31],upsert:[[n+1,{...row(n+1),xy:null}],[n+34,row(n+34)]]},
+      {remove:[n+32],upsert:[]}
+    ];
+    let reader=oldReader;
+    for(const batch of batches){
+      a=plain.edit(a,batch,true,undefined,true);b=packed.edit(b,batch,true,undefined,true);
+      reader=await packed.attach(structuredClone(packed.wire(b)),reader);check(a,b);check(a,reader);
+      for(const r of rows)assert.deepEqual(packed.get(oldReader,r.id),r);
+    }
+    const fork=packed.edit(old,{remove:[],upsert:[[n,row(n)]]});
+    assert.deepEqual(packed.get(fork,n),row(n));assert.equal(packed.get(old,n),undefined);
+    a=plain.repack(a,true);b=packed.repack(b,true);check(a,b);
+    const attached=await packed.attach(structuredClone(packed.wire(b)),reader);check(a,attached);
+    for(const r of rows)assert.deepEqual(packed.get(oldReader,r.id),r);
+    const ids=Array.from({length:n+35},(_,i)=>i).filter(i=>packed.get(b,i)!==undefined);
+    b=packed.repack(packed.edit(b,{remove:ids,upsert:[]}),true);
+    assert.equal(packed.slotCount(b),0);assert.equal(packed.size(b),0);
+    assert.equal(packed.slotCount(await packed.attach(structuredClone(packed.wire(b)))),0);
+    assert.deepEqual(packed.get(packed.build([row(1)]),1),row(1));
+  }
+});

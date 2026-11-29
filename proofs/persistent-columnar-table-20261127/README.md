@@ -717,3 +717,19 @@ Reuse increases growth 69%/77% despite no net new slots; scattered metadata path
 ### Next bounded gate: packed persistent occupancy
 
 Use existing SharedList numeric storage with 32-bit unsigned bit words, grouped mutations per word, and append-only row IDs. Component-only comparison of the exact six 10% deletion/replacement bursts against boolean list and duplicate boolean A/A, at both shard and full sizes. Six balanced rounds after warmup, per-revision allocated used/capacity, build, mutation, sequential scan (including boolean iterator control), and 4096 point checks; verify every slot and retained revisions through a real Node reader worker. No production schema integration, no format change, no claim of end-to-end gains. Bit enumeration is not the full viewport filter. If component wins beyond noise, integrate only after point/scan tradeoffs and full browser workflows including old/new root handoff, compaction and memory are tested. Do not repeat previous broad screens. Main and #100 draft/publication hold unchanged.
+
+
+## Packed occupancy component decision — Nov 29
+
+[Run 46215540831](https://github.com/natanelia/zerocopy/actions/runs/46215540831), exact head `747e1013ec2612399518da1c066ef0c60c70bcc5`, supersedes the failed iterator run. Two successful jobs, 36 measured cases, six balanced rounds per size/mode, all slot and retained worker checks passed. Recomputed from complete job-log JSON; [12.5k artifact](https://github.com/natanelia/zerocopy/actions/runs/46215540831/artifacts/15291422229), [100k artifact](https://github.com/natanelia/zerocopy/actions/runs/46215540831/artifacts/15291627649).
+
+| Rows | Final used bytes boolean → packed | Sum mutation medians (ms) | Sum scan medians (ms) | Sum point medians (ms) |
+|---|---:|---:|---:|---:|
+| 12500 | 750928 → 90424 | 3.560 → 1.952 | 4.647 → 1.604 | 2.645 → 2.847 |
+| 100000 | 6237568 → 240840 | 17.253 → 9.285 | 13.047 → 4.720 | 2.081 → 2.081 |
+
+Packed wins all 12 paired mutation and scan comparisons. Median paired ratios at 12.5k/100k: mutation .555/.524, scan .301/.336, point 1.070/.977; point wins only 1/6 and 3/6. Boolean A/A mutation .942/1.022, scan .875/1.100, point 1.033/.860. Final used is occupancy-only in an isolated arena (88.0%/96.1% lower), including all allocated history, not whole schema memory or resident memory. At 100k, allocation growth is 5,358,848 → 149,664 B. No browser or whole-application speedup claim.
+
+### Next gate: integrated occupancy only
+
+Opt-in proof mode stores packed numeric occupancy, derives exact slots from the ID column, groups word patches and uses one word read per 32 slots in viewport scans. Distinct proof wire signature; preserve baseline boolean representation. Test partial words, deletion-only and mixed batches, old/fork/read-only roots, empty and repacked roots. Run same 100k heavy local/point four-reader browser workload with two independent writers, fixed compaction, selective JSON and A/A. Check full row digests, total and tail latency, peak arena bytes and sampled PSS, point cost and snapshot handoff. No production API or default. Main unchanged; #100 review/publication hold unchanged. Representative real trace and physical GPU remain outstanding.

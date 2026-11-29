@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -12,9 +12,9 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   });
   const idField=fields.find(f=>f.name==='id');
   if(!idField||idField.nullable||!['number','string'].includes(idField.kind))throw TypeError('id required');
-  const signature=JSON.stringify(fields.map(f=>[f.name,f.kind,f.nullable]));
+  const signature=JSON.stringify(fields.map(f=>[f.name,f.kind,f.nullable]))+(packedOccupancy?'|occupancy32':'');
   const byName=new Map(fields.map(f=>[f.name,f]));
-  const kinds={occupied:'boolean'};
+  const kinds={occupied:packedOccupancy?'number':'boolean'};
   for(const f of fields){
     if(f.nullable)kinds[f.root+'p']='boolean';
     if(f.kind==='number[]'){kinds[f.root]='number';kinds[f.root+'n']='number';kinds[f.root+'a']='number';}
@@ -36,8 +36,33 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     const key=keyOf(id);if(typeof key!=='string')throw TypeError('invalid key');return key;
   }
   const empty=()=>({index:new SharedMap('number'),columns:Object.fromEntries(roots.map(r=>[r,new SharedList(kinds[r])]))});
-  const slotCount=s=>s.columns.occupied.size;
-  const isLive=(s,i)=>s.columns.occupied.get(i)===true;
+  const slotCount=s=>packedOccupancy?s.columns[idField.root].size:s.columns.occupied.size;
+  const mask=n=>n===32?0xffffffff:(2**n-1)>>>0;
+  const occupancyWord=(s,w)=>s.columns.occupied.get(w)>>>0;
+  const isLive=(s,i)=>packedOccupancy?i>=0&&i<slotCount(s)&&((occupancyWord(s,Math.floor(i/32))>>>(i%32))&1)===1:s.columns.occupied.get(i)===true;
+  function denseWords(n){
+    const words=new Float64Array(Math.ceil(n/32));words.fill(0xffffffff);
+    if(n%32)words[words.length-1]=mask(n%32);
+    return words;
+  }
+  // Group old-word changes and append complete new words, preserving old roots.
+  function updateOccupancy(list,oldN,removed,added){
+    const patches=new Map(),newN=oldN+added,oldWords=Math.ceil(oldN/32),newWords=Math.ceil(newN/32);
+    const current=w=>patches.has(w)?patches.get(w):list.get(w)>>>0;
+    for(const i of removed){
+      const w=Math.floor(i/32);patches.set(w,(current(w)&~(1<<(i%32)))>>>0);
+    }
+    if(added&&oldN%32){
+      const w=oldWords-1,end=Math.min(32,newN-w*32);
+      patches.set(w,(current(w)|(mask(end)&~mask(oldN%32)))>>>0);
+    }
+    if(patches.size)list=measured('occupied','patch',list,()=>list.setMany(Array.from(patches)));
+    if(newWords>oldWords){
+      const extra=denseWords(newN-oldWords*32);
+      list=measured('occupied','append',list,()=>list.pushMany(extra));
+    }
+    return list;
+  }
   function lookup(s,id){
     const i=s.index.get(keyOf(id));if(i===undefined)return undefined;
     if(!isLive(s,i)||s.columns[idField.root].get(i)!==id)throw Error('slot identity mismatch');return i;
@@ -118,8 +143,9 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         lengths[f.root]=length;
       }
       const c=s.columns,values=packFreshRows(rows,lengths,c),columns={...c};
-      if(deletions.length)columns.occupied=measured('occupied','patch',columns.occupied,()=>columns.occupied.setMany(deletions.map(([,i])=>[i,false])));
-      for(const r of roots)if(values[r].length)columns[r]=measured(r,'append',columns[r],()=>columns[r].pushMany(values[r]));
+      if(packedOccupancy)columns.occupied=updateOccupancy(c.occupied,slotCount(s),deletions.map(([,i])=>i),updates.length);
+      else if(deletions.length)columns.occupied=measured('occupied','patch',columns.occupied,()=>columns.occupied.setMany(deletions.map(([,i])=>[i,false])));
+      for(const r of roots)if((!packedOccupancy||r!=='occupied')&&values[r].length)columns[r]=measured(r,'append',columns[r],()=>columns[r].pushMany(values[r]));
       const next=slotCount(s),additions=updates.map(([k],i)=>[k,next+i]);
       let index=s.index;
       if(deletions.length)index=measured('index','delete',index,()=>index.deleteMany(deletions.map(x=>x[0])));
@@ -143,6 +169,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     mark('sizePayloadMs');
     let next=slotCount(s);const additions=[];
     const write=(r,i,v,fresh)=>{
+      if(packedOccupancy&&r==='occupied')return;
       if(fresh)plans[r].append.push(v);
       else if(!Object.is(c[r].get(i),v))plans[r].patch.push([i,v]);
     };
@@ -180,6 +207,12 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     for(const r of roots){
       const start=profile?performance.now():0;
       const p=plans[r],packed=payloads.get(r);let col=c[r];
+      if(packedOccupancy&&r==='occupied'){
+        col=updateOccupancy(col,slotCount(s),deletions.filter(([,i])=>!reused.has(i)).map(([,i])=>i),next-slotCount(s));
+        columns[r]=col;
+        if(profile)profile.columns[r]={ms:performance.now()-start,patch:deletions.length-reused.size,append:next-slotCount(s)};
+        continue;
+      }
       if(p.patch.length)col=measured(r,'patch',col,()=>col.setMany(p.patch));
       if(packed){
         if(packed.at!==packed.values.length)throw Error('packed append length mismatch');
@@ -215,8 +248,8 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   }
   function packFreshRows(rows,lengths,existing){
     const n=rows.length;
-    const values=Object.fromEntries(roots.map(r=>[r,kinds[r]==='number'?new Float64Array(r.endsWith('a')?lengths[r.slice(0,-1)]:n):new Array(n)]));
-    values.occupied.fill(true);
+    const values=Object.fromEntries(roots.map(r=>[r,packedOccupancy&&r==='occupied'?denseWords(n):kinds[r]==='number'?new Float64Array(r.endsWith('a')?lengths[r.slice(0,-1)]:n):new Array(n)]));
+    if(!packedOccupancy)values.occupied.fill(true);
     for(const f of fields){
       const r=f.root;let at=0;
       const base=f.kind==='number[]'?(existing?.[r+'a'].size??0):0;
@@ -270,8 +303,8 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         if(!Number.isSafeInteger(lengths[r]))throw RangeError('array capacity');
       }
     }
-    const values=Object.fromEntries(roots.map(r=>[r,kinds[r]==='number'?new Float64Array(r.endsWith('a')?lengths[r.slice(0,-1)]:n):new Array(n)]));
-    values.occupied.fill(true);
+    const values=Object.fromEntries(roots.map(r=>[r,packedOccupancy&&r==='occupied'?denseWords(n):kinds[r]==='number'?new Float64Array(r.endsWith('a')?lengths[r.slice(0,-1)]:n):new Array(n)]));
+    if(!packedOccupancy)values.occupied.fill(true);
     for(const f of fields){
       const r=f.root;let at=0;
       // Copy adjacent source payloads as one range, but preserve destination
@@ -306,10 +339,11 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   async function attach(p,previous){
     if(p.signature!==signature)throw TypeError('schema mismatch');
     const attached=await initWorker(p.data,{previous:previous?.attached});
-    const columns=Object.fromEntries(roots.map(r=>[r,attached[r]])),n=columns.occupied.size;
-    for(const r of roots){if(!columns[r]||columns[r].type!==kinds[r]||(!r.endsWith('a')&&columns[r].size!==n))throw Error('column shape mismatch');}
+    const columns=Object.fromEntries(roots.map(r=>[r,attached[r]])),n=columns[idField.root]?.size;
+    for(const r of roots){if(!columns[r]||columns[r].type!==kinds[r]||(!r.endsWith('a')&&columns[r].size!==(packedOccupancy&&r==='occupied'?Math.ceil(n/32):n)))throw Error('column shape mismatch');}
+    if(packedOccupancy&&n%32&&((columns.occupied.get(columns.occupied.size-1)>>>0)&~mask(n%32)))throw Error('occupancy padding');
     return {attached,index:attached.index,columns};
   }
-  return {build,buildPacked,repack,edit,get,rowAt,readAt,slotCount,isLive,wire,attach,size:s=>s.index.size,
+  return {build,buildPacked,repack,edit,get,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
     arenaUsage:s=>wire(s).data.arenas.map(a=>({id:a.id,used:a.used,capacity:a.memory.buffer.byteLength}))};
 }

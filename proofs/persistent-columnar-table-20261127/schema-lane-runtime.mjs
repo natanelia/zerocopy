@@ -6,14 +6,16 @@ import {key,matches,validate,mixedMode,mixedMatches,validateMixed} from './lane-
 const table=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]'},key);
 const mixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true});
 const typed=m=>m.startsWith('schema-');
-const tableFor=m=>mixedMode(m)?mixedTable:table;
+const packedOcc=m=>m.includes('-occupancy32-');
+const packedMixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true,packedOccupancy:true});
+const tableFor=m=>packedOcc(m)?packedMixedTable:mixedMode(m)?mixedTable:table;
 // Independent map/list arena pairs. Numeric fixture ids choose a stable
 // shard, never a physical slot. Global reset is only for this isolated writer
 // when allocating a fresh shard; existing roots retain their own arena.
 const shardCount=m=>m.includes('-eight-')?8:4,sharded=m=>m.includes('-shard-'),stagger=m=>m.includes('-shard-stagger-'),quiet=m=>m.includes('-quiet-');
 const shardOf=(m,id)=>{if(!Number.isSafeInteger(id)||id<0)throw TypeError('invalid shard identity');return (m.includes('-half-')?Math.floor(id/2):id)%shardCount(m);};
 const cadence=m=>48/shardCount(m);
-const shardMode='schema-mixed-packed-column-bulk-range-repack48';
+const shardMode=m=>'schema-mixed-packed-column-bulk-range'+(packedOcc(m)?'-occupancy32':'')+'-repack48';
 // Proof-only trusted publisher identity: unchanged immutable shard objects
 // keep their token, changed/repacked roots receive a new token. No public wire
 // contract and no claim of authenticating arbitrary external descriptors.
@@ -32,17 +34,17 @@ export function build(m,rows){
   if(!sharded(m))return typed(m)?(m.includes('packed')?tableFor(m).buildPacked(rows):tableFor(m).build(rows)):base.build(m,rows);
   const groups=Array.from({length:shardCount(m)},()=>[]);
   for(const row of rows)groups[shardOf(m,row.id)].push(row);
-  return {repacked:0,shards:groups.map(group=>{resetMap();resetSharedList();return build(shardMode,group);})};
+  return {repacked:0,shards:groups.map(group=>{resetMap();resetSharedList();return build(shardMode(m),group);})};
 }
 export function edit(m,o,b,profile){
   if(!sharded(m))return typed(m)?tableFor(m).edit(o,b,m.includes('-bulk'),profile,m.includes('-column-bulk'),m.includes('-slotreuse-')):base.edit(m,o,b);
   const groups=Array.from({length:shardCount(m)},()=>({remove:[],upsert:[]}));
   for(const id of b.remove)groups[shardOf(m,id)].remove.push(id);
   for(const entry of b.upsert)groups[shardOf(m,entry[0])].upsert.push(entry);
-  return {...o,shards:o.shards.map((s,i)=>groups[i].remove.length||groups[i].upsert.length?edit(m.includes('-slotreuse-')?shardMode.replace('-repack48','-slotreuse-repack48'):shardMode,s,groups[i]):s)};
+  return {...o,shards:o.shards.map((s,i)=>groups[i].remove.length||groups[i].upsert.length?edit(m.includes('-slotreuse-')?shardMode(m).replace('-repack48','-slotreuse-repack48'):shardMode(m),s,groups[i]):s)};
 }
-export const get=(m,s,id,profile)=>sharded(m)?get(shardMode,s.shards[shardOf(m,id)],id,profile):typed(m)?tableFor(m).get(s,id,profile,m.includes('-direct-row')):base.get(m,s,id);
-export const size=(m,s)=>sharded(m)?s.shards.reduce((n,x)=>n+size(shardMode,x),0):typed(m)?tableFor(m).size(s):base.size(m,s);
+export const get=(m,s,id,profile)=>sharded(m)?get(shardMode(m),s.shards[shardOf(m,id)],id,profile):typed(m)?tableFor(m).get(s,id,profile,m.includes('-direct-row')):base.get(m,s,id);
+export const size=(m,s)=>sharded(m)?s.shards.reduce((n,x)=>n+size(shardMode(m),x),0):typed(m)?tableFor(m).size(s):base.size(m,s);
 // Matched fixed cadence is an experimental control, not a production policy.
 // A two-revision advance window, with a hard deadline even under load.
 // No future fixture knowledge and no work hidden from measured latency.
@@ -57,18 +59,18 @@ export function repack(m,o,rev,work){
   if(!sharded(m))return typed(m)?tableFor(m).repack(o,m.includes('-range-')):base.repack(m,o);
   if(!shouldRepack(m,rev,o,work))throw Error('unexpected shard repack');
   const selected=o.repacked%shardCount(m);
-  return {repacked:o.repacked+1,shards:o.shards.map((s,i)=>!stagger(m)||selected===i?repack(shardMode,s):s)};
+  return {repacked:o.repacked+1,shards:o.shards.map((s,i)=>!stagger(m)||selected===i?repack(shardMode(m),s):s)};
 }
 // Explicit local shard selection for the two-owner proof; the coordinator
 // alone decides the global compaction schedule.
 export function repackSelected(m,o,selected){
   if(!m.includes('-half-')||!Number.isInteger(selected)||selected<0||selected>=shardCount(m))throw Error('invalid owner shard');
-  return {...o,shards:o.shards.map((s,i)=>i===selected?repack(shardMode,s):s)};
+  return {...o,shards:o.shards.map((s,i)=>i===selected?repack(shardMode(m),s):s)};
 }
-export const arenaUsage=(o,m)=>sharded(m)?o.shards.flatMap(s=>arenaUsage(s,shardMode)):typed(m)?tableFor(m).arenaUsage(o):base.arenaUsage(o,m);
+export const arenaUsage=(o,m)=>sharded(m)?o.shards.flatMap(s=>arenaUsage(s,shardMode(m))):typed(m)?tableFor(m).arenaUsage(o):base.arenaUsage(o,m);
 export function payload(m,o){
   if(sharded(m)){
-    const parts=o.shards.map(s=>payload(shardMode,s));
+    const parts=o.shards.map(s=>payload(shardMode(m),s));
     const sum=key=>parts.reduce((n,x)=>n+x.memory[key],0);
     return {wire:{shards:parts.map(p=>p.wire),...(m.includes('-reuse-')?{stamps:o.shards.map(stampFor)}:{})},memory:{used:sum('used'),capacity:sum('capacity'),slots:sum('slots'),coordinateSlots:null,free:0}};
   }
@@ -85,12 +87,12 @@ export async function attach(m,p,prev){
   for(let i=0;i<shardCount(m);i++){
     if(reuse&&prev?.stamps?.[i]===stamps[i]&&prev.shards[i]){
       shards.push(prev.shards[i]);reusedShards++;
-    }else shards.push(await attach(shardMode,p.shards[i],prev?.shards[i]));
+    }else shards.push(await attach(shardMode(m),p.shards[i],prev?.shards[i]));
   }
   return {shards,stamps,reusedShards};
 }
 export function scan(m,s,q){
-  if(sharded(m))return s.shards.flatMap(x=>scan(shardMode,x,q)).sort((a,b)=>a[0]-b[0]);
+  if(sharded(m))return s.shards.flatMap(x=>scan(shardMode(m),x,q)).sort((a,b)=>a[0]-b[0]);
   const mixed=mixedMode(m);
   if(!typed(m)){
     if(!mixed)return base.scan(m,s,q);
@@ -109,8 +111,11 @@ export function scan(m,s,q){
     return out.sort((a,b)=>a[0]-b[0]);
   }
   const table=tableFor(m),out=[];
-  for(let i=0;i<table.slotCount(s);i++){
-    if(!table.isLive(s,i)||!table.readAt(s,i,'active')||table.readAt(s,i,'kind')!==q.kind)continue;
+  const packed=packedOcc(m),slots=table.slotCount(s);
+  for(let i=0,word=0;i<slots;i++){
+    if(packed){if(i%32===0)word=table.occupancyWord(s,Math.floor(i/32));if(!(word&(1<<(i%32))))continue;}
+    else if(!table.isLive(s,i))continue;
+    if(!table.readAt(s,i,'active')||table.readAt(s,i,'kind')!==q.kind)continue;
     if(table.readAt(s,i,'left')>q.right||table.readAt(s,i,'right')<q.left||table.readAt(s,i,'bottom')>q.top||table.readAt(s,i,'top')<q.bottom)continue;
     if(mixed){
       if(q.reviewedOnly&&table.readAt(s,i,'reviewed')!==true)continue;
