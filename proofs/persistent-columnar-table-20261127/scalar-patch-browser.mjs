@@ -5,8 +5,10 @@ import {resolve,sep} from 'node:path';
 import {cpus} from 'node:os';
 import {chromium,firefox} from 'playwright';
 import {startTreeSampler} from './process-memory.mjs';
-const [output='dynamic-results.json',engine='chromium',size='4096',roundsArg='5',revisionsArg='96',retentionArg='2',pattern='spread']=process.argv.slice(2),n=Number(size),rounds=Number(roundsArg),revisions=Number(revisionsArg),retention=Number(retentionArg);
-const launcher={chromium,firefox}[engine];assert(launcher);
+// Phase-separated memory diagnosis. Not a replacement for the uninstrumented
+// latency screen. The fixture and operation sequence are deliberately identical.
+const [output='phase-results.json',engine='chromium',size='100000']=process.argv.slice(2),n=Number(size);
+const launcher={chromium,firefox}[engine];assert(launcher);assert.equal(n,100000);
 const root=resolve('.'),dir='/proofs/persistent-columnar-table-20261127';
 const server=createServer((req,res)=>{
   res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Embedder-Policy','require-corp');res.setHeader('Cache-Control','no-store');
@@ -19,21 +21,115 @@ const server=createServer((req,res)=>{
   }catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const url='http://127.0.0.1:'+server.address().port,report={engine,n,rounds,revisions,retention,pattern,cpu:cpus()[0]?.model,rows:[]};
+const url='http://127.0.0.1:'+server.address().port;
+const report={engine,n,rounds:4,revisions:24,retention:3,cpu:cpus()[0]?.model,diagnostic:'verification deferred; owner observations and worker replies retained until verification; phase boundary holds are not timed operations',rows:[]};
 const modes=['schema','patch','json','schema-control'];
 const orders=[modes,[...modes].reverse(),[modes[1],modes[3],modes[0],modes[2]],[modes[2],modes[0],modes[3],modes[1]]];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function install({dir,arm,n}){
+  const {configureMemory}=await import('/dist/shared.js');
+  const {build,edit,payload,get,getScalar,patchScalars}=await import(dir+'/schema-lane-runtime.mjs');
+  const {mixedLane,mixedQuery,mixedMatches,validateMixed,bounds,equal,digest}=await import(dir+'/lane-fixture.mjs');
+  if(!crossOriginIsolated)throw Error('not isolated');
+  configureMemory({maximumBytes:512*1024*1024});
+  const mode=arm==='json'?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-proof';
+  let initial=Array.from({length:n},(_,i)=>mixedLane(i));
+  const ids=initial.map(r=>r.id),events=[],observations=[];
+  let owner,workers=[],buildMs,firstMs,initialUsed,finalUsed,peakUsed=0;
+  function ask(w,m){return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>done(Error('reader timeout')),90000);
+    function onmessage(e){done(e.data.error?Error(e.data.error):null,e.data);}
+    function onerror(e){done(Error(e.message));}
+    function done(err,value){clearTimeout(timer);w.removeEventListener('message',onmessage);w.removeEventListener('error',onerror);err?reject(err):resolve(value);}
+    w.addEventListener('message',onmessage);w.addEventListener('error',onerror);w.postMessage(m);
+  });}
+  function change(row,metadata,j,rev){
+    if(metadata)return {...row,reviewed:!row.reviewed};
+    const xy=row.xy.slice();xy[(j%(xy.length/2))*2]+=rev%2?2:-1;
+    return {...row,xy,...bounds(xy)};
+  }
+  async function revision(rev){
+    const count=rev?[1,32,512][(rev-1)%3]:0,metadata=rev%4!==0;
+    const changed=Array.from({length:count},(_,j)=>((Math.imul(rev,8191)>>>0)+Math.floor(j*n/count))%n);
+    if(new Set(changed).size!==count)throw Error('duplicate edit');
+    const hold=[0,12,24].includes(rev);
+    const queries=workers.map((_,w)=>rev%3===0?mixedQuery(n,rev,w):null);
+    const pointIds=workers.map((_,w)=>[...changed.slice(w*8,w*8+8),...Array.from({length:8},(_,j)=>(rev*997+w*103+j*7187)%n)]);
+    const t=performance.now(),partial=rev&&metadata&&arm==='patch';
+    const entries=changed.map((id,j)=>partial?[id,{reviewed:!getScalar(mode,owner,id,'reviewed')}]:[id,change(get(mode,owner,id),metadata,j,rev)]);
+    const prepared=performance.now();
+    if(rev)owner=partial?patchScalars(mode,owner,entries):edit(mode,owner,{remove:[],upsert:entries});
+    const written=performance.now(),p=payload(mode,owner),published=performance.now();
+    const answers=await Promise.all(workers.map((w,j)=>ask(w,{mode,rev,wire:p.wire,query:queries[j],ids:pointIds[j],hold})));
+    const answered=performance.now();
+    if(rev===0){firstMs=answered-t;initialUsed=p.memory.used;}
+    finalUsed=p.memory.used;peakUsed=Math.max(peakUsed,finalUsed);
+    // Preserve exact observations, rather than constructing expected full rows,
+    // filtering the reference map, serializing or hashing inside the memory window.
+    const ownerRows=changed.map(id=>get(mode,owner,id));
+    observations.push({rev,metadata,changed,hold,queries,pointIds,answers,ownerRows});
+    if(rev)events.push({rev,count,metadata,scan:!!queries[0],prepareMs:prepared-t,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-t,used:finalUsed,readers:answers.map(a=>({attachMs:a.attachMs,pointMs:a.pointMs,scanMs:a.scanMs}))});
+  }
+  globalThis.phaseTrial={
+    async cold(){
+      const start=performance.now();owner=build(mode,initial);buildMs=performance.now()-start;
+      workers=Array.from({length:4},()=>new Worker(dir+'/dynamic-worker.mjs',{type:'module'}));
+      await revision(0);
+    },
+    async edits(){for(let rev=1;rev<=24;rev++)await revision(rev);},
+    async verify(){
+      const expected=new Map(initial.map(r=>[r.id,r])),history=[],hashes=[];
+      for(const {rev,metadata,changed,hold,queries,pointIds,answers,ownerRows} of observations){
+        for(const [j,id] of changed.entries()){
+          expected.set(id,change(expected.get(id),metadata,j,rev));
+          equal(ownerRows[j],expected.get(id),'owner edit');
+        }
+        for(const [j,a] of answers.entries()){
+          equal(a.rev,rev,'revision');equal(a.size,n,'size');
+          equal(a.points,pointIds[j].map(id=>expected.get(id)),'points');
+          equal(a.visible,queries[j]?[...expected.values()].filter(r=>mixedMatches(r,queries[j])).map(validateMixed).sort((a,b)=>a[0]-b[0]):null,'viewport');
+        }
+        if(hold){history.push({rev,ids,missing:[]});hashes.push([rev,await digest(n,id=>expected.get(id))]);}
+      }
+      for(const a of await Promise.all(workers.map(w=>ask(w,{mode,verify:true,history}))))equal(a.digests,hashes,'retained roots');
+      return {arm,n,buildMs,firstMs,initialUsed,finalUsed,peakUsed,events,verified:true,verifiedSnapshots:12};
+    },
+    release(){
+      for(const w of workers)w.terminate();
+      workers=[];observations.length=0;initial=null;
+      return {ownerRetained:!!owner};
+    },
+  };
+}
 try{
   for(let round=-1;round<4;round++)for(const arm of round<0?modes:orders[round]){
-    const browser=await launcher.launch({headless:true});let stopSampler=startTreeSampler();
+    const browser=await launcher.launch({headless:true});
+    const phases={};
     try{
       report.version=browser.version();
       const page=await browser.newPage();await page.goto(url);
-      const result=await page.evaluate(async({dir,arm,n})=>(await import(dir+'/scalar-patch-page.mjs')).run(arm,n),{dir,arm,n});
+      async function phase(name,fn){
+        // Start/end boundary samples may straddle the transition. A separate held
+        // sample is explicitly labelled; neither pause nor sampler is in app timers.
+        const stop=startTreeSampler(100);let value;
+        try{value=await fn();}finally{phases[name]={active:await stop()};}
+        const stopHeld=startTreeSampler(100);
+        try{await sleep(300);}finally{phases[name].held=await stopHeld();}
+        return value;
+      }
+      await phase('fixture',()=>page.evaluate(install,{dir,arm,n}));
+      await phase('cold',()=>page.evaluate(()=>globalThis.phaseTrial.cold()));
+      await phase('edits',()=>page.evaluate(()=>globalThis.phaseTrial.edits()));
+      const result=await phase('verification',()=>page.evaluate(()=>globalThis.phaseTrial.verify()));
       assert.equal(result.verified,true);assert.equal(result.verifiedSnapshots,12);assert.equal(result.events.length,24);
-      result.round=round;result.processMemory=await stopSampler();stopSampler=null;
+      const release=await phase('reader-release',()=>page.evaluate(()=>globalThis.phaseTrial.release()));
+      assert.equal(release.ownerRetained,true);
+      result.round=round;result.phases=phases;
       report.rows.push(result);writeFileSync(output,JSON.stringify(report,null,2));
-      const {processMemory,...summary}=result;console.log(JSON.stringify(summary));await page.close();
-    }catch(e){report.failure={round,arm,error:String(e),stack:e.stack};writeFileSync(output,JSON.stringify(report,null,2));throw e;}
-    finally{if(stopSampler)await stopSampler();await browser.close();}
+      const {phases:raw,...summary}=result;
+      summary.memory=Object.fromEntries(Object.entries(raw).map(([name,v])=>[name,Object.fromEntries(Object.entries(v).map(([k,s])=>[k,{peakSampledPssKiB:s.peakSampledPssKiB,completeSamples:s.completeSamples,incompleteSamples:s.incompleteSamples}]))]));
+      console.log(JSON.stringify(summary));await page.close();
+    }catch(e){report.failure={round,arm,error:String(e),stack:e.stack,phases};writeFileSync(output,JSON.stringify(report,null,2));throw e;}
+    finally{await browser.close();}
   }
 }finally{server.close();}
