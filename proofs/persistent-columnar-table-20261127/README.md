@@ -847,3 +847,21 @@ Owner-held gap ~68.5/91.3 MiB; paired differences all positive (Chromium 68,206â
 ### Next single candidate: field-at-a-time cold packing
 
 Keep the same validated schema, single writer, column order, one push per root and arena format. Allocate and publish one field's scratch at a time instead of retaining all fields' scratch together; no change to edit or reader paths. A large geometry field can still dominate scratch and GC may keep unreachable buffers resident. Compare original schema, same-code A/A, fieldwise candidate and pinned #100 JSON, eight balanced measured rounds per engine, same four readers/phase boundaries/verification. Record total allocated typed scratch and maximum simultaneously referenced numeric field scratch separately; neither is process memory. Require correct null/empty/Unicode/signed-zero behavior, packed occupancy, historical reader and subsequent edit parity. Candidate is unverified until exact-head results, not a production API or default. No publication/merge, #100 hold unchanged. No representative production trace available.
+
+
+## Fieldwise construction qualification â€” Nov 29
+
+[Run 46262308018](https://github.com/natanelia/zerocopy/actions/runs/46262308018), exact candidate head `88544fd1eb35516ffc979ea084b1bf6b39dde6ee`, both browser jobs succeeded. Recomputed the complete per-trial job-log JSON (eight measured rounds per arm per engine, 64 verified trials, warmups excluded). Raw [Chromium](https://github.com/natanelia/zerocopy/actions/runs/46262308018/artifacts/15311041488) and [Firefox](https://github.com/natanelia/zerocopy/actions/runs/46262308018/artifacts/15310208389). 100k rows, four readers, unchanged packed arena and query/edit formats. Medians, schema / fieldwise / pinned JSON / schema A/A:
+
+| Metric | Chromium | Firefox |
+|---|---:|---:|
+| Held owner PSS (KiB) | 516212.5 / 456999.5 / 446415 / 515994 | 772750.5 / 712787 / 675886.5 / 773336 |
+| Within-trial held owner minus fixture PSS (KiB) | 176052 / 116739 / 106028 / 175979 | 195884 / 135464.5 / 99354.5 / 197071 |
+| Held first query PSS (KiB) | 540647.5 / 477618 / 476617.5 / 540856 | 799038 / 737873 / 702723 / 800356 |
+| Build ms | 583.73 / 501.09 / 816.86 / 575.26 | 519.18 / 507.53 / 997.46 / 512.47 |
+| First query round-trip ms | 74.97 / 74.59 / 183.76 / 72.18 | 43.92 / 44.97 / 165.45 / 44.79 |
+| Build+publish+both attach walls+first query ms | 767.19 / 691.87 / 1107.86 / 769.88 | 713.57 / 688.13 / 1297.09 / 704.61 |
+
+Fieldwise paired held-owner PSS ratios median .885 Chromium (8/8 lower), .922 Firefox (7/8 lower, one 1.085); fixture-subtracted median paired ratios .664 and .692 (8/8 lower each, Firefox max .993). A Firefox fieldwise fixture itself was elevated (paired fixture max 1.116); do not discard it. A/A held-owner ratios .998 (7 valid pairs, one missing sample excluded) and 1.002 (8 pairs). Build paired ratios .876/.982 (8/8 lower each), first query alone 1.003/1.027, cold ready .895/.978 (8/8 and 7/8 lower). All measured trial outputs verified, including four reader digests. Total numeric scratch allocated remains 68,324,616 B; maximum referenced field scratch 59,659,616 B vs 68,324,616 B. This does not explain the full observed PSS difference or establish exact GC behavior. Arena used bytes unchanged. Fieldwise held first-query PSS is near JSON in Chromium but ~34.3 MiB higher in Firefox. These are sampled browser-tree PSS, not RSS, JS heap, or exact instantaneous peaks; no claim of steady editing savings from this cold-only run.
+
+Decision: retain fieldwise as preferred proof builder; no default/production claim. Cold owner overhead materially reduced in both engines. Do not repeat this run. Next qualify fieldwise against original and pinned selective JSON in the existing mixed edit replay, with phase-labelled PSS and A/A, bounded result retention and full verification; no new runtime change required. If residual Firefox gap persists, inspect the largest geometry scratch field and test bounded staging only with a new measured hypothesis (avoid multiplying persistent append paths or altering semantics). No representative production trace available. #100 remains the unchanged draft with formal review/publication hold; no production PR, merge, deployment or manual release. This README-only evidence checkpoint intentionally skips CI.
