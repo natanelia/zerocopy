@@ -149,3 +149,17 @@ export function pointMetadata(m,s,id,projection){
   if(sharded(m)||!packedOcc(m)||!mixedMode(m))throw Error('expected packed mixed schema');
   return selectMetadata(s,id);
 }
+
+// Cold index construction reads only bounding-box projections, not geometry.
+export function* spatialRows(m,s){
+  const names=['id','left','bottom','right','top','active','kind'];
+  if(!typed(m)){
+    for(const v of s.map.valuesView()){const r={};for(const f of names)r[f]=v.get(f);yield r;}return;
+  }
+  const table=tableFor(m),slots=table.slotCount(s);
+  for(let i=0,word=0;i<slots;i++){
+    if(i%32===0)word=table.occupancyWord(s,Math.floor(i/32));
+    if(!(word&(1<<(i%32))))continue;
+    const r={};for(const f of names)r[f]=table.readAt(s,i,f);yield r;
+  }
+}

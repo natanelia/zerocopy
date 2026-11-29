@@ -21,8 +21,8 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:6,commands:36,retention:3,cpu:cpus()[0]?.model,diagnostic:'editor command replay; no renderer or production trace; separate local service and round-trip timings',rows:[]};
-const modes=['schema-selective','json-selective','schema-selective-control'];
+const report={engine,n,rounds:6,commands:36,retention:3,cpu:cpus()[0]?.model,diagnostic:'editor command replay; identical worker-local grid and bounded validation cache for both indexed arms; no renderer or production trace',rows:[]};
+const modes=['schema-indexed','json-indexed','json-indexed-control'];
 const forward=Array.from({length:3},(_,i)=>modes.map((_,j)=>modes[(i+j)%3]));
 const orders=forward.flatMap(o=>[o,[...o].reverse()]);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -32,10 +32,10 @@ async function install({dir,arm,n}){
   const {mixedLane,mixedMatches,validateMixed,bounds,equal,digest}=await import(dir+'/lane-fixture.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
-  const json=arm==='json-selective',mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
+  const json=arm.startsWith('json-'),mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const initial=Array.from({length:n},(_,i)=>mixedLane(i));
   const observations=[],events=[];
-  let owner,workers=[],revision=-1,buildMs,firstMs,initialUsed,finalUsed,state={};
+  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={};
   function ask(w,m){
     return new Promise((resolve,reject)=>{
       const sent=performance.now();let postMs;
@@ -97,14 +97,14 @@ async function install({dir,arm,n}){
     const published=performance.now(),qs=queries(c),hold=[0,5,36].includes(i);
     const ids=workers.map((_,w)=>[c.target,c.id??c.target,n+3,...Array.from({length:8},(_,j)=>(c.target+w*17+j*7)%n)]);
     const geometryId=['select','drag','insert-vertex','undo-delete','insert-lane','restore'].includes(c.type)?c.target:null;
-    const replies=await Promise.all(workers.map((w,j)=>ask(w,{mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold})));
+    const replies=await Promise.all(workers.map((w,j)=>ask(w,{mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]})));
     const answered=performance.now();
     const ownerRows=c.upsert.map(([id])=>get(mode,owner,id));
     for(const id of c.remove)if(get(mode,owner,id)!==undefined)throw Error('owner delete failed');
     observations.push({i,c,qs,ids,geometryId,hold,revision,replies,ownerRows,ownerSize:size(mode,owner)});
-    if(i===0){firstMs=answered-started;initialUsed=finalUsed;}
+    if(i===0){firstMs=answered-started;initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits}));}
     else events.push({step:i,command:c.type,revision,changed,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
-      readers:replies.map(({answer:a,timing})=>({...timing,attachMs:a.attachMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs}))});
+      readers:replies.map(({answer:a,timing})=>({...timing,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,loaded:a.loaded,hits:a.hits}))});
   }
   globalThis.phaseTrial={
     async cold(){const t=performance.now();owner=build(mode,initial);buildMs=performance.now()-t;
@@ -135,7 +135,7 @@ async function install({dir,arm,n}){
       const ids=[...expected.keys()].sort((a,b)=>a-b);
       equal(await digest(ids.length,i=>get(mode,owner,ids[i])),hashes.at(-1)[1],'final owner');
       equal(hashes[0][1],hashes.at(-1)[1],'restored content');
-      return {arm,n,buildMs,firstMs,initialUsed,finalUsed,events,verified:true,verifiedSnapshots:12};
+      return {arm,n,buildMs,firstMs,firstReaders,initialUsed,finalUsed,events,verified:true,verifiedSnapshots:12};
     },
     release(){for(const w of workers)w.terminate();workers=[];observations.length=0;return {ownerRetained:!!owner};}
   };

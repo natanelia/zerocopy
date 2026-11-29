@@ -1,7 +1,9 @@
-import {attach,get,scan,size,pointMetadata} from './schema-lane-runtime.mjs';
-import {digest} from './lane-fixture.mjs';
+import {attach,get,scan,size,pointMetadata,spatialRows} from './schema-lane-runtime.mjs';
+import {ViewportIndex,spatialFields} from './editor-viewport-index.mjs';
+import {digest,mixedMatches,validateMixed} from './lane-fixture.mjs';
 let current,revision=-1,request=-1;
 const held=new Map();
+let index;
 self.onmessage=async ({data:m})=>{
   const start=performance.now();
   try{
@@ -22,15 +24,21 @@ self.onmessage=async ({data:m})=>{
       current=await attach(m.mode,m.wire,current);revision=m.revision;
     }else if(!current||revision!==m.revision)throw Error('stale reader');
     const attached=performance.now();
+    if(m.indexed){
+      if(!index){index=new ViewportIndex();for(const row of spatialRows(m.mode,current))index.upsert(row);}
+      else if(m.wire){for(const id of m.changedIds){const row=get(m.mode,current,id);if(row===undefined)index.remove(id);else index.upsert(Object.fromEntries(spatialFields.map(f=>[f,row[f]])));}}
+    }
+    const indexed=performance.now();
     if(m.hold)held.set(m.step,current);
     const points=m.ids.map(id=>pointMetadata(m.mode,current,id,'selective'));
     const selected=m.geometryId===null?null:get(m.mode,current,m.geometryId);
     const pointEnd=performance.now();
-    const visible=m.query?scan(m.mode,current,m.query):null;
+    const result=m.query&&index?index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed):null;
+    const visible=m.query?(result?result.visible:scan(m.mode,current,m.query)):null;
     const scanEnd=performance.now();
     request=m.step;
     const reply={step:request,revision,points,selected,visible,size:size(m.mode,current),
-      attachMs:attached-a,pointMs:pointEnd-attached,scanMs:scanEnd-pointEnd};
+      attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rows.size??0,indexCells:index?.cells.size??0,cacheSize:index?.cache.size??0,loaded:result?.loaded??null,hits:result?.hits??null};
     reply.serviceMs=performance.now()-start;
     self.postMessage(reply);
   }catch(e){self.postMessage({error:String(e?.stack??e)});}

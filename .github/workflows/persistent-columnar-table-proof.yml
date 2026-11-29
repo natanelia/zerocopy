@@ -1,4 +1,4 @@
-name: Persistent schema editor command replay (proof only)
+name: Persistent schema indexed editor replay (proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -42,7 +42,7 @@ jobs:
       - run: bun run build:wasm && bun run build:browser
       - run: bunx playwright install --with-deps ${{ matrix.engine }}
       - name: Dynamic schema and generation semantics
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs
+        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs
       - name: Browser schema replay
         shell: bash
         run: |
