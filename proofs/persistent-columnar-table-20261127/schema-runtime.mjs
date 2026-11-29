@@ -226,6 +226,43 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     mark('indexMs');
     return {index,columns};
   }
+  // Proof-only scalar patch: validate the whole batch before allocating.
+  // No ID changes, array replacement, or insertion; unchanged roots are reused.
+  function getScalar(s,id,name){
+    const f=byName.get(name);
+    if(!f||f.kind==='number[]')throw TypeError('scalar field required');
+    const i=lookup(s,id);
+    return i===undefined?undefined:readField(s.columns,i,f);
+  }
+  function patchScalars(s,entries){
+    const seen=new Set(),plans=new Map(),c=s.columns;
+    const plan=(r,i,v)=>{
+      if(Object.is(c[r].get(i),v))return;
+      let a=plans.get(r);if(!a)plans.set(r,a=[]);a.push([i,v]);
+    };
+    for(const [id,patch] of entries){
+      const i=lookup(s,id);
+      if(i===undefined||seen.has(i))throw Error('missing or duplicate row');
+      seen.add(i);
+      if(!patch||typeof patch!=='object'||Array.isArray(patch))throw TypeError('invalid patch');
+      for(const [name,v] of Object.entries(patch)){
+        const f=byName.get(name);
+        if(!f||f===idField||f.kind==='number[]')throw TypeError('non-patchable scalar field');
+        const present=v!==null;
+        if(!present&&!f.nullable)throw TypeError('null not allowed');
+        if(present){
+          if(f.kind==='number')number(v);
+          else if(typeof v!==f.kind)throw TypeError('invalid field type');
+        }
+        if(f.nullable)plan(f.root+'p',i,present);
+        plan(f.root,i,present?(f.kind==='number'?number(v):v):f.kind==='number'?0:f.kind==='boolean'?false:'');
+      }
+    }
+    if(!plans.size)return s;
+    const columns={...c};
+    for(const [r,a] of plans)columns[r]=measured(r,'patch',c[r],()=>c[r].setMany(a));
+    return {index:s.index,columns};
+  }
   const build=rows=>edit(empty(),{remove:[],upsert:rows.map(r=>[r.id,r])});
   // Cold ingestion: validate before persistent allocation, pre-size numeric
   // payloads, then construct columns directly rather than through edit plans.
@@ -344,6 +381,6 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     if(packedOccupancy&&n%32&&((columns.occupied.get(columns.occupied.size-1)>>>0)&~mask(n%32)))throw Error('occupancy padding');
     return {attached,index:attached.index,columns};
   }
-  return {build,buildPacked,repack,edit,get,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
+  return {build,buildPacked,repack,edit,get,getScalar,patchScalars,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
     arenaUsage:s=>wire(s).data.arenas.map(a=>({id:a.id,used:a.used,capacity:a.memory.buffer.byteLength}))};
 }

@@ -1,4 +1,4 @@
-name: Persistent schema existing-row edit baseline (proof only)
+name: Persistent schema scalar patch (proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -13,7 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         size: [12500, 100000]
-        kind: [metadata, vertex]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,19 +27,19 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build:wasm && bun run build:browser
       - name: Schema correctness
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs
-      - name: Paired existing-row edit baseline
+        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs
+      - name: Paired scalar patch through two reader workers
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p columnar-results
           git rev-parse HEAD | tee columnar-results/commit.txt
           sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/existing-row-edit.mjs ${{ matrix.size }} ${{ matrix.kind }} columnar-results/results.json | tee columnar-results/raw.log
+          node proofs/persistent-columnar-table-20261127/scalar-patch-worker.mjs ${{ matrix.size }} columnar-results/results.json | tee columnar-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-existing-row-${{ matrix.size }}-${{ matrix.kind }}-${{ github.run_id }}
+          name: columnar-scalar-patch-${{ matrix.size }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn

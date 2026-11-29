@@ -751,3 +751,21 @@ Packed wins 12/16 paired cycles; median totals improve 0.5–6.4%, A/A individua
 ### Next gate: ordinary existing-row edits, not another replacement/compaction sweep
 
 Inspection of schema-runtime shows the existing-row planner validates every field and reads every coordinate to find changed values even when one metadata field changes; caller-side row materialization also copies geometry. Test whether this is a consequential cost before adding field-level edit APIs. New bounded Node diagnostic uses actual current packed schema and whole-record JSON map on existing-row metadata-only and one-coordinate edits, 12.5k and 100k rows, 24 revisions alternating 1/32/512 keys. Both paths read the previous row and create a full replacement row, then publish the immutable root; same generated IDs and patch semantics. Each process verifies all rows for initial, middle and final snapshots outside timed phases; no compaction, no new runtime code. Four paired measured rounds, one warmup per arm, duplicate schema A/A and a separate instrumented planner pass (not part of paired timing). Report get/build and write separately, per-batch timing and allocation, and phase attribution. This is an owner-only component diagnosis, not a worker or application benchmark. If planner/materialization is substantial, qualify explicit partial field updates against the strongest JSON selective approach and matched real worker publication, with bounds and retained root checks; otherwise move on. Representative real map traces, long-lived memory and physical GPU still outstanding. Do not promote a new public API or production PR until scope gates are resolved.
+
+
+## Existing-row edit baseline decision — Nov 29
+
+[Run 46224851574](https://github.com/natanelia/zerocopy/actions/runs/46224851574) at `04dfbb1b0215d14c9df72669619849d948838a4d`: all four jobs passed, 48 timed executions (four rounds per arm, warmup and profile excluded); all initial/middle/final rows verified. Recomputed medians of summed 24 revision timings from complete job-log JSON; raw [12.5k metadata](https://github.com/natanelia/zerocopy/actions/runs/46224851574/artifacts/15294968201), [12.5k vertex](https://github.com/natanelia/zerocopy/actions/runs/46224851574/artifacts/15295791230), [100k metadata](https://github.com/natanelia/zerocopy/actions/runs/46224851574/artifacts/15295267070), [100k vertex](https://github.com/natanelia/zerocopy/actions/runs/46224851574/artifacts/15295935710).
+
+| Rows / edit | Total schema / JSON / A/A ms | Schema prepare / write ms | Growth schema / JSON B |
+|---|---:|---:|---:|
+| 12500 metadata | 111.79 / 88.40 / 102.89 | 48.86 / 62.93 | 897408 / 3288672 |
+| 12500 vertex | 93.06 / 103.22 / 95.66 | 42.02 / 51.24 | 1903264 / 3292732 |
+| 100000 metadata | 107.04 / 85.27 / 106.95 | 55.44 / 51.60 | 1262080 / 3671376 |
+| 100000 vertex | 115.09 / 118.89 / 119.44 | 57.38 / 57.69 | 2149888 / 3673036 |
+
+100k metadata replacement is ~26% slower than JSON despite 66% less arena growth. Separate instrumented schema metadata trial: prepare 54.68 ms, validate/lookup 11.41 ms, payload sizing 2.25 ms, planning 38.46 ms, applying actual column mutations 3.92 ms. Profiling overhead is not paired timing. 100k vertex is close to A/A variation. This confirms avoidable work on metadata edits; no browser/worker claim from this baseline.
+
+### Next gate: scalar field patches with worker publication
+
+Proof-only generic existing-row scalar patch, rejecting ID/array changes and duplicate/missing rows, validating complete batch before allocation, preserving unchanged roots and historical snapshots. Read the scalar being toggled rather than materializing geometry; JSON still must preserve and replace the full row. Compare full-row packed schema, same-code A/A, scalar patch, and current JSON map using two real Node readers, 12.5k/100k, same 24 revisions and matched immutable publication/query semantics. Record prepare/write/publication/answer separately, cold first answer, per-revision bytes, and verify changed rows plus complete digests of retained 0/12/24 roots in both workers. No compaction or viewport claim; this is a metadata-only component-to-worker qualification, not a default or public API. A vertex range edit requires separate bounds-aware design and evidence. Main/#100 hold unchanged.
