@@ -31,7 +31,7 @@ function stampFor(shard){
   return stamp;
 }
 export function build(m,rows){
-  if(!sharded(m))return typed(m)?(m.includes('packed')?tableFor(m).buildPacked(rows):tableFor(m).build(rows)):base.build(m,rows);
+  if(!sharded(m))return typed(m)?(m.includes('packed')?tableFor(m).buildPacked(rows,{fieldwise:m.includes('-fieldwise-')}):tableFor(m).build(rows)):base.build(m,rows);
   const groups=Array.from({length:shardCount(m)},()=>[]);
   for(const row of rows)groups[shardOf(m,row.id)].push(row);
   return {repacked:0,shards:groups.map(group=>{resetMap();resetSharedList();return build(shardMode(m),group);})};

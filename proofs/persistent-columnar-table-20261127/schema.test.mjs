@@ -413,3 +413,20 @@ test('packed occupancy: partial words, deletes, mixed edits, forks, attachments,
     assert.deepEqual(packed.get(packed.build([row(1)]),1),row(1));
   }
 });
+
+for(const packedOccupancy of [false,true])test('fieldwise cold build matches packed build, retained readers and edits (occupancy '+packedOccupancy+')',async()=>{
+  const s=compileSchema({id:'string',label:'string?',value:'number?',flag:'boolean',xy:'number[]?'},undefined,{packedOccupancy,allowFloat64Arrays:true});
+  const rows=[a,b,c,...Array.from({length:32},(_,i)=>({...a,id:'id'+i,xy:new Float64Array([-0,i])}))];
+  const baseline=s.buildPacked(rows),candidate=s.buildPacked(rows,{fieldwise:true});
+  const reader=await s.attach(structuredClone(s.wire(candidate)));
+  for(const row of rows){assert.deepEqual(s.get(candidate,row.id),s.get(baseline,row.id));assert.deepEqual(s.get(reader,row.id),s.get(baseline,row.id));}
+  for(const root of Object.keys(candidate.columns)){assert.equal(candidate.columns[root].size,baseline.columns[root].size);}
+  const batch={remove:['b'],upsert:[[a.id,{...a,xy:null}],['d',{...c,id:'d',xy:[-0,9]}]]};
+  const next=s.edit(candidate,batch),expected=s.edit(baseline,batch);
+  const attached=await s.attach(structuredClone(s.wire(next)),reader);
+  for(const id of [...rows.map(r=>r.id),'d','missing'])assert.deepEqual(s.get(attached,id),s.get(expected,id));
+  assert.deepEqual(s.get(reader,a.id),a);
+  assert.equal(s.size(s.buildPacked([],{fieldwise:true})),0);
+  assert.throws(()=>s.buildPacked([a,a],{fieldwise:true}),/duplicate/);
+  assert.throws(()=>s.buildPacked([a,{...b,xy:[NaN]}],{fieldwise:true}),TypeError);
+});

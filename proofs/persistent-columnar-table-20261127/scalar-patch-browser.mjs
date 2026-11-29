@@ -5,8 +5,8 @@ import {resolve,sep} from 'node:path';
 import {cpus} from 'node:os';
 import {chromium,firefox} from 'playwright';
 import {startTreeSampler} from './process-memory.mjs';
-// Cold allocation attribution: unchanged schema and JSON runtimes.
-// No broad edit replay or runtime candidate; separate owner build from worker attachment.
+// Cold allocation qualification: fieldwise schema vs original schema, A/A and JSON.
+// Keep the same phase boundaries and full retained-root verification.
 const [output='phase-results.json',engine='chromium',size='100000']=process.argv.slice(2),n=Number(size);
 const launcher={chromium,firefox}[engine];assert(launcher);assert.equal(n,100000);
 const root=resolve('.'),dir='/proofs/persistent-columnar-table-20261127';
@@ -22,9 +22,10 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const modes=['schema','json','schema-control'];
-const orders=[modes,[modes[1],modes[2],modes[0]],[modes[2],modes[0],modes[1]],[...modes].reverse(),[modes[0],modes[2],modes[1]],[modes[1],modes[0],modes[2]]];
-const report={engine,n,rounds:orders.length,cpu:cpus()[0]?.model,diagnostic:'unchanged runtimes; separate owner build, first reader attach, three more readers, first queries; full verification outside observed phases',rows:[]};
+const modes=['schema','fieldwise','json','schema-control'];
+const forward=Array.from({length:4},(_,i)=>modes.map((_,j)=>modes[(i+j)%4]));
+const orders=[...forward,...forward.map(o=>[...o].reverse())];
+const report={engine,n,rounds:orders.length,cpu:cpus()[0]?.model,diagnostic:'fieldwise vs original builder; separate owner build, reader attachment and first queries; full verification outside observed phases',rows:[]};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function install({dir,arm,n}){
   const {configureMemory}=await import('/dist/shared.js');
@@ -32,12 +33,14 @@ async function install({dir,arm,n}){
   const {mixedLane,mixedQuery,mixedMatches,validateMixed,equal,digest}=await import(dir+'/lane-fixture.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
-  const mode=arm==='json'?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-proof';
+  const mode=arm==='json'?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-'+(arm==='fieldwise'?'fieldwise-':'')+'proof';
   let initial=Array.from({length:n},(_,i)=>mixedLane(i)),owner,wire,workers=[],answers=[];
   let buildMs,publicationMs,arenas,attachMs=[],firstMs;
   // Exact typed scratch allocated by packFreshRows, not JS heap or resident bytes.
   // 11 dense numeric roots, packed occupancy, and two variable numeric payloads.
-  const numericScratchBytes=arm==='json'?null:8*(11*n+Math.ceil(n/32)+initial.reduce((s,r)=>s+r.xy.length+(r.connections?.length??0),0));
+  const xyCount=initial.reduce((s,r)=>s+r.xy.length,0),connectionCount=initial.reduce((s,r)=>s+(r.connections?.length??0),0);
+  const numericScratchBytes=arm==='json'?null:8*(11*n+Math.ceil(n/32)+xyCount+connectionCount);
+  const maxReferencedNumericScratchBytes=arm==='fieldwise'?8*Math.max(Math.ceil(n/32),n,2*n+xyCount,2*n+connectionCount):numericScratchBytes;
   function ask(w,m){return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>done(Error('reader timeout')),90000);
     function onmessage(e){done(e.data.error?Error(e.data.error):null,e.data);}
@@ -78,7 +81,7 @@ async function install({dir,arm,n}){
         equal(a.visible,initial.filter(r=>mixedMatches(r,mixedQuery(n,0,j))).map(validateMixed).sort((a,b)=>a[0]-b[0]),'viewport answers');
       }
       for(const a of await Promise.all(workers.map(w=>ask(w,{mode,verify:true,history:[{rev:0,ids,missing:[]}]}))))equal(a.digests,[[0,expectedHash]],'retained reader digest');
-      return {arm,n,buildMs,publicationMs,arenas,numericScratchBytes,attachMs,firstMs,readers:answers.map(a=>({attachMs:a.attachMs,pointMs:a.pointMs,scanMs:a.scanMs})),verified:true,verifiedSnapshots:4};
+      return {arm,n,buildMs,publicationMs,arenas,numericScratchBytes,maxReferencedNumericScratchBytes,attachMs,firstMs,readers:answers.map(a=>({attachMs:a.attachMs,pointMs:a.pointMs,scanMs:a.scanMs})),verified:true,verifiedSnapshots:4};
     },
     release(){for(const w of workers)w.terminate();workers=[];answers=[];initial=null;wire=null;return {ownerRetained:!!owner};}
   };

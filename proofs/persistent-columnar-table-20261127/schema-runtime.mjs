@@ -267,7 +267,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   // Cold ingestion: validate before persistent allocation, pre-size numeric
   // payloads, then construct columns directly rather than through edit plans.
   // Keep the old build as an exact same-layout control.
-  function buildPacked(rows){
+  function buildPacked(rows,{fieldwise=false}={}){
     const n=rows.length,seen=new Set(),entries=new Array(n),lengths={};
     for(const f of fields)if(f.kind==='number[]')lengths[f.root]=0;
     for(let i=0;i<n;i++){
@@ -279,9 +279,39 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         lengths[f.root]=length;
       }
     }
-    const values=packFreshRows(rows,lengths);
-    const columns=Object.fromEntries(roots.map(r=>[r,new SharedList(kinds[r]).pushMany(values[r])]));
+    let columns;
+    if(fieldwise){
+      columns={occupied:new SharedList(kinds.occupied).pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
+      for(const f of fields)packOneField(columns,rows,lengths,f);
+    }else{
+      const values=packFreshRows(rows,lengths);
+      columns=Object.fromEntries(roots.map(r=>[r,new SharedList(kinds[r]).pushMany(values[r])]));
+    }
     return {index:new SharedMap('number').setMany(entries),columns};
+  }
+  // Proof-only cold builder: the same column order, one push per root and
+  // identical wire layout. Field scratch becomes unreachable after each call;
+  // this bounds live references, not GC timing or resident memory.
+  function packOneField(columns,rows,lengths,f){
+    const n=rows.length,r=f.root;
+    const present=f.nullable?new Array(n):null;
+    const values=f.kind==='number'||f.kind==='number[]'?new Float64Array(n):new Array(n);
+    const counts=f.kind==='number[]'?new Float64Array(n):null;
+    const data=counts?new Float64Array(lengths[r]):null;
+    let at=0;
+    for(let i=0;i<n;i++){
+      const v=rows[i][f.name],has=v!==null;
+      if(present)present[i]=has;
+      if(counts){
+        const a=has?v:[];
+        values[i]=at;counts[i]=a.length;
+        for(let j=0;j<a.length;j++)data[at++]=number(a[j]);
+      }else values[i]=has?(f.kind==='number'?number(v):v):f.kind==='number'?0:f.kind==='boolean'?false:'';
+    }
+    const push=(root,source)=>{columns[root]=new SharedList(kinds[root]).pushMany(source);};
+    if(present)push(r+'p',present);
+    push(r,values);
+    if(counts){push(r+'n',counts);push(r+'a',data);}
   }
   function packFreshRows(rows,lengths,existing){
     const n=rows.length;
