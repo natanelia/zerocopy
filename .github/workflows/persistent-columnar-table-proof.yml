@@ -1,4 +1,4 @@
-name: Persistent schema same-batch slot reuse (proof only)
+name: Persistent schema allocation attribution (proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -6,33 +6,18 @@ on:
 permissions:
   contents: read
 jobs:
-  screen:
+  diagnostic:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox]
-        size: [100000]
-        retention: [2]
-        pattern: [local, spread-point]
+        size: [12500, 100000]
+        mode: [append, reuse]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
-          path: .pr100-control
-          persist-credentials: false
-      - name: Install pinned direct JSON control in ephemeral build
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
-          cp .pr100-control/shared-map.ts shared-map.ts
-          rm -rf .pr100-control
-          sha256sum shared-map.ts
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,21 +27,19 @@ jobs:
       - uses: ./.github/actions/setup-rust
       - run: bun install --frozen-lockfile
       - run: bun run build:wasm && bun run build:browser
-      - run: bunx playwright install --with-deps ${{ matrix.engine }}
-      - name: Dynamic schema and generation semantics
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/writer-transport.test.mjs
-      - name: Browser schema replay
+      - run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs
+      - name: Attribute arena allocation, not timing
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p columnar-results
           git rev-parse HEAD | tee columnar-results/commit.txt
-          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/dynamic-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.size }} 4 96 ${{ matrix.retention }} ${{ matrix.pattern }} mixed-slot-reuse | tee columnar-results/raw.log
+          sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/allocation.mjs ${{ matrix.size }} ${{ matrix.mode }} | tee columnar-results/allocation.json
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-slot-reuse-${{ matrix.engine }}-${{ matrix.size }}-${{ matrix.pattern }}-hold${{ matrix.retention }}-${{ github.run_id }}
+          name: columnar-allocation-${{ matrix.size }}-${{ matrix.mode }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn

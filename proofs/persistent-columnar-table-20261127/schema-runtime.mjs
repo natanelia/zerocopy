@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -73,6 +73,17 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     profile.lookupMs+=found-start;profile.materializeMs+=end-found;profile.count++;if(i!==undefined)profile.hits++;
     return value;
   };
+  // Allocation diagnosis only; never use these timings as benchmark evidence.
+  // Each primitive column or index is owned by one arena in this proof.
+  const measured=(root,op,old,apply)=>{
+    if(!onAllocation)return apply();
+    const before=getWorkerData({root:old},{copy:false}).arenas;
+    const next=apply();
+    const after=getWorkerData({root:next},{copy:false}).arenas;
+    if(before.length!==1||after.length!==1||before[0].id!==after[0].id||after[0].used<before[0].used)throw Error('allocation attribution requires one unchanged arena');
+    onAllocation({root,op,bytes:after[0].used-before[0].used});
+    return next;
+  };
   function edit(s,{remove,upsert},packedPayloads=false,profile,columnBulk=false,reuseDeletedSlots=false){
     let tick=profile?performance.now():0;
     const mark=name=>{if(profile){const now=performance.now();profile[name]=now-tick;tick=now;}};
@@ -107,12 +118,12 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         lengths[f.root]=length;
       }
       const c=s.columns,values=packFreshRows(rows,lengths,c),columns={...c};
-      if(deletions.length)columns.occupied=columns.occupied.setMany(deletions.map(([,i])=>[i,false]));
-      for(const r of roots)if(values[r].length)columns[r]=columns[r].pushMany(values[r]);
+      if(deletions.length)columns.occupied=measured('occupied','patch',columns.occupied,()=>columns.occupied.setMany(deletions.map(([,i])=>[i,false])));
+      for(const r of roots)if(values[r].length)columns[r]=measured(r,'append',columns[r],()=>columns[r].pushMany(values[r]));
       const next=slotCount(s),additions=updates.map(([k],i)=>[k,next+i]);
       let index=s.index;
-      if(deletions.length)index=index.deleteMany(deletions.map(x=>x[0]));
-      index=index.setMany(additions);
+      if(deletions.length)index=measured('index','delete',index,()=>index.deleteMany(deletions.map(x=>x[0])));
+      index=measured('index','insert',index,()=>index.setMany(additions));
       return {index,columns};
     }
     const c=s.columns,plans=Object.fromEntries(roots.map(r=>[r,{append:[],patch:[]}]));
@@ -169,16 +180,16 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     for(const r of roots){
       const start=profile?performance.now():0;
       const p=plans[r],packed=payloads.get(r);let col=c[r];
-      if(p.patch.length)col=col.setMany(p.patch);
+      if(p.patch.length)col=measured(r,'patch',col,()=>col.setMany(p.patch));
       if(packed){
         if(packed.at!==packed.values.length)throw Error('packed append length mismatch');
-        if(packed.at)col=col.pushMany(packed.values);
-      }else if(p.append.length)col=col.pushMany(r.endsWith('a')&&kinds[r]==='number'?Float64Array.from(p.append):p.append);
+        if(packed.at)col=measured(r,'append',col,()=>col.pushMany(packed.values));
+      }else if(p.append.length)col=measured(r,'append',col,()=>col.pushMany(r.endsWith('a')&&kinds[r]==='number'?Float64Array.from(p.append):p.append));
       columns[r]=col;
       if(profile)profile.columns[r]={ms:performance.now()-start,patch:p.patch.length,append:packed?packed.at:p.append.length};
     }
     mark('applyColumnsMs');
-    let index=s.index;if(deletions.length)index=index.deleteMany(deletions.map(x=>x[0]));if(additions.length)index=index.setMany(additions);
+    let index=s.index;if(deletions.length)index=measured('index','delete',index,()=>index.deleteMany(deletions.map(x=>x[0])));if(additions.length)index=measured('index','insert',index,()=>index.setMany(additions));
     mark('indexMs');
     return {index,columns};
   }
