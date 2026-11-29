@@ -1,4 +1,4 @@
-name: Persistent schema allocation attribution (proof only)
+name: Persistent schema packed occupancy (component proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -6,14 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  diagnostic:
+  occupancy:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         size: [12500, 100000]
-        mode: [append, reuse]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,18 +27,18 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build:wasm && bun run build:browser
       - run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs
-      - name: Attribute arena allocation, not timing
+      - name: Paired occupancy component replay
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p columnar-results
           git rev-parse HEAD | tee columnar-results/commit.txt
           sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/allocation.mjs ${{ matrix.size }} ${{ matrix.mode }} | tee columnar-results/allocation.json
+          node --expose-gc proofs/persistent-columnar-table-20261127/occupancy.mjs ${{ matrix.size }} | tee columnar-results/occupancy.json
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-allocation-${{ matrix.size }}-${{ matrix.mode }}-${{ github.run_id }}
+          name: columnar-occupancy-${{ matrix.size }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn

@@ -699,3 +699,21 @@ Reuse loses 16/16 paired full cycle comparisons (ratio 1.024–1.262; median tot
 ### Next gate: attribute persistent allocation before changing representation
 
 Use a separate non-timing diagnostic at 12.5k rows (typical shard scale) and 100k rows (single arena sensitivity), six 10% replacement bursts plus sparse edits over 24 revisions. Append and rejected reuse each run in fresh processes. Instrument the actual primitive column/index calls in the existing schema proof (including the direct fresh-column path) and attribute arena high-water growth by field and append/patch/delete/insert. Require unchanged arena identity, exact sum against total used-byte delta, no allocation from observation, and full historical/current row verification at revisions 0/12/24. No compaction or browser readers in this diagnostic; no timing claim or default policy. Identify whether numeric variable payloads, string metadata, index, or path copies drive growth before designing a compact representation. This is proof only, not a new production API; current strongest two-owner fixed control unchanged. Main and #100 review/publication hold unchanged. Real application trace and physical GPU still outstanding.
+
+
+## Allocation attribution decision — Nov 29
+
+[Run 46206232558](https://github.com/natanelia/zerocopy/actions/runs/46206232558), exact head `712222bd5e5eb8612f5a886600ff4ab6d09ea444`: four successful jobs, all 24 revision allocation sums reconciled per mode, and full row checks at revisions 0/12/24. Raw [12.5k append](https://github.com/natanelia/zerocopy/actions/runs/46206232558/artifacts/15287666507), [12.5k reuse](https://github.com/natanelia/zerocopy/actions/runs/46206232558/artifacts/15287966468), [100k append](https://github.com/natanelia/zerocopy/actions/runs/46206232558/artifacts/15288025551), [100k reuse](https://github.com/natanelia/zerocopy/actions/runs/46206232558/artifacts/15287423895). Parsed complete job-log JSON, not latency evidence.
+
+| Rows/mode | Total growth B | Geometry payload | Geometry offsets | Other columns | Occupancy | Connection payload | Key index |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 12500 append | 7542396 | 4473440 | 167200 | 959600 | 583600 | 112464 | 1246092 |
+| 12500 reuse | 12779020 | 4450944 | 1264256 | 5511136 | 0 | 306592 | 1246092 |
+| 100000 append | 63139104 | 35443984 | 1031168 | 7372800 | 5358848 | 881408 | 13050896 |
+| 100000 reuse | 112008408 | 35403712 | 11232416 | 49716008 | 0 | 2605376 | 13050896 |
+
+Reuse increases growth 69%/77% despite no net new slots; scattered metadata path copies dominate the additional bytes. Geometry payload accounts for 56% of 100k append growth, but the actual 60k newly inserted rows contain 4,353,454 coordinates (34,827,632 raw Float64 bytes) versus 35,393,024 allocated by bulk geometry appends: only ~1.6% above raw payload. 12.5k equivalent 4,351,776 raw vs 4,426,112 allocated (~1.7%). Computed from the exact lane fixture ID range, not a compression benchmark. Lossless numeric representation cannot remove most of that new data simply by reducing list metadata; no quantization or fixture-specific dedup assumption. Index (20.7%) and occupancy (8.5%) are the most distinct remaining costs. Arbitrary key semantics must remain; no dense-ID index policy based on this fixture.
+
+### Next bounded gate: packed persistent occupancy
+
+Use existing SharedList numeric storage with 32-bit unsigned bit words, grouped mutations per word, and append-only row IDs. Component-only comparison of the exact six 10% deletion/replacement bursts against boolean list and duplicate boolean A/A, at both shard and full sizes. Six balanced rounds after warmup, per-revision allocated used/capacity, build, mutation, sequential scan (including boolean iterator control), and 4096 point checks; verify every slot and retained revisions through a real Node reader worker. No production schema integration, no format change, no claim of end-to-end gains. Bit enumeration is not the full viewport filter. If component wins beyond noise, integrate only after point/scan tradeoffs and full browser workflows including old/new root handoff, compaction and memory are tested. Do not repeat previous broad screens. Main and #100 draft/publication hold unchanged.
