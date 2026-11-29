@@ -5,8 +5,9 @@ import {resolve,sep} from 'node:path';
 import {cpus} from 'node:os';
 import {chromium,firefox} from 'playwright';
 import {startTreeSampler} from './process-memory.mjs';
-// Qualify the fieldwise builder through the existing mixed edit replay.
-// Both schema candidates use identical scalar patches; only cold packing differs.
+// Explicit metadata projection, compared with full-row materialization
+// followed by the same projection. All schema arms use fieldwise construction
+// and identical mutation paths; all JSON arms use the pinned #100 build.
 // Fixed 24 revisions bound exact observations, verified after sampling.
 const [output='phase-results.json',engine='chromium',size='100000']=process.argv.slice(2),n=Number(size);
 const launcher={chromium,firefox}[engine];assert(launcher);assert.equal(n,100000);
@@ -23,18 +24,20 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:8,revisions:24,retention:3,cpu:cpus()[0]?.model,diagnostic:'fieldwise vs original packed builder; identical scalar patch paths and pinned direct JSON; exact observations bounded to 25 revisions; verification deferred',rows:[]};
-const modes=['patch','fieldwise','json','patch-control'];
-const forward=Array.from({length:4},(_,i)=>modes.map((_,j)=>modes[(i+j)%4]));
-const orders=[...forward,...forward.map(o=>[...o].reverse())];
+const report={engine,n,rounds:10,revisions:24,retention:3,pointFields:['id','roadName','speedLimit','reviewed','kind'],cpu:cpus()[0]?.model,diagnostic:'metadata-only point replies; full versus selective reads in both storage paths; fieldwise builder, same edit and scan paths; duplicate selective schema A/A; verification deferred',rows:[]};
+const modes=['schema-full','schema-selective','json-full','json-selective','schema-selective-control'];
+const forward=Array.from({length:5},(_,i)=>modes.map((_,j)=>modes[(i+j)%5]));
+const orders=forward.flatMap(o=>[o,[...o].reverse()]);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function install({dir,arm,n}){
   const {configureMemory}=await import('/dist/shared.js');
-  const {build,edit,payload,get,getScalar,patchScalars}=await import(dir+'/schema-lane-runtime.mjs');
+  const {build,edit,payload,get,getScalar,patchScalars,pointFields}=await import(dir+'/schema-lane-runtime.mjs');
   const {mixedLane,mixedQuery,mixedMatches,validateMixed,bounds,equal,digest}=await import(dir+'/lane-fixture.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
-  const mode=arm==='json'?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-'+(arm==='fieldwise'?'fieldwise-':'')+'proof';
+  const json=arm.startsWith('json-'),projection=arm.endsWith('-full')?'full':'selective';
+  const mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
+  const expectedPoint=row=>row===undefined?undefined:Object.fromEntries(pointFields.map(f=>[f,row[f]]));
   let initial=Array.from({length:n},(_,i)=>mixedLane(i));
   const ids=initial.map(r=>r.id),events=[],observations=[];
   let owner,workers=[],buildMs,firstMs,initialUsed,finalUsed,peakUsed=0;
@@ -56,13 +59,15 @@ async function install({dir,arm,n}){
     if(new Set(changed).size!==count)throw Error('duplicate edit');
     const hold=[0,12,24].includes(rev);
     const queries=workers.map((_,w)=>rev%3===0?mixedQuery(n,rev,w):null);
-    const pointIds=workers.map((_,w)=>[...changed.slice(w*8,w*8+8),...Array.from({length:8},(_,j)=>(rev*997+w*103+j*7187)%n)]);
-    const t=performance.now(),partial=rev&&metadata&&arm!=='json';
+    // A metadata inspector batch: 128 spread lookups per reader, changed
+    // rows when present, and one absent identity. No geometry in the reply.
+    const pointIds=workers.map((_,w)=>[...changed.slice(w*8,w*8+8),...Array.from({length:128},(_,j)=>(rev*997+w*103+j*7187)%n),n+rev*4+w]);
+    const t=performance.now(),partial=rev&&metadata&&!json;
     const entries=changed.map((id,j)=>partial?[id,{reviewed:!getScalar(mode,owner,id,'reviewed')}]:[id,change(get(mode,owner,id),metadata,j,rev)]);
     const prepared=performance.now();
     if(rev)owner=partial?patchScalars(mode,owner,entries):edit(mode,owner,{remove:[],upsert:entries});
     const written=performance.now(),p=payload(mode,owner),published=performance.now();
-    const answers=await Promise.all(workers.map((w,j)=>ask(w,{mode,rev,wire:p.wire,query:queries[j],ids:pointIds[j],hold})));
+    const answers=await Promise.all(workers.map((w,j)=>ask(w,{mode,rev,wire:p.wire,query:queries[j],ids:pointIds[j],hold,projection})));
     const answered=performance.now();
     if(rev===0){firstMs=answered-t;initialUsed=p.memory.used;}
     finalUsed=p.memory.used;peakUsed=Math.max(peakUsed,finalUsed);
@@ -89,13 +94,13 @@ async function install({dir,arm,n}){
         }
         for(const [j,a] of answers.entries()){
           equal(a.rev,rev,'revision');equal(a.size,n,'size');
-          equal(a.points,pointIds[j].map(id=>expected.get(id)),'points');
+          equal(a.points,pointIds[j].map(id=>expectedPoint(expected.get(id))),'points');
           equal(a.visible,queries[j]?[...expected.values()].filter(r=>mixedMatches(r,queries[j])).map(validateMixed).sort((a,b)=>a[0]-b[0]):null,'viewport');
         }
         if(hold){history.push({rev,ids,missing:[]});hashes.push([rev,await digest(n,id=>expected.get(id))]);}
       }
       for(const a of await Promise.all(workers.map(w=>ask(w,{mode,verify:true,history}))))equal(a.digests,hashes,'retained roots');
-      return {arm,n,buildMs,firstMs,initialUsed,finalUsed,peakUsed,events,verified:true,verifiedSnapshots:12};
+      return {arm,n,projection,buildMs,firstMs,initialUsed,finalUsed,peakUsed,events,verified:true,verifiedSnapshots:12};
     },
     release(){
       for(const w of workers)w.terminate();

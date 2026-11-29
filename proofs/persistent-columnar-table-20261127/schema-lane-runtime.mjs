@@ -129,3 +129,23 @@ export function scan(m,s,q){
 // Proof-only existing-row scalar operations, for the matched single-owner browser replay.
 export function getScalar(m,s,id,field){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).getScalar(s,id,field);}
 export function patchScalars(m,s,entries){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).patchScalars(s,entries);}
+
+ 
+// Proof-only metadata inspector: identical five scalar fields and miss
+// semantics for full materialization and both selective storage paths.
+export const pointFields=Object.freeze(['id','roadName','speedLimit','reviewed','kind']);
+const selectMetadata=packedMixedTable.compileScalarProjection(pointFields);
+export function pointMetadata(m,s,id,projection){
+  if(projection==='full'){
+    const row=get(m,s,id);if(row===undefined)return undefined;
+    const out={};for(const f of pointFields)out[f]=row[f];return out;
+  }
+  if(projection!=='selective')throw Error('invalid point projection');
+  if(!typed(m)){
+    if(m!=='json-mixed-direct')throw Error('expected JSON control');
+    const view=s.map.getView(key(id));if(view===undefined)return undefined;
+    const out={};for(const f of pointFields)out[f]=view.get(f);return out;
+  }
+  if(sharded(m)||!packedOcc(m)||!mixedMode(m))throw Error('expected packed mixed schema');
+  return selectMetadata(s,id);
+}

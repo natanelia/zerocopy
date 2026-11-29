@@ -430,3 +430,24 @@ for(const packedOccupancy of [false,true])test('fieldwise cold build matches pac
   assert.throws(()=>s.buildPacked([a,a],{fieldwise:true}),/duplicate/);
   assert.throws(()=>s.buildPacked([a,{...b,xy:[NaN]}],{fieldwise:true}),TypeError);
 });
+
+
+test('compiled scalar projection checks identity, nulls, Unicode, order, misses and retained readers',async()=>{
+  const old=schema.buildPacked([a,b,c]),reader=await schema.attach(structuredClone(schema.wire(old)));
+  const select=schema.compileScalarProjection(['value','label','flag']);
+  const fields=['value','label','flag'];
+  const updated={...a,value:0,label:null,flag:true};
+  const next=schema.edit(old,{remove:['b'],upsert:[[a.id,updated]]});
+  const attached=await schema.attach(structuredClone(schema.wire(next)),reader);
+  for(const root of [old,reader,next,attached])for(const id of [a.id,'b','c','missing']){
+    const row=schema.get(root,id);
+    const actual=select(root,id);
+    assert.deepEqual(actual,row===undefined?undefined:Object.fromEntries(fields.map(f=>[f,row[f]])));
+    if(actual)assert.deepEqual(Object.keys(actual),fields);
+  }
+  const detached=select(reader,a.id);detached.label='changed';
+  assert.equal(select(reader,a.id).label,a.label);
+  for(const bad of [[],['xy'],['missing'],['value','value'],['__proto__']])assert.throws(()=>schema.compileScalarProjection(bad),TypeError);
+  const collision=compileSchema({id:'string',value:'number'},()=> 'same');
+  assert.throws(()=>collision.compileScalarProjection(['value'])(collision.buildPacked([{id:'a',value:1}]),'b'),/identity/);
+});

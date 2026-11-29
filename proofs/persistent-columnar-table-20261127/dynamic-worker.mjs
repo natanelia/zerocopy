@@ -1,4 +1,4 @@
-import {attach,get,scan,size} from './schema-lane-runtime.mjs';
+import {attach,get,scan,size,pointMetadata} from './schema-lane-runtime.mjs';
 import {digest} from './lane-fixture.mjs';
 let current,last=-1;const retained=new Map();
 self.onmessage=async({data:m})=>{
@@ -21,7 +21,7 @@ self.onmessage=async({data:m})=>{
     const a=performance.now();current=await attach(m.mode,m.wire,current);const attachMs=performance.now()-a;
     if(m.hold)retained.set(m.rev,current);
     const pointProfile=m.mode.includes('-profile')?{lookupMs:0,materializeMs:0,count:0,hits:0}:undefined;
-    const p=performance.now(),points=m.ids.map(i=>get(m.mode,current,i,pointProfile)),pointMs=performance.now()-p;
+    const p=performance.now(),points=m.ids.map(i=>m.projection?pointMetadata(m.mode,current,i,m.projection):get(m.mode,current,i,pointProfile)),pointMs=performance.now()-p;
     const t=performance.now(),visible=m.query?scan(m.mode,current,m.query):null,scanMs=performance.now()-t;
     last=m.rev;self.postMessage({rev:last,points,visible,attachMs,pointMs,pointProfile,scanMs,reusedShards:current.reusedShards??0,size:size(m.mode,current)});
   }catch(e){self.postMessage({error:String(e?.stack??e)});}

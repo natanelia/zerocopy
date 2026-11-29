@@ -98,6 +98,22 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     profile.lookupMs+=found-start;profile.materializeMs+=end-found;profile.count++;if(i!==undefined)profile.hits++;
     return value;
   };
+  // Proof-only compiled scalar projection. Resolve field descriptors once and
+  // perform one checked key lookup per row; never materialize omitted geometry.
+  // This is an explicit narrower read contract, not a replacement for get().
+  function compileScalarProjection(names){
+    if(!Array.isArray(names)||!names.length||new Set(names).size!==names.length)throw TypeError('invalid projection');
+    const selected=names.map(name=>{
+      const f=byName.get(name);
+      if(!f||f.kind==='number[]')throw TypeError('projection requires scalar fields');
+      return f;
+    });
+    return (s,id)=>{
+      const i=lookup(s,id);if(i===undefined)return undefined;
+      const out={};for(const f of selected)out[f.name]=readField(s.columns,i,f);
+      return out;
+    };
+  }
   // Allocation diagnosis only; never use these timings as benchmark evidence.
   // Each primitive column or index is owned by one arena in this proof.
   const measured=(root,op,old,apply)=>{
@@ -411,6 +427,6 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     if(packedOccupancy&&n%32&&((columns.occupied.get(columns.occupied.size-1)>>>0)&~mask(n%32)))throw Error('occupancy padding');
     return {attached,index:attached.index,columns};
   }
-  return {build,buildPacked,repack,edit,get,getScalar,patchScalars,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
+  return {build,buildPacked,repack,edit,get,getScalar,patchScalars,compileScalarProjection,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
     arenaUsage:s=>wire(s).data.arenas.map(a=>({id:a.id,used:a.used,capacity:a.memory.buffer.byteLength}))};
 }
