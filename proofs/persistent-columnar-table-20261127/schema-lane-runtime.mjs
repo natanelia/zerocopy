@@ -125,3 +125,7 @@ export function scan(m,s,q){
   }
   return out.sort((a,b)=>a[0]-b[0]);
 }
+
+// Proof-only existing-row scalar operations, for the matched single-owner browser replay.
+export function getScalar(m,s,id,field){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).getScalar(s,id,field);}
+export function patchScalars(m,s,entries){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).patchScalars(s,entries);}
