@@ -97,9 +97,11 @@ export function payload(mode,o){
   return {wire:{data},memory:{used:data.arenas.reduce((s,a)=>s+a.used,0),capacity:data.arenas.reduce((s,a)=>s+a.memory.buffer.byteLength,0),
     slots:o.columns?.id.size??null,coordinateSlots:o.coords?.size??null,free:o.free?.length??null}};
 }
-export async function attach(mode,p,prev){
+export async function attach(mode,p,prev,profile){
   if(isNative(mode))return p;
+  const start=profile?performance.now():0;
   const attached=await initWorker(p.data,{previous:prev?.attached});
+  if(profile)profile.initWorkerMs=performance.now()-start;
   if(isJSON(mode))return {attached,map:attached.map};
   return {attached,index:attached.index,coords:attached.coords,columns:Object.fromEntries(names.map(f=>[f,attached[f]]))};
 }

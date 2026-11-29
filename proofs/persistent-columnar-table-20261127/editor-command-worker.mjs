@@ -18,10 +18,10 @@ self.onmessage=async ({data:m})=>{
       self.postMessage({digests});return;
     }
     if(m.step!==request+1)throw Error('request sequence');
-    const a=performance.now();
+    const a=performance.now(),attachProfile=m.wire&&m.diagnostic?{}:null;
     if(m.wire){
       if(m.revision!==revision+1)throw Error('publication sequence');
-      current=await attach(m.mode,m.wire,current);revision=m.revision;
+      current=await attach(m.mode,m.wire,current,attachProfile);revision=m.revision;
     }else if(!current||revision!==m.revision)throw Error('stale reader');
     const attached=performance.now();
     if(m.indexed){
@@ -38,7 +38,7 @@ self.onmessage=async ({data:m})=>{
     const scanEnd=performance.now();
     request=m.step;
     const reply={step:request,revision,points,selected,visible,size:size(m.mode,current),
-      attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rows.size??0,indexCells:index?.cells.size??0,cacheSize:index?.cache.size??0,loaded:result?.loaded??null,hits:result?.hits??null};
+      attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rows.size??0,indexCells:index?.cells.size??0,cacheSize:index?.cache.size??0,loaded:result?.loaded??null,hits:result?.hits??null};
     reply.serviceMs=performance.now()-start;
     self.postMessage(reply);
   }catch(e){self.postMessage({error:String(e?.stack??e)});}

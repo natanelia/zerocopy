@@ -148,7 +148,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     // A batch containing only new rows can append whole columns directly.
     // Validation, identity lookup and duplicate detection above remain identical.
     // Existing-row edits still use the ordinary sparse/mixed planner.
-    if(columnBulk&&packedPayloads&&!profile&&updates.length&&updates.every(([,old])=>old===undefined)){
+    if(columnBulk&&packedPayloads&&(!profile||profile.preserveBulk)&&updates.length&&updates.every(([,old])=>old===undefined)){
       const rows=updates.map(x=>x[2]),lengths={};
       for(const f of fields)if(f.kind==='number[]'){
         let length=0;
@@ -158,16 +158,28 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         }
         lengths[f.root]=length;
       }
+      mark('sizePayloadMs');
       const c=s.columns,values=packFreshRows(rows,lengths,c),columns={...c};
+      mark('planMs');
+      if(profile){profile.path='bulk-append';profile.columns={};}
+      const occupiedStart=profile?performance.now():0;
       if(packedOccupancy)columns.occupied=updateOccupancy(c.occupied,slotCount(s),deletions.map(([,i])=>i),updates.length);
       else if(deletions.length)columns.occupied=measured('occupied','patch',columns.occupied,()=>columns.occupied.setMany(deletions.map(([,i])=>[i,false])));
-      for(const r of roots)if((!packedOccupancy||r!=='occupied')&&values[r].length)columns[r]=measured(r,'append',columns[r],()=>columns[r].pushMany(values[r]));
+      if(profile)profile.columns.occupied={ms:performance.now()-occupiedStart,patch:deletions.length,append:updates.length};
+      for(const r of roots)if((!packedOccupancy||r!=='occupied')&&values[r].length){
+        const start=profile?performance.now():0;
+        columns[r]=measured(r,'append',columns[r],()=>columns[r].pushMany(values[r]));
+        if(profile)profile.columns[r]={ms:performance.now()-start,patch:0,append:values[r].length};
+      }
+      mark('applyColumnsMs');
       const next=slotCount(s),additions=updates.map(([k],i)=>[k,next+i]);
       let index=s.index;
       if(deletions.length)index=measured('index','delete',index,()=>index.deleteMany(deletions.map(x=>x[0])));
       index=measured('index','insert',index,()=>index.setMany(additions));
+      mark('indexMs');
       return {index,columns};
     }
+    if(profile)profile.path='sparse-plan';
     const c=s.columns,plans=Object.fromEntries(roots.map(r=>[r,{append:[],patch:[]}]));
     // Proof-only bulk append variant: count variable payloads once, allocate
     // exact typed storage and avoid growing a JS number array plus converting it.
@@ -419,12 +431,16 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     return {index:new SharedMap('number').setMany(entries),columns};
   }
   function wire(s){return {signature,data:getWorkerData({index:s.index,...s.columns},{copy:false})};}
-  async function attach(p,previous){
+  async function attach(p,previous,profile){
     if(p.signature!==signature)throw TypeError('schema mismatch');
+    const start=profile?performance.now():0;
     const attached=await initWorker(p.data,{previous:previous?.attached});
+    const opened=profile?performance.now():0;
     const columns=Object.fromEntries(roots.map(r=>[r,attached[r]])),n=columns[idField.root]?.size;
+    const mapped=profile?performance.now():0;
     for(const r of roots){if(!columns[r]||columns[r].type!==kinds[r]||(!r.endsWith('a')&&columns[r].size!==(packedOccupancy&&r==='occupied'?Math.ceil(n/32):n)))throw Error('column shape mismatch');}
     if(packedOccupancy&&n%32&&((columns.occupied.get(columns.occupied.size-1)>>>0)&~mask(n%32)))throw Error('occupancy padding');
+    if(profile){profile.initWorkerMs=opened-start;profile.dictionaryMs=mapped-opened;profile.shapeMs=performance.now()-mapped;}
     return {attached,index:attached.index,columns};
   }
   return {build,buildPacked,repack,edit,get,getScalar,patchScalars,compileScalarProjection,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,

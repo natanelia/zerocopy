@@ -78,8 +78,8 @@ export function payload(m,o){
   const table=tableFor(m),wire=table.wire(o),a=wire.data.arenas;
   return {wire,memory:{used:a.reduce((s,x)=>s+x.used,0),capacity:a.reduce((s,x)=>s+x.memory.buffer.byteLength,0),slots:table.slotCount(o),coordinateSlots:null,free:0}};
 }
-export async function attach(m,p,prev){
-  if(!sharded(m))return typed(m)?tableFor(m).attach(p,prev):base.attach(m,p,prev);
+export async function attach(m,p,prev,profile){
+  if(!sharded(m))return typed(m)?tableFor(m).attach(p,prev,profile):base.attach(m,p,prev,profile);
   if(!Array.isArray(p.shards)||p.shards.length!==shardCount(m))throw Error('invalid shard wire');
   const reuse=m.includes('-reuse-'),stamps=reuse?p.stamps:undefined;
   if(reuse&&(!Array.isArray(stamps)||stamps.length!==shardCount(m)||stamps.some(s=>typeof s!=='string'||!s)||new Set(stamps).size!==stamps.length))throw Error('invalid shard stamps');

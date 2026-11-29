@@ -21,7 +21,7 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:6,commands:36,retention:3,cpu:cpus()[0]?.model,diagnostic:'editor command replay; identical worker-local grid and bounded validation cache for both indexed arms; no renderer or production trace',rows:[]};
+const report={engine,n,rounds:6,commands:36,retention:3,cpu:cpus()[0]?.model,diagnostic:'instrumented indexed replay; attribution only, not speedup proof',rows:[]};
 const modes=['schema-indexed','json-indexed','json-indexed-control'];
 const forward=Array.from({length:3},(_,i)=>modes.map((_,j)=>modes[(i+j)%3]));
 const orders=forward.flatMap(o=>[o,[...o].reverse()]);
@@ -35,7 +35,7 @@ async function install({dir,arm,n}){
   const json=arm.startsWith('json-'),mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const initial=Array.from({length:n},(_,i)=>mixedLane(i));
   const observations=[],events=[];
-  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={};
+  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={},previousDescriptors;
   function ask(w,m){
     return new Promise((resolve,reject)=>{
       const sent=performance.now();let postMs;
@@ -88,8 +88,10 @@ async function install({dir,arm,n}){
     const started=performance.now();
     const c=command(i,id=>get(mode,owner,id),state);
     const prepared=performance.now(),changed=c.remove.length+c.upsert.length>0;
+    const editProfile=changed&&!json?{preserveBulk:true}:null;
     if(changed){
-      owner=c.type==='metadata'&&!json?patchScalars(mode,owner,c.upsert.map(([id,r])=>[id,{reviewed:r.reviewed}])):edit(mode,owner,c);
+      if(c.type==='metadata'&&!json){editProfile.path='scalar';owner=patchScalars(mode,owner,c.upsert.map(([id,r])=>[id,{reviewed:r.reviewed}]));}
+      else owner=edit(mode,owner,c,editProfile);
     }
     const written=performance.now();
     let wire;
@@ -97,14 +99,20 @@ async function install({dir,arm,n}){
     const published=performance.now(),qs=queries(c),hold=[0,5,36].includes(i);
     const ids=workers.map((_,w)=>[c.target,c.id??c.target,n+3,...Array.from({length:8},(_,j)=>(c.target+w*17+j*7)%n)]);
     const geometryId=['select','drag','insert-vertex','undo-delete','insert-lane','restore'].includes(c.type)?c.target:null;
-    const replies=await Promise.all(workers.map((w,j)=>ask(w,{mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]})));
+    const replies=await Promise.all(workers.map((w,j)=>ask(w,{mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,diagnostic:true,changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]})));
     const answered=performance.now();
+    let descriptorCounts=null;
+    if(wire){
+      const next=Object.fromEntries(Object.entries(wire.data.structures).map(([name,d])=>[name,JSON.stringify(d)]));
+      descriptorCounts={total:Object.keys(next).length,changed:Object.keys(next).filter(name=>next[name]!==previousDescriptors?.[name]).length,arenas:wire.data.arenas.length};
+      previousDescriptors=next;
+    }
     const ownerRows=c.upsert.map(([id])=>get(mode,owner,id));
     for(const id of c.remove)if(get(mode,owner,id)!==undefined)throw Error('owner delete failed');
     observations.push({i,c,qs,ids,geometryId,hold,revision,replies,ownerRows,ownerSize:size(mode,owner)});
-    if(i===0){firstMs=answered-started;initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits}));}
-    else events.push({step:i,command:c.type,revision,changed,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
-      readers:replies.map(({answer:a,timing})=>({...timing,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,loaded:a.loaded,hits:a.hits}))});
+    if(i===0){firstMs=answered-started;initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits}));}
+    else events.push({step:i,command:c.type,revision,changed,editProfile,descriptorCounts,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
+      readers:replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,loaded:a.loaded,hits:a.hits}))});
   }
   globalThis.phaseTrial={
     async cold(){const t=performance.now();owner=build(mode,initial);buildMs=performance.now()-t;
