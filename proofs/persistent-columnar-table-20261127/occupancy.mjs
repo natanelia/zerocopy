@@ -77,8 +77,9 @@ async function trial(n,mode){
     start=performance.now();const scanResult=scan(list,expected.length,packed);const scanMs=performance.now()-start;
     assert.deepEqual(scanResult,oracle(expected));
     // Strong sequential iterator control for the uncompressed representation.
+    // Run 46211274868 failed before measurement: SharedList exposes values(), not Symbol.iterator.
     let iteratorMs=null;
-    if(!packed){start=performance.now();let i=0,sum=0,count=0;for(const live of list){if(live){count++;sum+=i;}i++;}iteratorMs=performance.now()-start;assert.equal(i,expected.length);assert.deepEqual([count,sum],scanResult);}
+    if(!packed){start=performance.now();let i=0,sum=0,count=0;for(const live of list.values()){if(live){count++;sum+=i;}i++;}iteratorMs=performance.now()-start;assert.equal(i,expected.length);assert.deepEqual([count,sum],scanResult);}
     const points=Array.from({length:4096},(_,j)=>(Math.imul(j+rev,2654435761)>>>0)%expected.length);
     start=performance.now();const answers=points.map(i=>bit(list,i,packed));const pointMs=performance.now()-start;
     for(let j=0;j<points.length;j++)assert.equal(answers[j],expected[points[j]]===1);
