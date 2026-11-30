@@ -1,4 +1,4 @@
-name: Shared grid worker-count and churn qualification (columnar proof only)
+name: Shared grid Firefox revision-check recovery (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox]
+        engine: [firefox]
         readers: [1, 2, 4, 8]
     steps:
       - uses: actions/checkout@v4
