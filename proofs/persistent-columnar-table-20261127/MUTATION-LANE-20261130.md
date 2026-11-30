@@ -1,0 +1,20 @@
+# Mutation lane — Nov 30: bounds-safe vertex move feasibility
+
+Inspected main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, open PRs, proof commits, #99/#100 discussion and latest Actions. Proof head 699751040508b13fdc5d2ab08fc0b160cdfa57bb; bounded block validation 46442779083 passed, query lane owns point metadata batch qualification, serial maintainer owns broad query work. No overlap. Earlier retained geometry cost model rejected naive whole-geometry segment reclamation: all segments remained pinned, and three-root primitive output ~2x original arena usage. Do not repeat.
+
+**Distinct mutation hypothesis:** existing-row drag with unchanged geometry length. [Source audit](https://github.com/natanelia/zerocopy/blob/699751040508b13fdc5d2ab08fc0b160cdfa57bb/proofs/persistent-columnar-table-20261127/schema-runtime.mjs#L182-L310): full-row upsert validates all numeric array entries, compares each same-length entry through persistent get, and applies only changed values; full-row read copies and materializes geometry. Baseline already patches only changed cells, so do not claim persistent allocation savings. An explicit move could avoid full row materialization, scanning unchanged connections and, when old extremes remain valid, scanning unchanged geometry.
+
+[Isolated algorithm proof](https://github.com/natanelia/zerocopy/blob/efc840c8a74be6beac6d3a90f2a068288823174c/proofs/persistent-columnar-table-20261127/vertex-move-plan.mjs), commit efc840c8a74be6beac6d3a90f2a068288823174c, branch proof/vertex-move-plan-20261130. Ran the same functions in a JS runtime before committing: 25,256 deterministic synthetic trials matched independent full recomputation, original input preserved; six invalid commands rejected before coordinate reads. Fast path reads exactly two coordinates; inward movement of a potentially unique extreme falls back to a full scan, still emits at most two coordinate patches.
+
+| Vertices | Trials | Fast (includes no-op) | Fallback | Coordinate reads vs full scan |
+|---:|---:|---:|---:|---:|
+| 2 | 5000 | 1497 | 3503 | 17006 / 20000 |
+| 6 | 10000 | 5477 | 4523 | 65230 / 120000 |
+| 35 | 10000 | 7418 | 2582 | 195576 / 700000 |
+| 2940 | 256 | 197 | 59 | 347314 / 1505280 |
+
+Size strata reflect real-road median/p95/max 6/35/2940, but coordinates and edits are synthetic. Counts are not latency, throughput, PSS or allocator gains. No actual WASM or worker test; local container cannot resolve github.com to clone/build. Committed proof has not run in CI. No workflow changes.
+
+**Next gate (mutation lane):** gather actual vertex-position/extreme-hit distribution on pinned real-road fixture (artifact 15339676928), using existing road edit trace. Median six vertices: extra point-read overhead could erase gain. If justified, implement private schema move command on isolated branch with checked live ID/occupancy, exact coordinate range, finite canonical values, stale-revision guard and trusted stored bounds invariant. No caller-supplied bounds, no skipping validation of untrusted roots. Reject missing/deleted/invalid rows before allocation. Apply changed coordinate and scalar bounds roots atomically; preserve occupancy/index/other roots, no-op identity and revision semantics. Retain complete validation of affected segments; no length changes or new public contract. Compare fallback bounded range copy vs per-value reads only if measured. Compare existing full row edit vs explicit move with identical snapshots, A/A control, real fixtures, single/sparse/batch moves, interior/extrema/duplicate extrema, short/long roads, no-op, dense control. Separate prepare, owner commit, publication, full reader replies, allocated bytes, phase PSS. Real readers must verify all retained roots, viewport and degenerate segments against independent full-row oracle, fresh/late attachment and stale rejection. Retire if savings immaterial to end-to-end results. Do not repeat old compaction or broad query tests.
+
+This unique note and isolated proof do not match workflow push filters. No production PR, merge, publication, duplicate CI or deployment. #100 draft/approval hold, #99 and retired #96 untouched.
