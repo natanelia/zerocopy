@@ -63,5 +63,5 @@ self.onmessage=async ({data:m})=>{
       attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rowCount??0,indexCells:index?.cellCount??0,cacheSize:index?.cache.size??0,shadowSize:index?.shadow?.size??0,overlayRows:index instanceof SharedBaseViewportIndex?index.rows.size:null,loaded:result?.loaded??null,hits:result?.hits??null};
     reply.serviceMs=performance.now()-start;
     self.postMessage(reply);
-  }catch(e){self.postMessage({error:String(e?.stack??e)});}
+  }catch(e){self.postMessage({error:String(e?.message??e),errorStack:typeof e?.stack==='string'?e.stack:undefined});}
 };
