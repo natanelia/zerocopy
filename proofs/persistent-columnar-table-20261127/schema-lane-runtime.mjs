@@ -134,11 +134,14 @@ export function scan(m,s,q){
 // tree traversals. Copy only into bounded, query-local typed scratch (not zero-copy).
 const openValidationBlocks=packedMixedTable.compileNumericBlockReader(
   ['id','kind','left','bottom','right','top'],'xy',['active','reviewed','speedLimit','roadName','connections']);
-export function scanMixedBlocks(m,s,q,profile){
+export function scanMixedBlocks(m,s,q,profile,cancelFlag){
   if(sharded(m)||!typed(m)||!packedOcc(m)||!mixedMode(m))throw Error('expected packed mixed schema');
   const table=packedMixedTable,n=table.slotCount(s),out=[],reader=openValidationBlocks(s,profile);
   let word=0,wordIndex=-1;
+  if(cancelFlag)profile.blocksVisited=0;
   for(let start=0;start<n;start+=reader.blockSize){
+    if(cancelFlag&&Atomics.load(cancelFlag,0)!==0)return null;
+    if(cancelFlag)profile.blocksVisited++;
     const end=Math.min(n,start+reader.blockSize),v=reader.load(start,end);
     for(let j=0;j<end-start;j++){
       const i=start+j,w=Math.floor(i/32);
@@ -164,6 +167,7 @@ export function scanMixedBlocks(m,s,q,profile){
       out.push([v.id[j],xy.length/2,zero,valid,left,bottom,right,top,reader.scalar('roadName',j),speed,reviewed,reader.scalar('connections',j)]);
     }
   }
+  if(cancelFlag&&Atomics.load(cancelFlag,0)!==0)return null;
   return out.sort((a,b)=>a[0]-b[0]);
 }
 
