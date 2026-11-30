@@ -1,4 +1,4 @@
-name: Schema snapshot identity contract (columnar proof only)
+name: Schema indexed input and UTF-16 contract (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           mkdir -p contract-results
           git rev-parse HEAD | tee contract-results/commit.txt
-          node --test proofs/persistent-columnar-table-20261127/schema-snapshot-boundary.test.mjs | tee contract-results/test.log
+          node --test proofs/persistent-columnar-table-20261127/schema-snapshot-boundary.test.mjs proofs/persistent-columnar-table-20261127/schema-input-contract.test.mjs proofs/persistent-columnar-table-20261127/schema.test.mjs | tee contract-results/test.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

@@ -29,7 +29,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       const v=row[f.name];
       if(v===null&&f.nullable)continue;
       if(f.kind==='number')number(v);
-      else if(f.kind==='number[]'){if(!Array.isArray(v)&&!(allowFloat64Arrays&&v instanceof Float64Array))throw TypeError('numeric array required');for(const x of v)number(x);}
+      else if(f.kind==='number[]'){if(!Array.isArray(v)&&!(allowFloat64Arrays&&v instanceof Float64Array))throw TypeError('numeric array required');for(let j=0;j<v.length;j++)number(v[j]);}
       else if(typeof v!==f.kind)throw TypeError('invalid field type');
     }
     if(typeof id==='number'&&!Number.isSafeInteger(id))throw TypeError('invalid numeric identity');
@@ -274,8 +274,8 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
             if(packed){
               // Values were checked before allocation; assigning into typed
               // storage still canonicalizes signed zero as the original path.
-              for(const x of a)packed.values[packed.at++]=number(x);
-            }else for(const x of a)plans[r+'a'].append.push(number(x));
+              for(let j=0;j<a.length;j++)packed.values[packed.at++]=number(a[j]);
+            }else for(let j=0;j<a.length;j++)plans[r+'a'].append.push(number(a[j]));
           }
         }else{
           const value=present?(f.kind==='number'?number(v):v):f.kind==='number'?0:f.kind==='boolean'?false:'';
