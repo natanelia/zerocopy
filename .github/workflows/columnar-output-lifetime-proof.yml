@@ -1,0 +1,75 @@
+name: Columnar output lifetime qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-output-lifetime-20261201]
+    paths: ['.github/workflows/columnar-output-lifetime-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+        readers: [8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
+          path: .pr100-control
+          persist-credentials: false
+      - name: Install pinned direct JSON control in ephemeral build
+        run: |
+          set -euo pipefail
+          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
+          cp .pr100-control/shared-map.ts shared-map.ts
+          rm -rf .pr100-control
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify exact acquired road input
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          242425987631ce0edb0a41d447e73e6dca31432a9168f322fb55c1d00cf34871  tl_2025_06037_roads.zip
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          df32f6a7501d48d60a2b0dfeca317f555d3163e59ca4e48d62a7d23b50e2c099  source-identities.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - run: bunx playwright install --with-deps ${{ matrix.engine }}
+      - name: Ordered reply digest equivalence and negative cases
+        run: node --test proofs/persistent-columnar-table-20261127/output-capture.test.mjs
+      - name: Paired complete and compact reply history
+        run: |
+          set -euo pipefail
+          mkdir -p columnar-results
+          git rev-parse HEAD | tee columnar-results/commit.txt
+          cp road-input/manifest.json columnar-results/input-manifest.json
+          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/output-lifetime-browser.mjs columnar-results/results.json ${{ matrix.engine }} 100000 ${{ matrix.readers }} | tee columnar-results/raw.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: columnar-output-lifetime-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
+          path: columnar-results/
+          retention-days: 30
+          if-no-files-found: warn
