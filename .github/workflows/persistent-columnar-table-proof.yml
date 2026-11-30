@@ -1,4 +1,4 @@
-name: Sustained real-road churn (columnar proof only)
+name: Retained geometry segment cost model (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pattern: [scalar, geometry]
+        pattern: [restore, permanent]
         size: [10000, 100000]
     steps:
       - uses: actions/checkout@v4
@@ -57,18 +57,18 @@ jobs:
       - run: bun run build:wasm && bun run build:browser
       - name: Dynamic schema and generation semantics
         run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs
-      - name: Real-road retained churn
+      - name: Retained geometry cost model
         run: |
           set -euo pipefail
           mkdir -p columnar-results
           git rev-parse HEAD | tee columnar-results/commit.txt
           cp road-input/manifest.json columnar-results/input-manifest.json
           sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/road-churn.mjs columnar-results/results.json ${{ matrix.pattern }} ${{ matrix.size }} | tee columnar-results/raw.log
+          node proofs/persistent-columnar-table-20261127/road-retained-cost.mjs columnar-results/results.json ${{ matrix.pattern }} ${{ matrix.size }} | tee columnar-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-road-churn-${{ matrix.pattern }}-${{ matrix.size }}-${{ github.run_id }}
+          name: columnar-road-retained-cost-${{ matrix.pattern }}-${{ matrix.size }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn

@@ -362,7 +362,9 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   // Dedicated single-writer proof only. Gather live slots into fresh columns
   // without materializing row objects or per-row numeric payload arrays.
   // Module defaults are reset only after gathering; old handles remain valid.
-  function repack(s,bulkRanges=false){
+  function repack(s,bulkRanges=false,profile){
+    let tick=profile?performance.now():0;
+    const mark=name=>{if(profile){const now=performance.now();profile[name]=now-tick;tick=now;}};
     const c=s.columns,slots=Array.from(s.index.values()).sort((a,b)=>a-b),n=slots.length;
     const arrays=fields.filter(f=>f.kind==='number[]'),lengths={};
     for(const f of arrays)lengths[f.root]=0;
@@ -398,9 +400,12 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         if(!Number.isSafeInteger(lengths[r]))throw RangeError('array capacity');
       }
     }
+    mark('enumerateValidateMs');
     const values=Object.fromEntries(roots.map(r=>[r,packedOccupancy&&r==='occupied'?denseWords(n):kinds[r]==='number'?new Float64Array(r.endsWith('a')?lengths[r.slice(0,-1)]:n):new Array(n)]));
     if(!packedOccupancy)values.occupied.fill(true);
+    mark('allocateScratchMs');
     for(const f of fields){
+      const fieldStart=profile?performance.now():0;
       const r=f.root;let at=0;
       // Copy adjacent source payloads as one range, but preserve destination
       // slot order even when sparse updates appended payloads out of order.
@@ -425,10 +430,16 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         }else if(!bulkRanges||f.kind!=='number')values[r][j]=c[r].get(i);
       }
       if(bulkRanges&&f.kind==='number[]')flush();
+      if(profile)(profile.gatherFields??={})[f.name]=performance.now()-fieldStart;
     }
+    mark('gatherMs');
     resetMap();resetSharedList();
-    const columns=Object.fromEntries(roots.map(r=>[r,new SharedList(kinds[r]).pushMany(values[r])]));
-    return {index:new SharedMap('number').setMany(entries),columns};
+    mark('resetMs');
+    const columns=Object.fromEntries(roots.map(r=>{const begin=profile?performance.now():0;const col=new SharedList(kinds[r]).pushMany(values[r]);if(profile)(profile.packColumns??={})[r]=performance.now()-begin;return [r,col];}));
+    mark('packColumnsMs');
+    const index=new SharedMap('number').setMany(entries);
+    mark('buildIndexMs');
+    return {index,columns};
   }
   function wire(s){return {signature,data:getWorkerData({index:s.index,...s.columns},{copy:false})};}
   async function attach(p,previous,profile){

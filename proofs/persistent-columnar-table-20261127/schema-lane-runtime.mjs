@@ -67,6 +67,7 @@ export function repackSelected(m,o,selected){
   if(!m.includes('-half-')||!Number.isInteger(selected)||selected<0||selected>=shardCount(m))throw Error('invalid owner shard');
   return {...o,shards:o.shards.map((s,i)=>i===selected?repack(shardMode(m),s):s)};
 }
+export function profileRepack(m,o,profile){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).repack(o,m.includes('-range-'),profile);}
 export const arenaUsage=(o,m)=>sharded(m)?o.shards.flatMap(s=>arenaUsage(s,shardMode(m))):typed(m)?tableFor(m).arenaUsage(o):base.arenaUsage(o,m);
 export function payload(m,o){
   if(sharded(m)){
