@@ -47,9 +47,9 @@ export function plan(config, { root = repository, output, baseline } = {}) {
     node('Rust WASM build rejection guards', ['--test', 'scripts/rust-wasm.node.mjs']);
     node('Aligned and unaligned Rust geometry reads', ['proofs/rust-migration-20261115/geometry-abi.mjs']);
     node('Rust kernels with real workers', ['proofs/rust-migration-20261115/workers.mjs']);
-    types('typecheck', 'typecheck:redux', 'typecheck:values', 'typecheck:geometry');
+    types('typecheck', 'typecheck:redux', 'typecheck:values', 'typecheck:geometry', 'typecheck:tools', 'lint');
     for (const file of ['tsconfig.worker.json', 'tsconfig.numeric.json', 'tsconfig.text-search.json']) {
-      bun(`Check ${file}`, ['x', 'tsc', '--noEmit', '-p', file]);
+      bun(`Check ${file}`, ['x', 'tsrs', '--noEmit', '-p', file]);
     }
     bun('Full Bun unit and integration suite', ['run', 'test']);
     node('Node allocation, codec, worker, and import-order regressions', ['scripts/ci/check-regressions.mjs', 'native'], regressionEnv);
@@ -92,7 +92,7 @@ export function plan(config, { root = repository, output, baseline } = {}) {
     if (config.suite === 'geometry') types('typecheck:geometry', 'typecheck:redux', 'typecheck:values');
     else {
       if (config.suite === 'numeric') types('typecheck:redux', 'typecheck:values');
-      bun('Numeric public type declarations', ['x', 'tsc', '--noEmit', '-p', 'tsconfig.numeric.json']);
+      bun('Numeric public type declarations', ['x', 'tsrs', '--noEmit', '-p', 'tsconfig.numeric.json']);
     }
     bun('Full source suite for the selected architecture', ['run', 'test']);
     if (config.suite !== 'geometry') {

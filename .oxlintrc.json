@@ -1,0 +1,22 @@
+{
+  "plugins": [
+    "typescript"
+  ],
+  "options": {
+    "typeAware": true
+  },
+  "ignorePatterns": [
+    "**/*.test.ts",
+    "benchmark.ts",
+    "vitest*.ts",
+    "demo/**",
+    "proofs/**",
+    "rust/**",
+    "website/**",
+    "type-tests/**",
+    "dist/**",
+    "**/*.mjs",
+    "**/*.cjs",
+    "**/*.js"
+  ]
+}

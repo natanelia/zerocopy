@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { readFileSync, readdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import ts from 'typescript';
-import { browserExamples, extract } from './doc-examples.mjs';
+import { browserExamples, extract } from './doc-examples.ts';
 
 /** Compile a documented file, changing only module URLs for the local test server. */
 function compile(file, marker) {

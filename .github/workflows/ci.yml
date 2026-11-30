@@ -42,11 +42,15 @@ jobs:
       - run: bun run typecheck:values
       - run: bun run typecheck:geometry
       - name: Check public worker task declarations
-        run: bunx tsc --noEmit -p tsconfig.worker.json
+        run: bun run typecheck:worker
       - name: Check optional numeric and text-search declarations
         run: |
-          bunx tsc --noEmit -p tsconfig.numeric.json
-          bunx tsc --noEmit -p tsconfig.text-search.json
+          bun run typecheck:numeric
+          bun run typecheck:text-search
+      - name: Check TypeScript tooling and type-aware lint
+        run: |
+          bun run typecheck:tools
+          bun run lint
       - name: Check diagnostic selection and evidence safeguards
         run: node --test scripts/ci/diagnostics.node.mjs
       - name: Run unit and integration tests
@@ -65,16 +69,16 @@ jobs:
         env:
           DOCS_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          node --test scripts/check-docs.node.mjs
+          node --experimental-strip-types --test scripts/check-docs.node.ts
           if [ -n "$DOCS_BASE" ]; then
             # Preservation compares two trees; it does not need the full history.
             git fetch --no-tags --depth=1 origin "$DOCS_BASE"
-            node scripts/check-docs.mjs --base "$DOCS_BASE" --preserve
+            node --experimental-strip-types scripts/check-docs.ts --base "$DOCS_BASE" --preserve
           else
-            node scripts/check-docs.mjs
+            node --experimental-strip-types scripts/check-docs.ts
           fi
       - name: Check examples from Markdown
-        run: node scripts/check-doc-examples.mjs
+        run: node --experimental-strip-types scripts/check-doc-examples.ts
       - name: Check distinct native and worker regressions
         shell: bash
         env:

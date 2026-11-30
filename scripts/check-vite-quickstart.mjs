@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium, webkit } from 'playwright';
-import { extract } from './doc-examples.mjs';
+import { extract } from './doc-examples.ts';
 
 // This gate installs published packages and runs browsers. It is separate from
 // source-only docs checks and runs once in the hosted documentation workflow.
