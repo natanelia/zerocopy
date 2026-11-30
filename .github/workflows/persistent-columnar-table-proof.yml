@@ -1,4 +1,4 @@
-name: Dense query materialization and cache qualification (columnar proof only)
+name: Dense query qualification — late replay fixture recovery (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]

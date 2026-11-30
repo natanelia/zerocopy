@@ -205,8 +205,12 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
         try{
           for(let i=0;i<replayMessages.length;i++){
             if(i===1){
+              // The final request may now be query-only. Select an actual
+              // later publication and assert that it skips the next revision.
+              const laterPublication=replayMessages.findLast(m=>m.wire!==undefined&&m.revision>1);
+              if(!laterPublication)throw Error('negative replay fixture lacks later publication');
               for(const [invalid,expectedError] of [
-                [{...replayMessages.at(-1),step:1},'publication sequence'],
+                [{...laterPublication,step:1},'publication sequence'],
                 [{...replayMessages[1],wire:undefined,revision:-1},'stale reader']
               ]){
                 let rejected=false;
