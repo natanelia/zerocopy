@@ -1,4 +1,4 @@
-name: Binary delivery real-road qualification (columnar proof only)
+name: Shared immutable spatial grid real-road qualification (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -57,19 +57,19 @@ jobs:
       - run: bun run build:wasm && bun run build:browser
       - run: bunx playwright install --with-deps ${{ matrix.engine }}
       - name: Dynamic schema and generation semantics
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs proofs/persistent-columnar-table-20261127/road-binary-input.test.mjs
-      - name: Browser binary delivery replay
+        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs proofs/persistent-columnar-table-20261127/road-binary-input.test.mjs proofs/persistent-columnar-table-20261127/shared-viewport-grid.test.mjs
+      - name: Browser shared-grid replay
         run: |
           set -euo pipefail
           mkdir -p columnar-results
           git rev-parse HEAD | tee columnar-results/commit.txt
           cp road-input/manifest.json columnar-results/input-manifest.json
           sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/road-binary-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.size }} | tee columnar-results/raw.log
+          node proofs/persistent-columnar-table-20261127/road-shared-grid-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.size }} | tee columnar-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-road-binary-${{ matrix.engine }}-${{ matrix.size }}-${{ github.run_id }}
+          name: columnar-road-shared-grid-${{ matrix.engine }}-${{ matrix.size }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn

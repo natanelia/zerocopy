@@ -52,6 +52,9 @@ export class ViewportIndex {
       if(r.kind===q.kind&&r.left<=q.right&&r.right>=q.left&&r.bottom<=q.top&&r.top>=q.bottom)out.push(id);}
     return out;
   }
+  rowFor(id){return this.rows.get(id)?.row;}
+  get rowCount(){return this.rows.size;}
+  get cellCount(){return this.cells.size;}
   query(q,load,matches,validate){
     const out=[];let loaded=0,hits=0;
     for(const id of this.candidates(q)){
