@@ -31,7 +31,7 @@
     "typecheck:numeric": "tsrs --noEmit -p tsconfig.numeric.json",
     "typecheck:text-search": "tsrs --noEmit -p tsconfig.text-search.json",
     "typecheck:tools": "tsrs --noEmit -p scripts/tsconfig.json",
-    "lint": "oxlint --type-aware --type-check .",
+    "lint": "oxlint --type-aware .",
     "prepublishOnly": "bun run build:wasm && node --test scripts/rust-wasm.node.mjs && bun run build:browser && bun run build:types && bun run typecheck && bun run typecheck:redux && bun run typecheck:values && bun run typecheck:geometry && bun run typecheck:worker && bun run typecheck:numeric && bun run typecheck:text-search && bun run typecheck:tools && bun run lint && bun run test && bun run proof:redux && bun run check:package",
     "check:package": "node --experimental-strip-types scripts/check-package.ts",
     "proof:bench": "bun proofs/compare.ts",

@@ -7,14 +7,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { anchors, checkLinks, numericRows, preservedRows, prose } from './check-docs.ts';
 
 // Run explicitly with node --test; keep this out of Vitest's *.test.* discovery.
-test('ignores fenced examples but retains surrounding prose', () => {
+void test('ignores fenced examples but retains surrounding prose', () => {
   assert.equal(prose('one\n```ts\n[bad](missing.md)\n```\ntwo'), 'one\n\n\n\ntwo');
   assert.equal(prose('~~~\n# Hidden\n~~~\n# Visible').includes('Hidden'), false);
 });
-test('matches punctuation, duplicate headings, and explicit anchors', () => {
+void test('matches punctuation, duplicate headings, and explicit anchors', () => {
   assert.deepEqual([...anchors('# JSAN\'s reserved property\n# Repeat\n# Repeat\n<a id="old"></a>')], ['old', 'jsans-reserved-property', 'repeat', 'repeat-1']);
 });
-test('checks local links and anchors without fetching external URLs', () => {
+void test('checks local links and anchors without fetching external URLs', () => {
   const root = mkdtempSync(join(tmpdir(), 'zerocopy-doc-links-'));
   try {
     const file = join(root, 'README.md');
@@ -23,14 +23,14 @@ test('checks local links and anchors without fetching external URLs', () => {
     assert.deepEqual(checkLinks(file, root), ['guide.md#missing: missing heading', 'absent.md: missing path']);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-test('compares numeric table rows as a multiset, without changing precision', () => {
+void test('compares numeric table rows as a multiset, without changing precision', () => {
   const row = '| get | 0.2339ms | 3.99x faster |';
   assert.equal(numericRows('| Operation | Time |\n|---|---|\n' + row).length, 1);
   assert.deepEqual(preservedRows(row + '\n' + row, row), { total: 2, missing: ['|get|0.2339ms|3.99x faster|'] });
   assert.equal(preservedRows(row, '| get | 0.234ms | 3.99x faster |').missing.length, 1);
 });
 
-test('strict CLI rejects changed rows and evidence, not documentation edits', () => {
+void test('strict CLI rejects changed rows and evidence, not documentation edits', () => {
   const root = mkdtempSync(join(tmpdir(), 'zerocopy-doc-preserve-'));
   try {
     mkdirSync(join(root, 'scripts'));
@@ -81,7 +81,7 @@ test('strict CLI rejects changed rows and evidence, not documentation edits', ()
 });
 
 // Relocation must preserve the strict check, not make removed or changed data pass.
-test('strict CLI checks relocated benchmark reports against old and new layouts', () => {
+void test('strict CLI checks relocated benchmark reports against old and new layouts', () => {
   const root = mkdtempSync(join(tmpdir(), 'zerocopy-doc-relocation-'));
   try {
     mkdirSync(join(root, 'scripts'));
