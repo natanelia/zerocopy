@@ -2,6 +2,7 @@ import {attach,get,scan,scanMixedBlocks,size,pointMetadata,spatialRows} from './
 import {ViewportIndex,spatialFields,hydrateSpatialSeed} from './editor-viewport-index.mjs';
 import {SharedBaseViewportIndex} from './shared-viewport-grid.mjs';
 import {digest,mixedMatches,validateMixed} from './lane-fixture.mjs';
+import {packValidationRows} from './validation-result-wire.mjs';
 let current,revision=-1,request=-1;
 const held=new Map();
 let index;
@@ -75,7 +76,16 @@ self.onmessage=async ({data:m})=>{
     request=m.step;
     const reply={step:request,revision,points,selected,visible,size:size(m.mode,current),
       attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rowCount??0,indexCells:index?.cellCount??0,cacheSize:index?.cache.size??0,shadowSize:index?.shadow?.size??0,overlayRows:index instanceof SharedBaseViewportIndex?index.rows.size:null,loaded:result?.loaded??null,hits:result?.hits??null,queryProfile};
-    reply.serviceMs=performance.now()-start;
-    self.postMessage(reply);
+    if(m.denseWire===true){
+      if(m.denseStrategy!=='blockscan'||!Array.isArray(visible))throw Error('invalid dense result wire request');
+      const t=performance.now(),wire=packValidationRows(visible);
+      reply.visible=null;reply.visibleWire=wire;
+      queryProfile.packMs=performance.now()-t;queryProfile.transferredNumericBytes=wire.numbers.byteLength;
+      reply.serviceMs=performance.now()-start;
+      self.postMessage(reply,[wire.numbers.buffer]);
+    }else{
+      reply.serviceMs=performance.now()-start;
+      self.postMessage(reply);
+    }
   }catch(e){self.postMessage({error:String(e?.message??e),errorStack:typeof e?.stack==='string'?e.stack:undefined});}
 };

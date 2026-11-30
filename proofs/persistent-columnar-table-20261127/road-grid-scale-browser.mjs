@@ -10,8 +10,8 @@ import {createHash} from 'node:crypto';
 // Real public road geometry; simulated editor commands, no renderer or HD topology.
 const [output='phase-results.json',engine='chromium',size='100000',readerArg='4',experiment='crossover']=process.argv.slice(2),n=Number(size),readerCount=Number(readerArg);
 assert.equal(n,100000);assert([1,2,4,8].includes(readerCount));
-assert(['crossover','builder','dense','blockscan'].includes(experiment));
-const builderScreen=experiment==='builder',blockScreen=experiment==='blockscan',denseScreen=experiment==='dense'||blockScreen;
+assert(['crossover','builder','dense','blockscan','resultwire'].includes(experiment));
+const builderScreen=experiment==='builder',blockScreen=experiment==='blockscan',wireScreen=experiment==='resultwire',denseScreen=experiment==='dense'||blockScreen||wireScreen;
 const commandCount=denseScreen?88:84;
 const launcher={chromium,firefox}[engine];assert(launcher);assert([10000,100000].includes(n));
 const root=resolve('.'),dir='/proofs/persistent-columnar-table-20261127';
@@ -32,8 +32,8 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:4,commands:commandCount,readerCount,retention:3,additionalChurnCommands:48,batchSize:32,experiment,baselineHead:blockScreen?'03942b53689428e2746184446d56454c4bb93ed8':denseScreen?'d7834cbd9e93b49aef02650e5a790df699919a55':builderScreen?'d7a82ededaf7e10c1b30a4d56ad389c040a498f8':'de0df6ceaeb6e44e116127caaff20a520b1b83df',cpu:cpus()[0]?.model,fixture:'2025 TIGER/Line Los Angeles County real centerlines; simulated edit replay',indexCell:256,diagnostic:blockScreen?'same typed shared grid; broad direct column scan vs bounded block projection, no-insert control and column scan A/A; identical full tuples, revisions and viewport code':denseScreen?'same typed shared grid; cached index versus no-insert dense query and existing column scan, cached A/A; full result oracle; repeat full extent then return to local viewport':builderScreen?'same binary and storage; typed vs legacy owner-built shared grid, legacy shared A/A and worker-local control; owner and first reply charged; order/carryover balanced; browser app timers exclude harness pauses':'paired same binary delivery and storage; local grid vs owner-built shared grid; build charged to owner; A/A local control; cold phases summed',wire:{jsonBytes:fixture.byteLength,binaryBytes:producer.wire.byteLength,jsonSha256:hash(fixture),binarySha256:hash(producer.wire),producerParseMs:producer.parseMs,producerEncodeMs:producer.encodeMs},rows:[]};
-const modes=blockScreen?['schema-binary-shared-typed-seeded-dense-columnscan','schema-binary-shared-typed-seeded-dense-blockscan','schema-binary-shared-typed-seeded-dense-noinsert','schema-binary-shared-typed-seeded-dense-columnscan-control']:denseScreen?['schema-binary-shared-typed-seeded-dense-cached','schema-binary-shared-typed-seeded-dense-noinsert','schema-binary-shared-typed-seeded-dense-columnscan','schema-binary-shared-typed-seeded-dense-cached-control']:builderScreen?['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-shared-typed-seeded','schema-binary-shared-seeded-control']:['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-seeded-control','schema-binary-shared-seeded-control'];
+const report={engine,n,rounds:4,commands:commandCount,readerCount,retention:3,additionalChurnCommands:48,batchSize:32,experiment,baselineHead:wireScreen?'c344802941b696f3e064e0a4f2f14502df412801':blockScreen?'03942b53689428e2746184446d56454c4bb93ed8':denseScreen?'d7834cbd9e93b49aef02650e5a790df699919a55':builderScreen?'d7a82ededaf7e10c1b30a4d56ad389c040a498f8':'de0df6ceaeb6e44e116127caaff20a520b1b83df',cpu:cpus()[0]?.model,fixture:'2025 TIGER/Line Los Angeles County real centerlines; simulated edit replay',indexCell:256,diagnostic:wireScreen?'same bounded block validation and complete output tuples; structured clone vs owned numeric buffer transfer plus metadata clone and receiver reconstruction; A/A for each; all packing/unpacking charged':blockScreen?'same typed shared grid; broad direct column scan vs bounded block projection, no-insert control and column scan A/A; identical full tuples, revisions and viewport code':denseScreen?'same typed shared grid; cached index versus no-insert dense query and existing column scan, cached A/A; full result oracle; repeat full extent then return to local viewport':builderScreen?'same binary and storage; typed vs legacy owner-built shared grid, legacy shared A/A and worker-local control; owner and first reply charged; order/carryover balanced; browser app timers exclude harness pauses':'paired same binary delivery and storage; local grid vs owner-built shared grid; build charged to owner; A/A local control; cold phases summed',wire:{jsonBytes:fixture.byteLength,binaryBytes:producer.wire.byteLength,jsonSha256:hash(fixture),binarySha256:hash(producer.wire),producerParseMs:producer.parseMs,producerEncodeMs:producer.encodeMs},rows:[]};
+const modes=wireScreen?['schema-binary-shared-typed-seeded-dense-blockscan','schema-binary-shared-typed-seeded-dense-blockscan-wire','schema-binary-shared-typed-seeded-dense-blockscan-control','schema-binary-shared-typed-seeded-dense-blockscan-wire-control']:blockScreen?['schema-binary-shared-typed-seeded-dense-columnscan','schema-binary-shared-typed-seeded-dense-blockscan','schema-binary-shared-typed-seeded-dense-noinsert','schema-binary-shared-typed-seeded-dense-columnscan-control']:denseScreen?['schema-binary-shared-typed-seeded-dense-cached','schema-binary-shared-typed-seeded-dense-noinsert','schema-binary-shared-typed-seeded-dense-columnscan','schema-binary-shared-typed-seeded-dense-cached-control']:builderScreen?['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-shared-typed-seeded','schema-binary-shared-seeded-control']:['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-seeded-control','schema-binary-shared-seeded-control'];
 const forward=Array.from({length:4},(_,i)=>[0,1,2,3].map(j=>modes[(i+j)%4]));
 const orders=(builderScreen||denseScreen)?[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]].map(row=>row.map(i=>modes[i])):forward;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -45,12 +45,14 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   const {packSharedGrid,sharedGridBytes}=await import(dir+'/shared-viewport-grid.mjs');
   const {packTypedSharedGrid}=await import(dir+'/shared-grid-typed-builder.mjs');
   const {decodeRoads}=await import(dir+'/road-binary-input.mjs');
+  const {unpackValidationRows}=await import(dir+'/validation-result-wire.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
   const json=arm.startsWith('json-'),mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const inputStarted=performance.now();
   const binary=arm.startsWith('schema-binary-'),sharedIndex=arm.includes('-shared-'),denseScreen=arm.includes('-dense-');
   const denseStrategy=arm.includes('-dense-blockscan')?'blockscan':arm.includes('-dense-noinsert')?'noinsert':arm.includes('-dense-columnscan')?'columnscan':'cached';
+  const denseWire=arm.includes('-dense-blockscan-wire');
   const fullStep=i=>denseScreen?i===84||i===86:i===commandCount;
   const response=await fetch(binary?'/road-fixture.bin':'/road-fixture.json');if(!response.ok)throw Error('road input unavailable');
   const raw=binary?await response.arrayBuffer():await response.text(),received=performance.now();
@@ -75,7 +77,19 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
     return new Promise((resolve,reject)=>{
       const sent=performance.now();let postMs;
       const timer=setTimeout(()=>done(Error('reader timeout')),90000);
-      function onmessage(e){const roundTripMs=performance.now()-sent;done(e.data.error?Error(e.data.error):null,{answer:e.data,timing:{postMs,roundTripMs,nonServiceMs:e.data.serviceMs===undefined?null:roundTripMs-e.data.serviceMs}});}
+      function onmessage(e){
+        const received=performance.now(),roundTripMs=received-sent,answer=e.data;
+        if(answer.error){done(Error(answer.error));return;}
+        let decodeMs=0;
+        try{
+          if(m.denseWire===true){
+            if(!answer.visibleWire||answer.visible!==null)throw Error('missing dense result wire');
+            answer.visible=unpackValidationRows(answer.visibleWire);delete answer.visibleWire;
+            decodeMs=performance.now()-received;
+          }else if(answer.visibleWire!==undefined)throw Error('unexpected dense result wire');
+        }catch(err){done(err);return;}
+        done(null,{answer,timing:{postMs,roundTripMs,decodeMs,readyRoundTripMs:performance.now()-sent,nonServiceMs:answer.serviceMs===undefined?null:roundTripMs-answer.serviceMs}});
+      }
       function onerror(e){done(Error(e.message));}
       function done(err,v){clearTimeout(timer);w.removeEventListener('message',onmessage);w.removeEventListener('error',onerror);err?reject(err):resolve(v);}
       w.addEventListener('message',onmessage);w.addEventListener('error',onerror);
@@ -146,7 +160,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
     const published=performance.now(),qs=queries(c,i),hold=[0,5,commandCount].includes(i);
     const ids=workers.map((_,w)=>[c.target,c.id??c.target,n+3,...Array.from({length:8},(_,j)=>(c.target+w*17+j*7)%n)]);
     const geometryId=['select','drag','insert-vertex','undo-delete','insert-lane','restore'].includes(c.type)?c.target:null;
-    const messages=workers.map((_,j)=>({mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,indexCell:256,spatialSeed,sharedGrid,...(denseScreen&&fullStep(i)?{denseStrategy}:{}),changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]}));
+    const messages=workers.map((_,j)=>({mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,indexCell:256,spatialSeed,sharedGrid,...(denseScreen&&fullStep(i)?{denseStrategy,...(denseWire?{denseWire:true}:{})}:{}),changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]}));
     if(replayCheck)replayMessages.push(messages[0]);
     const replies=await Promise.all(workers.map((w,j)=>ask(w,messages[j])));
     const answered=performance.now();
