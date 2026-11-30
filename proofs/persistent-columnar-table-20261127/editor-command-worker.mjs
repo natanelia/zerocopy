@@ -36,7 +36,7 @@ self.onmessage=async ({data:m})=>{
     const attached=performance.now();
     if(m.indexed){
       if(!index){
-        index=new ViewportIndex();
+        index=new ViewportIndex(m.indexCell??64);
         if(m.spatialSeed!==undefined){
           if(m.revision!==0)throw Error('seed revision');
           hydrateSpatialSeed(index,m.spatialSeed,size(m.mode,current));
