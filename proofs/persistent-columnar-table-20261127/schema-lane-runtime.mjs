@@ -129,6 +129,44 @@ export function scan(m,s,q){
   return out.sort((a,b)=>a[0]-b[0]);
 }
 
+// Explicit broad-query proof, same validation tuples and sort order as scan().
+// Avoid per-row geometry Array.from, generic row objects and repeated numeric
+// tree traversals. Copy only into bounded, query-local typed scratch (not zero-copy).
+const openValidationBlocks=packedMixedTable.compileNumericBlockReader(
+  ['id','kind','left','bottom','right','top'],'xy',['active','reviewed','speedLimit','roadName','connections']);
+export function scanMixedBlocks(m,s,q,profile){
+  if(sharded(m)||!typed(m)||!packedOcc(m)||!mixedMode(m))throw Error('expected packed mixed schema');
+  const table=packedMixedTable,n=table.slotCount(s),out=[],reader=openValidationBlocks(s,profile);
+  let word=0,wordIndex=-1;
+  for(let start=0;start<n;start+=reader.blockSize){
+    const end=Math.min(n,start+reader.blockSize),v=reader.load(start,end);
+    for(let j=0;j<end-start;j++){
+      const i=start+j,w=Math.floor(i/32);
+      if(w!==wordIndex){word=table.occupancyWord(s,w);wordIndex=w;}
+      if(!(word&(1<<(i%32)))||v.kind[j]!==q.kind||
+         !(v.left[j]<=q.right&&v.right[j]>=q.left&&v.bottom[j]<=q.top&&v.top[j]>=q.bottom)||
+         !reader.scalar('active',j))continue;
+      const reviewed=reader.scalar('reviewed',j);
+      if(q.reviewedOnly&&reviewed!==true)continue;
+      const speed=reader.scalar('speedLimit',j);
+      if(q.minimumSpeed&&(speed===null||!(speed>=q.minimumSpeed)))continue;
+      const xy=reader.arrayAt(j);
+      // Consume the scratch view immediately. The independent oracle still
+      // uses full materialized rows and validateMixed.
+      let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity,zero=0;
+      for(let k=0;k<xy.length;k+=2){
+        const x=xy[k],y=xy[k+1];
+        left=Math.min(left,x);bottom=Math.min(bottom,y);right=Math.max(right,x);top=Math.max(top,y);
+        if(k&&x===xy[k-2]&&y===xy[k-1])zero++;
+      }
+      const valid=Number.isFinite(left)&&Number.isFinite(bottom)&&Number.isFinite(right)&&Number.isFinite(top)&&
+        xy.length>=4&&xy.length%2===0&&left===v.left[j]&&right===v.right[j]&&bottom===v.bottom[j]&&top===v.top[j];
+      out.push([v.id[j],xy.length/2,zero,valid,left,bottom,right,top,reader.scalar('roadName',j),speed,reviewed,reader.scalar('connections',j)]);
+    }
+  }
+  return out.sort((a,b)=>a[0]-b[0]);
+}
+
 // Proof-only existing-row scalar operations, for the matched single-owner browser replay.
 export function getScalar(m,s,id,field){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).getScalar(s,id,field);}
 export function patchScalars(m,s,entries){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).patchScalars(s,entries);}

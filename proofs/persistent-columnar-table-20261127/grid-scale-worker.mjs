@@ -1,4 +1,4 @@
-import {attach,get,scan,size,pointMetadata,spatialRows} from './schema-lane-runtime.mjs';
+import {attach,get,scan,scanMixedBlocks,size,pointMetadata,spatialRows} from './schema-lane-runtime.mjs';
 import {ViewportIndex,spatialFields,hydrateSpatialSeed} from './editor-viewport-index.mjs';
 import {SharedBaseViewportIndex} from './shared-viewport-grid.mjs';
 import {digest,mixedMatches,validateMixed} from './lane-fixture.mjs';
@@ -58,10 +58,10 @@ self.onmessage=async ({data:m})=>{
     let result=null,visible=null,queryProfile=null;
     if(m.query){
       if(m.denseStrategy!==undefined){
-        if(!index||!['cached','noinsert','columnscan'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
+        if(!index||!['cached','noinsert','columnscan','blockscan'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
         queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size};
-        if(m.denseStrategy==='columnscan'){
-          const t=performance.now();visible=scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
+        if(m.denseStrategy==='columnscan'||m.denseStrategy==='blockscan'){
+          const t=performance.now();visible=m.denseStrategy==='blockscan'?scanMixedBlocks(m.mode,current,m.query,queryProfile):scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
         }else{
           result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:m.denseStrategy==='cached',profile:queryProfile});visible=result.visible;
         }

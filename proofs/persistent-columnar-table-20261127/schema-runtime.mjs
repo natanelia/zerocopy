@@ -114,6 +114,60 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       return out;
     };
   }
+  // Experimental private scan reader. Resolve descriptors once; copy numeric
+  // columns in bounded blocks and coalesce consecutive geometry reads into a
+  // private window. Scratch views are valid only until the next load/arrayAt
+  // call; consume synchronously, never publish, retain or mutate them.
+  function compileNumericBlockReader(names,arrayName,scalarNames,{blockSize=1024,windowSize=8192}={}){
+    if(!Number.isSafeInteger(blockSize)||blockSize<1||blockSize>65536||
+       !Number.isSafeInteger(windowSize)||windowSize<1||windowSize>65536||
+       !Array.isArray(names)||!names.length||new Set(names).size!==names.length||
+       !Array.isArray(scalarNames)||new Set(scalarNames).size!==scalarNames.length)throw TypeError('invalid block reader');
+    const numeric=names.map(name=>{
+      const f=byName.get(name);if(!f||f.kind!=='number'||f.nullable)throw TypeError('required numeric field');
+      return f;
+    });
+    const array=byName.get(arrayName);
+    if(!array||array.kind!=='number[]'||array.nullable)throw TypeError('required array field');
+    const scalars=new Map(scalarNames.map(name=>{
+      const f=byName.get(name);if(!f)throw TypeError('unknown scan field');return [name,f];
+    }));
+    return (s,profile)=>{
+      const c=s.columns,n=slotCount(s),r=array.root,source=c[r+'a'];
+      const values=Object.fromEntries(numeric.map(f=>[f.name,new Float64Array(blockSize)]));
+      const starts=new Float64Array(blockSize),counts=new Float64Array(blockSize);
+      const window=new Float64Array(windowSize);let winStart=0,winEnd=0,base=-1,length=0;
+      const copy=(column,target,start,end)=>{if(end>start)column.copyToFloat64Array(target,{start,end});};
+      if(profile){profile.blockCopies=0;profile.geometryCopies=0;profile.geometryValuesCopied=0;profile.scratchBytes=(numeric.length+2)*blockSize*8+window.byteLength;}
+      function load(start,end){
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end>n||end-start>blockSize)throw RangeError('invalid scan block');
+        base=start;length=end-start;
+        for(const f of numeric)copy(c[f.root],values[f.name],start,end);
+        copy(c[r],starts,start,end);copy(c[r+'n'],counts,start,end);
+        if(profile)profile.blockCopies+=numeric.length+2;
+        return values;
+      }
+      function slot(j){if(!Number.isSafeInteger(j)||j<0||j>=length)throw RangeError('scan slot');return base+j;}
+      function scalar(name,j){const f=scalars.get(name);if(!f)throw TypeError('unknown scan field');return readField(c,slot(j),f);}
+      function arrayAt(j){
+        slot(j);const start=starts[j],count=counts[j],end=start+count;
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||start<0||count<0||end>source.size)throw Error('invalid array range');
+        if(!count)return window.subarray(0,0);
+        if(count>window.length){
+          const out=new Float64Array(count);copy(source,out,start,end);
+          if(profile){profile.geometryCopies++;profile.geometryValuesCopied+=count;profile.scratchBytes=Math.max(profile.scratchBytes,(numeric.length+2)*blockSize*8+window.byteLength+out.byteLength);}
+          return out;
+        }
+        if(start<winStart||end>winEnd){
+          winStart=start;winEnd=Math.min(source.size,start+window.length);
+          copy(source,window,winStart,winEnd);
+          if(profile){profile.geometryCopies++;profile.geometryValuesCopied+=winEnd-winStart;}
+        }
+        return window.subarray(start-winStart,end-winStart);
+      }
+      return {load,scalar,arrayAt,blockSize};
+    };
+  }
   // Allocation diagnosis only; never use these timings as benchmark evidence.
   // Each primitive column or index is owned by one arena in this proof.
   const measured=(root,op,old,apply)=>{
@@ -495,6 +549,6 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     if(profile){profile.initWorkerMs=opened-start;profile.dictionaryMs=mapped-opened;profile.shapeMs=performance.now()-mapped;}
     return {attached,index:attached.index,columns};
   }
-  return {build,buildPacked,buildDenseColumns,repack,edit,get,getScalar,patchScalars,compileScalarProjection,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
+  return {build,buildPacked,buildDenseColumns,repack,edit,get,getScalar,patchScalars,compileScalarProjection,compileNumericBlockReader,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
     arenaUsage:s=>wire(s).data.arenas.map(a=>({id:a.id,used:a.used,capacity:a.memory.buffer.byteLength}))};
 }

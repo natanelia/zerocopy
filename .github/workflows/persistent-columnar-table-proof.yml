@@ -1,4 +1,4 @@
-name: Dense query qualification — late replay fixture recovery (columnar proof only)
+name: Bounded block validation query qualification (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -57,7 +57,7 @@ jobs:
       - run: bun run build:wasm && bun run build:browser
       - run: bunx playwright install --with-deps ${{ matrix.engine }}
       - name: Schema, grid descriptor and overlay equivalence
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs proofs/persistent-columnar-table-20261127/road-binary-input.test.mjs proofs/persistent-columnar-table-20261127/shared-viewport-grid.test.mjs proofs/persistent-columnar-table-20261127/shared-grid-typed-builder.test.mjs
+        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs proofs/persistent-columnar-table-20261127/road-binary-input.test.mjs proofs/persistent-columnar-table-20261127/shared-viewport-grid.test.mjs proofs/persistent-columnar-table-20261127/shared-grid-typed-builder.test.mjs proofs/persistent-columnar-table-20261127/block-scan.test.mjs
       - name: Paired dense query and return-viewport replay
         run: |
           set -euo pipefail
@@ -65,11 +65,11 @@ jobs:
           git rev-parse HEAD | tee columnar-results/commit.txt
           cp road-input/manifest.json columnar-results/input-manifest.json
           sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs columnar-results/results.json ${{ matrix.engine }} 100000 ${{ matrix.readers }} dense | tee columnar-results/raw.log
+          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs columnar-results/results.json ${{ matrix.engine }} 100000 ${{ matrix.readers }} blockscan | tee columnar-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-dense-query-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
+          name: columnar-block-query-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn
