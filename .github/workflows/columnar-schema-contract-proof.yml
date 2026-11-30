@@ -1,4 +1,4 @@
-name: Schema indexed input and UTF-16 contract (columnar proof only)
+name: Dedicated schema ownership and attachment contract (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -21,13 +21,15 @@ jobs:
           bun-version: '1.4.2'
       - uses: ./.github/actions/setup-rust
       - run: bun install --frozen-lockfile
+      - name: Expose internal Arena only in ephemeral proof bundle
+        run: printf '\nexport { Arena } from "./arena";\n' >> shared.ts
       - run: bun run build:wasm && bun run build:browser
       - name: Real WASM schema mismatch and snapshot boundary tests
         run: |
           set -euo pipefail
           mkdir -p contract-results
           git rev-parse HEAD | tee contract-results/commit.txt
-          node --test proofs/persistent-columnar-table-20261127/schema-snapshot-boundary.test.mjs proofs/persistent-columnar-table-20261127/schema-input-contract.test.mjs proofs/persistent-columnar-table-20261127/schema.test.mjs | tee contract-results/test.log
+          node --test proofs/persistent-columnar-table-20261127/schema-snapshot-boundary.test.mjs proofs/persistent-columnar-table-20261127/schema-input-contract.test.mjs proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/schema-arena-contract.test.mjs | tee contract-results/test.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

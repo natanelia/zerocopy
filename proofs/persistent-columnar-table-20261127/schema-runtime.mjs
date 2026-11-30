@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, createArenas} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -35,7 +35,21 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     if(typeof id==='number'&&!Number.isSafeInteger(id))throw TypeError('invalid numeric identity');
     const key=keyOf(id);if(typeof key!=='string')throw TypeError('invalid key');return key;
   }
-  const empty=()=>({index:new SharedMap('number'),columns:Object.fromEntries(roots.map(r=>[r,new SharedList(kinds[r])]))});
+  // Private ownership proof: independent map/list arenas per build or repack.
+  // Existing experiment defaults remain unchanged unless explicitly selected.
+  function newGeneration(repacking=false){
+    if(createArenas===undefined){
+      if(repacking){resetMap();resetSharedList();}
+      return {map:()=>new SharedMap('number'),list:r=>new SharedList(kinds[r])};
+    }
+    const {index,list}=createArenas();
+    if(!index||!list||index===list||index.readOnly||list.readOnly)throw TypeError('expected independent writable arenas');
+    return {map:()=>new SharedMap('number',0,undefined,index),list:r=>new SharedList(kinds[r],0,0,0,list)};
+  }
+  const empty=()=>{
+    const g=newGeneration();
+    return {index:g.map(),columns:Object.fromEntries(roots.map(r=>[r,g.list(r)]))};
+  };
   const slotCount=s=>packedOccupancy?s.columns[idField.root].size:s.columns.occupied.size;
   const mask=n=>n===32?0xffffffff:(2**n-1)>>>0;
   const occupancyWord=(s,w)=>s.columns.occupied.get(w)>>>0;
@@ -380,15 +394,15 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       }
       if(f.kind==='number[]'){if(at!==q.data.length)throw TypeError('dense payload length');for(const v of q.data)numeric(v);}
     }
-    const columns={occupied:new SharedList(kinds.occupied).pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
-    const push=(r,a)=>{columns[r]=new SharedList(kinds[r]).pushMany(a);};
+    const g=newGeneration(),columns={occupied:g.list('occupied').pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
+    const push=(r,a)=>{columns[r]=g.list(r).pushMany(a);};
     for(const f of fields){
       const q=source[f.name],r=f.root;
       if(f.nullable)push(r+'p',q.present);
       push(r,q.values);
       if(f.kind==='number[]'){push(r+'n',q.counts);push(r+'a',q.data);}
     }
-    return {index:new SharedMap('number').setMany(entries),columns};
+    return {index:g.map().setMany(entries),columns};
   }
   function buildPacked(rows,{fieldwise=false}={}){
     const n=rows.length,seen=new Set(),entries=new Array(n),lengths={};
@@ -402,20 +416,20 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         lengths[f.root]=length;
       }
     }
-    let columns;
+    const g=newGeneration();let columns;
     if(fieldwise){
-      columns={occupied:new SharedList(kinds.occupied).pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
-      for(const f of fields)packOneField(columns,rows,lengths,f);
+      columns={occupied:g.list('occupied').pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
+      for(const f of fields)packOneField(columns,rows,lengths,f,g);
     }else{
       const values=packFreshRows(rows,lengths);
-      columns=Object.fromEntries(roots.map(r=>[r,new SharedList(kinds[r]).pushMany(values[r])]));
+      columns=Object.fromEntries(roots.map(r=>[r,g.list(r).pushMany(values[r])]));
     }
-    return {index:new SharedMap('number').setMany(entries),columns};
+    return {index:g.map().setMany(entries),columns};
   }
   // Proof-only cold builder: the same column order, one push per root and
   // identical wire layout. Field scratch becomes unreachable after each call;
   // this bounds live references, not GC timing or resident memory.
-  function packOneField(columns,rows,lengths,f){
+  function packOneField(columns,rows,lengths,f,g){
     const n=rows.length,r=f.root;
     const present=f.nullable?new Array(n):null;
     const values=f.kind==='number'||f.kind==='number[]'?new Float64Array(n):new Array(n);
@@ -431,7 +445,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         for(let j=0;j<a.length;j++)data[at++]=number(a[j]);
       }else values[i]=has?(f.kind==='number'?number(v):v):f.kind==='number'?0:f.kind==='boolean'?false:'';
     }
-    const push=(root,source)=>{columns[root]=new SharedList(kinds[root]).pushMany(source);};
+    const push=(root,source)=>{columns[root]=g.list(root).pushMany(source);};
     if(present)push(r+'p',present);
     push(r,values);
     if(counts){push(r+'n',counts);push(r+'a',data);}
@@ -528,11 +542,11 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       if(profile)(profile.gatherFields??={})[f.name]=performance.now()-fieldStart;
     }
     mark('gatherMs');
-    resetMap();resetSharedList();
+    const g=newGeneration(true);
     mark('resetMs');
-    const columns=Object.fromEntries(roots.map(r=>{const begin=profile?performance.now():0;const col=new SharedList(kinds[r]).pushMany(values[r]);if(profile)(profile.packColumns??={})[r]=performance.now()-begin;return [r,col];}));
+    const columns=Object.fromEntries(roots.map(r=>{const begin=profile?performance.now():0;const col=g.list(r).pushMany(values[r]);if(profile)(profile.packColumns??={})[r]=performance.now()-begin;return [r,col];}));
     mark('packColumnsMs');
-    const index=new SharedMap('number').setMany(entries);
+    const index=g.map().setMany(entries);
     mark('buildIndexMs');
     return {index,columns};
   }
@@ -542,9 +556,11 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     const start=profile?performance.now():0;
     const attached=await initWorker(p.data,{previous:previous?.attached});
     const opened=profile?performance.now():0;
+    if(!(attached.index instanceof SharedMap)||attached.index.valueType!=='number'||Object.keys(attached).length!==roots.length+1)throw TypeError('schema root shape');
     const columns=Object.fromEntries(roots.map(r=>[r,attached[r]])),n=columns[idField.root]?.size;
     const mapped=profile?performance.now():0;
-    for(const r of roots){if(!columns[r]||columns[r].type!==kinds[r]||(!r.endsWith('a')&&columns[r].size!==(packedOccupancy&&r==='occupied'?Math.ceil(n/32):n)))throw Error('column shape mismatch');}
+    for(const r of roots){if(!(columns[r] instanceof SharedList)||columns[r].type!==kinds[r]||(!r.endsWith('a')&&columns[r].size!==(packedOccupancy&&r==='occupied'?Math.ceil(n/32):n)))throw Error('column shape mismatch');}
+    if(attached.index.size>n)throw TypeError('schema index cardinality');
     if(packedOccupancy&&n%32&&((columns.occupied.get(columns.occupied.size-1)>>>0)&~mask(n%32)))throw Error('occupancy padding');
     if(profile){profile.initWorkerMs=opened-start;profile.dictionaryMs=mapped-opened;profile.shapeMs=performance.now()-mapped;}
     return {attached,index:attached.index,columns};
