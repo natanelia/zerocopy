@@ -295,6 +295,47 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   // Cold ingestion: validate before persistent allocation, pre-size numeric
   // payloads, then construct columns directly rather than through edit plans.
   // Keep the old build as an exact same-layout control.
+  // Proof-only dense column ingestion. Validate the entire named input before
+  // allocating persistent storage; the caller owns ordinary scratch buffers.
+  // Same persistent roots and index as buildPacked, no new public wire format.
+  function buildDenseColumns(n,source){
+    if(!Number.isSafeInteger(n)||n<0||Object.keys(source).length!==fields.length)throw TypeError('dense shape');
+    const entries=new Array(n),seen=new Set();
+    const numeric=v=>{if(typeof v!=='number'||!Number.isFinite(v)||Object.is(v,-0))throw TypeError('canonical finite number required');};
+    for(const f of fields){
+      const q=source[f.name];if(!Object.hasOwn(source,f.name)||!q||q.values?.length!==n||
+        (f.nullable?q.present?.length!==n:q.present!==undefined))throw TypeError('dense column shape');
+      if(f.kind==='number[]'&&(!(q.data instanceof Float64Array)||q.counts?.length!==n))throw TypeError('dense array shape');
+      let at=0;
+      for(let i=0;i<n;i++){
+        const v=q.values[i],has=f.nullable?q.present[i]:true;
+        if(typeof has!=='boolean')throw TypeError('dense presence');
+        if(f.kind==='number[]'){
+          const count=q.counts[i];
+          if(v!==at||!Number.isSafeInteger(count)||count<0||(!has&&count!==0)||at+count>q.data.length)throw TypeError('dense offsets');
+          at+=count;
+        }else{
+          if(f.kind==='number')numeric(v);else if(typeof v!==f.kind)throw TypeError('dense value type');
+          if(!has&&v!==(f.kind==='number'?0:f.kind==='boolean'?false:''))throw TypeError('dense null placeholder');
+        }
+        if(f===idField){
+          if(typeof v==='number'&&!Number.isSafeInteger(v))throw TypeError('dense id');
+          const k=keyOf(v);if(typeof k!=='string'||seen.has(k))throw TypeError('dense duplicate key');
+          seen.add(k);entries[i]=[k,i];
+        }
+      }
+      if(f.kind==='number[]'){if(at!==q.data.length)throw TypeError('dense payload length');for(const v of q.data)numeric(v);}
+    }
+    const columns={occupied:new SharedList(kinds.occupied).pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
+    const push=(r,a)=>{columns[r]=new SharedList(kinds[r]).pushMany(a);};
+    for(const f of fields){
+      const q=source[f.name],r=f.root;
+      if(f.nullable)push(r+'p',q.present);
+      push(r,q.values);
+      if(f.kind==='number[]'){push(r+'n',q.counts);push(r+'a',q.data);}
+    }
+    return {index:new SharedMap('number').setMany(entries),columns};
+  }
   function buildPacked(rows,{fieldwise=false}={}){
     const n=rows.length,seen=new Set(),entries=new Array(n),lengths={};
     for(const f of fields)if(f.kind==='number[]')lengths[f.root]=0;
@@ -454,6 +495,6 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     if(profile){profile.initWorkerMs=opened-start;profile.dictionaryMs=mapped-opened;profile.shapeMs=performance.now()-mapped;}
     return {attached,index:attached.index,columns};
   }
-  return {build,buildPacked,repack,edit,get,getScalar,patchScalars,compileScalarProjection,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
+  return {build,buildPacked,buildDenseColumns,repack,edit,get,getScalar,patchScalars,compileScalarProjection,rowAt,readAt,slotCount,isLive,occupancyWord,wire,attach,size:s=>s.index.size,
     arenaUsage:s=>wire(s).data.arenas.map(a=>({id:a.id,used:a.used,capacity:a.memory.buffer.byteLength}))};
 }
