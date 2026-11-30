@@ -1,0 +1,44 @@
+name: Vertex move real-road operation audit (proof only)
+on:
+  push:
+    branches: [proof/vertex-move-plan-20261130]
+    paths: ['.github/workflows/vertex-move-road-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify the exact road fixtures and audit
+        run: |
+          set -euo pipefail
+          (cd road-input && sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+          )
+          mkdir -p vertex-audit
+          git rev-parse HEAD > vertex-audit/commit.txt
+          node proofs/persistent-columnar-table-20261127/vertex-road-audit.mjs road-input/roads-10000.json vertex-audit/10000.json | tee vertex-audit/10000.log
+          node proofs/persistent-columnar-table-20261127/vertex-road-audit.mjs road-input/roads-100000.json vertex-audit/100000.json | tee vertex-audit/100000.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vertex-road-operation-audit-${{ github.run_id }}
+          path: vertex-audit/
+          retention-days: 14
+          if-no-files-found: warn
