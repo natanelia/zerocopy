@@ -1,4 +1,4 @@
-name: Dense result transport qualification (columnar proof only)
+name: Matched structured storage architecture gate (columnar proof only)
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   screen:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -65,11 +65,11 @@ jobs:
           git rev-parse HEAD | tee columnar-results/commit.txt
           cp road-input/manifest.json columnar-results/input-manifest.json
           sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs columnar-results/results.json ${{ matrix.engine }} 100000 ${{ matrix.readers }} resultwire | tee columnar-results/raw.log
+          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs columnar-results/results.json ${{ matrix.engine }} 100000 ${{ matrix.readers }} architecture | tee columnar-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-result-wire-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
+          name: columnar-architecture-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
           path: columnar-results/
           retention-days: 30
           if-no-files-found: warn
