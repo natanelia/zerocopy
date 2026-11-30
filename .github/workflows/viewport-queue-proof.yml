@@ -1,0 +1,64 @@
+name: Concurrent viewport queue qualification (proof only)
+on:
+  push:
+    branches: [proof/viewport-queue-20261201]
+    paths: ['.github/workflows/viewport-queue-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+        readers: [4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify exact acquired road input
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          242425987631ce0edb0a41d447e73e6dca31432a9168f322fb55c1d00cf34871  tl_2025_06037_roads.zip
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          df32f6a7501d48d60a2b0dfeca317f555d3163e59ca4e48d62a7d23b50e2c099  source-identities.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - run: bunx playwright install --with-deps ${{ matrix.engine }}
+      - name: Deterministic queue identity and transport tests
+        run: node --test proofs/persistent-columnar-table-20261127/viewport-queue.test.mjs
+      - name: Paired actual worker burst and publication proof
+        run: |
+          set -euo pipefail
+          mkdir -p columnar-results
+          git rev-parse HEAD | tee columnar-results/commit.txt
+          cp road-input/manifest.json columnar-results/input-manifest.json
+          sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/viewport-queue-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.readers }} | tee columnar-results/raw.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: viewport-queue-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
+          path: columnar-results/
+          retention-days: 30
+          if-no-files-found: warn
