@@ -28,3 +28,21 @@ test('shared import seed hydrates the same grid and rejects malformed buffers',(
   assert.throws(()=>hydrateSpatialSeed(new ViewportIndex(),new Float64Array(seed),rows.length),/invalid spatial seed/);
   seed[5]=2;assert.throws(()=>hydrateSpatialSeed(new ViewportIndex(),seed,rows.length),/invalid seed row/);
 });
+
+test('dense no-insert query preserves hot cache and exact output across updates',()=>{
+  const index=new ViewportIndex(64,2),rows=new Map();
+  const put=r=>{rows.set(r.id,r);index.upsert(r);};
+  for(const r of [row(1,-64,0),row(2,0,1),row(3,1000,1001),row(4,2000,2001),row(5,3000,3001)])put(r);
+  const read=id=>rows.get(id),validate=r=>[r.id,r.value];
+  const narrow={...q,right:0},full={...q,left:-1e8,right:1e8};
+  const cached=index.query(narrow,read,matches,validate);assert.equal(cached.visible.length,2);
+  const hot=[...index.cache.keys()],profile={};
+  const dense=index.query(full,read,matches,validate,{cacheMisses:false,profile});
+  assert.deepEqual(dense.visible,[1,2,3,4,5].map(id=>[id,id]));assert.deepEqual([...index.cache.keys()],hot);
+  assert.equal(dense.hits,2);assert.equal(dense.loaded,3);assert.equal(profile.candidates,5);
+  assert.equal(index.query(narrow,read,matches,validate).hits,2);
+  put({...row(1,-64,0),value:99});
+  assert.deepEqual(index.query(full,read,matches,validate,{cacheMisses:false}).visible,[[1,99],[2,2],[3,3],[4,4],[5,5]]);
+  assert.deepEqual([...index.cache.keys()],[2]);
+  assert.equal(index.query(narrow,read,matches,validate).loaded,1);
+});

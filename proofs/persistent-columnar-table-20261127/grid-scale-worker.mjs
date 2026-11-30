@@ -55,12 +55,26 @@ self.onmessage=async ({data:m})=>{
     const points=m.ids.map(id=>pointMetadata(m.mode,current,id,'selective'));
     const selected=m.geometryId===null?null:get(m.mode,current,m.geometryId);
     const pointEnd=performance.now();
-    const result=m.query&&index?index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed):null;
-    const visible=m.query?(result?result.visible:scan(m.mode,current,m.query)):null;
+    let result=null,visible=null,queryProfile=null;
+    if(m.query){
+      if(m.denseStrategy!==undefined){
+        if(!index||!['cached','noinsert','columnscan'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
+        queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size};
+        if(m.denseStrategy==='columnscan'){
+          const t=performance.now();visible=scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
+        }else{
+          result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:m.denseStrategy==='cached',profile:queryProfile});visible=result.visible;
+        }
+        queryProfile.cacheAfter=index.cache.size;queryProfile.visible=visible.length;
+      }else{
+        result=index?index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed):null;
+        visible=result?result.visible:scan(m.mode,current,m.query);
+      }
+    }
     const scanEnd=performance.now();
     request=m.step;
     const reply={step:request,revision,points,selected,visible,size:size(m.mode,current),
-      attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rowCount??0,indexCells:index?.cellCount??0,cacheSize:index?.cache.size??0,shadowSize:index?.shadow?.size??0,overlayRows:index instanceof SharedBaseViewportIndex?index.rows.size:null,loaded:result?.loaded??null,hits:result?.hits??null};
+      attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rowCount??0,indexCells:index?.cellCount??0,cacheSize:index?.cache.size??0,shadowSize:index?.shadow?.size??0,overlayRows:index instanceof SharedBaseViewportIndex?index.rows.size:null,loaded:result?.loaded??null,hits:result?.hits??null,queryProfile};
     reply.serviceMs=performance.now()-start;
     self.postMessage(reply);
   }catch(e){self.postMessage({error:String(e?.message??e),errorStack:typeof e?.stack==='string'?e.stack:undefined});}

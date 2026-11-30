@@ -55,15 +55,20 @@ export class ViewportIndex {
   rowFor(id){return this.rows.get(id)?.row;}
   get rowCount(){return this.rows.size;}
   get cellCount(){return this.cells.size;}
-  query(q,load,matches,validate){
+  query(q,load,matches,validate,options){
+    const profile=options?.profile,cacheMisses=options?.cacheMisses!==false;
+    const started=profile?performance.now():0,candidates=this.candidates(q),candidateEnd=profile?performance.now():0;
     const out=[];let loaded=0,hits=0;
-    for(const id of this.candidates(q)){
+    for(const id of candidates){
       let item=this.cache.get(id);
       if(item===undefined){const row=load(id);if(!row)throw Error('index points to missing row');item={row,value:validate(row)};loaded++;
-        if(this.cacheLimit>0){if(this.cache.size>=this.cacheLimit)this.cache.delete(this.cache.keys().next().value);this.cache.set(id,item);}
+        if(cacheMisses&&this.cacheLimit>0){if(this.cache.size>=this.cacheLimit)this.cache.delete(this.cache.keys().next().value);this.cache.set(id,item);}
       }else hits++;
       if(matches(item.row,q))out.push(item.value);
     }
-    return {visible:out.sort((a,b)=>a[0]-b[0]),loaded,hits};
+    const materialized=profile?performance.now():0;
+    out.sort((a,b)=>a[0]-b[0]);
+    if(profile){profile.candidateMs=candidateEnd-started;profile.materializeMs=materialized-candidateEnd;profile.sortMs=performance.now()-materialized;profile.candidates=candidates.length;profile.loaded=loaded;profile.hits=hits;}
+    return {visible:out,loaded,hits};
   }
 }

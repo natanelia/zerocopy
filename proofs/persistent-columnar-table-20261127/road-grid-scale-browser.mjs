@@ -10,9 +10,9 @@ import {createHash} from 'node:crypto';
 // Real public road geometry; simulated editor commands, no renderer or HD topology.
 const [output='phase-results.json',engine='chromium',size='100000',readerArg='4',experiment='crossover']=process.argv.slice(2),n=Number(size),readerCount=Number(readerArg);
 assert.equal(n,100000);assert([1,2,4,8].includes(readerCount));
-assert(['crossover','builder'].includes(experiment));
-const builderScreen=experiment==='builder';
-const commandCount=84;
+assert(['crossover','builder','dense'].includes(experiment));
+const builderScreen=experiment==='builder',denseScreen=experiment==='dense';
+const commandCount=denseScreen?88:84;
 const launcher={chromium,firefox}[engine];assert(launcher);assert([10000,100000].includes(n));
 const root=resolve('.'),dir='/proofs/persistent-columnar-table-20261127';
 const fixture=readFileSync(resolve(root,`road-input/roads-${n}.json`));
@@ -32,10 +32,10 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:4,commands:commandCount,readerCount,retention:3,additionalChurnCommands:48,batchSize:32,experiment,baselineHead:builderScreen?'d7a82ededaf7e10c1b30a4d56ad389c040a498f8':'de0df6ceaeb6e44e116127caaff20a520b1b83df',cpu:cpus()[0]?.model,fixture:'2025 TIGER/Line Los Angeles County real centerlines; simulated edit replay',indexCell:256,diagnostic:builderScreen?'same binary and storage; typed vs legacy owner-built shared grid, legacy shared A/A and worker-local control; owner and first reply charged; order/carryover balanced; browser app timers exclude harness pauses':'paired same binary delivery and storage; local grid vs owner-built shared grid; build charged to owner; A/A local control; cold phases summed',wire:{jsonBytes:fixture.byteLength,binaryBytes:producer.wire.byteLength,jsonSha256:hash(fixture),binarySha256:hash(producer.wire),producerParseMs:producer.parseMs,producerEncodeMs:producer.encodeMs},rows:[]};
-const modes=builderScreen?['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-shared-typed-seeded','schema-binary-shared-seeded-control']:['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-seeded-control','schema-binary-shared-seeded-control'];
+const report={engine,n,rounds:4,commands:commandCount,readerCount,retention:3,additionalChurnCommands:48,batchSize:32,experiment,baselineHead:denseScreen?'d7834cbd9e93b49aef02650e5a790df699919a55':builderScreen?'d7a82ededaf7e10c1b30a4d56ad389c040a498f8':'de0df6ceaeb6e44e116127caaff20a520b1b83df',cpu:cpus()[0]?.model,fixture:'2025 TIGER/Line Los Angeles County real centerlines; simulated edit replay',indexCell:256,diagnostic:denseScreen?'same typed shared grid; cached index versus no-insert dense query and existing column scan, cached A/A; full result oracle; repeat full extent then return to local viewport':builderScreen?'same binary and storage; typed vs legacy owner-built shared grid, legacy shared A/A and worker-local control; owner and first reply charged; order/carryover balanced; browser app timers exclude harness pauses':'paired same binary delivery and storage; local grid vs owner-built shared grid; build charged to owner; A/A local control; cold phases summed',wire:{jsonBytes:fixture.byteLength,binaryBytes:producer.wire.byteLength,jsonSha256:hash(fixture),binarySha256:hash(producer.wire),producerParseMs:producer.parseMs,producerEncodeMs:producer.encodeMs},rows:[]};
+const modes=denseScreen?['schema-binary-shared-typed-seeded-dense-cached','schema-binary-shared-typed-seeded-dense-noinsert','schema-binary-shared-typed-seeded-dense-columnscan','schema-binary-shared-typed-seeded-dense-cached-control']:builderScreen?['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-shared-typed-seeded','schema-binary-shared-seeded-control']:['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-seeded-control','schema-binary-shared-seeded-control'];
 const forward=Array.from({length:4},(_,i)=>[0,1,2,3].map(j=>modes[(i+j)%4]));
-const orders=builderScreen?[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]].map(row=>row.map(i=>modes[i])):forward;
+const orders=(builderScreen||denseScreen)?[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]].map(row=>row.map(i=>modes[i])):forward;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   const {configureMemory}=await import('/dist/shared.js');
@@ -49,7 +49,9 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   configureMemory({maximumBytes:512*1024*1024});
   const json=arm.startsWith('json-'),mode=json?'json-mixed-direct':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const inputStarted=performance.now();
-  const binary=arm.startsWith('schema-binary-'),sharedIndex=arm.includes('-shared-');
+  const binary=arm.startsWith('schema-binary-'),sharedIndex=arm.includes('-shared-'),denseScreen=arm.includes('-dense-');
+  const denseStrategy=arm.includes('-dense-noinsert')?'noinsert':arm.includes('-dense-columnscan')?'columnscan':'cached';
+  const fullStep=i=>denseScreen?i===84||i===86:i===commandCount;
   const response=await fetch(binary?'/road-fixture.bin':'/road-fixture.json');if(!response.ok)throw Error('road input unavailable');
   const raw=binary?await response.arrayBuffer():await response.text(),received=performance.now();
   let initial,packed,parsed;
@@ -85,6 +87,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   // metadata inspector actions. Three local areas; no recorded production trace.
   function command(step,lookup,s){
     if(step===0)return {type:'open',remove:[],upsert:[],target:5,pan:0};
+    if(denseScreen&&step>84){const id=s.lastChurnTarget;return {type:'query-only',remove:[],upsert:[],target:id,id,pan:0};}
     if(step>36){
       // 16 disjoint dispersed groups; permanent moves, actual deletion, undo to moved row.
       const cycle=Math.floor((step-37)/3),phase=(step-37)%3;
@@ -93,7 +96,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
       if(phase===0){type='churn-move';s.batch=ids.map(id=>{const r=lookup(id);if(!r)throw Error('missing churn row');const xy=r.xy.slice();xy[0]+=17+cycle;return [id,{...r,xy,...bounds(xy)}];});upsert=s.batch;}
       else if(phase===1){type='churn-delete';remove=ids;}
       else {type='churn-undo';upsert=s.batch;}
-      return {type,remove,upsert,target:ids[0],id:ids[0],pan:0};
+      s.lastChurnTarget=ids[0];return {type,remove,upsert,target:ids[0],id:ids[0],pan:0};
     }
     const cycle=Math.floor((step-1)/12),k=(step-1)%12;
     const id=Math.floor((n-64)*cycle/3/64)*64+5,newId=n+cycle;
@@ -124,7 +127,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   }
   function queries(c,step){
     const area=c.id??c.target,anchor=inputRow(area),x=anchor.xy[0]+(c.pan?125:0),y=anchor.xy[1];
-    if(step===commandCount)return workers.map((_,w)=>({...extent,kind:(anchor.kind+w)%4,reviewedOnly:false,minimumSpeed:0}));
+    if(fullStep(step))return workers.map((_,w)=>({...extent,kind:(anchor.kind+w)%4,reviewedOnly:false,minimumSpeed:0}));
     if(step===72)return workers.map((_,w)=>({left:x-5000,bottom:y-5000,right:x+5000,top:y+5000,kind:(anchor.kind+w)%4,reviewedOnly:false,minimumSpeed:0}));
     const needsScan=c.type!=='select'&&c.type!=='metadata'&&c.type!=='reject';
     return workers.map((_,w)=>needsScan?{left:x-200,bottom:y-200,right:x+200,top:y+200,kind:(anchor.kind+w)%4,reviewedOnly:false,minimumSpeed:0}:null);
@@ -143,7 +146,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
     const published=performance.now(),qs=queries(c,i),hold=[0,5,commandCount].includes(i);
     const ids=workers.map((_,w)=>[c.target,c.id??c.target,n+3,...Array.from({length:8},(_,j)=>(c.target+w*17+j*7)%n)]);
     const geometryId=['select','drag','insert-vertex','undo-delete','insert-lane','restore'].includes(c.type)?c.target:null;
-    const messages=workers.map((_,j)=>({mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,indexCell:256,spatialSeed,sharedGrid,changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]}));
+    const messages=workers.map((_,j)=>({mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,indexCell:256,spatialSeed,sharedGrid,...(denseScreen&&fullStep(i)?{denseStrategy}:{}),changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]}));
     if(replayCheck)replayMessages.push(messages[0]);
     const replies=await Promise.all(workers.map((w,j)=>ask(w,messages[j])));
     const answered=performance.now();
@@ -151,8 +154,8 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
     for(const id of c.remove)if(get(mode,owner,id)!==undefined)throw Error('owner delete failed');
     observations.push({i,c,qs,ids,geometryId,hold,revision,replies,ownerRows,ownerSize:size(mode,owner)});
     if(i===0){firstMs=answered-started;initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits}));}
-    else events.push({step:i,command:c.type,queryClass:i===commandCount?'full-extent':i===72?'wide':qs[0]?'viewport':'none',changedRows:c.remove.length+c.upsert.length,revision,changed,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
-      readers:replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,shadowSize:a.shadowSize,overlayRows:a.overlayRows,loaded:a.loaded,hits:a.hits}))});
+    else events.push({step:i,command:c.type,queryClass:fullStep(i)?'full-extent':i===72?'wide':qs[0]?'viewport':'none',changedRows:c.remove.length+c.upsert.length,revision,changed,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
+      readers:replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,shadowSize:a.shadowSize,overlayRows:a.overlayRows,loaded:a.loaded,hits:a.hits,queryProfile:a.queryProfile??null}))});
   }
   globalThis.phaseTrial={
     async cold(){const t=performance.now(),ownerWallStart=Date.now();owner=binary?buildRoadColumns(n,packed.columns):build(mode,initial);
