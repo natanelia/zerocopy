@@ -30,6 +30,8 @@ self.onmessage=async ({data:m})=>{
       self.postMessage({digests});return;
     }
     if(m.step!==request+1)throw Error('request sequence');
+    const flag=m.cancelFlag;
+    if(flag!==undefined&&(!(flag instanceof Int32Array)||!(flag.buffer instanceof SharedArrayBuffer)||flag.length!==1||m.wire||m.hold||m.denseStrategy!=='blockscan'||!m.query))throw Error('invalid cancellation token');
     const a=performance.now(),attachProfile=m.wire&&m.diagnostic?{}:null;
     if(m.wire){
       if(m.revision!==revision+1)throw Error('publication sequence');
@@ -62,11 +64,16 @@ self.onmessage=async ({data:m})=>{
         if(!index||!['cached','noinsert','columnscan','blockscan'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
         queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size};
         if(m.denseStrategy==='columnscan'||m.denseStrategy==='blockscan'){
-          const t=performance.now();visible=m.denseStrategy==='blockscan'?scanMixedBlocks(m.mode,current,m.query,queryProfile):scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
+          const t=performance.now();visible=m.denseStrategy==='blockscan'?scanMixedBlocks(m.mode,current,m.query,queryProfile,flag):scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
         }else{
           result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:m.denseStrategy==='cached',profile:queryProfile});visible=result.visible;
         }
-        queryProfile.cacheAfter=index.cache.size;queryProfile.visible=visible.length;
+        queryProfile.cacheAfter=index.cache.size;
+        if(flag&&(visible===null||Atomics.load(flag,0)!==0)){
+          request=m.step;
+          self.postMessage({step:request,revision,cancelled:true,visible:null,queryProfile,serviceMs:performance.now()-start});return;
+        }
+        queryProfile.visible=visible.length;
       }else{
         result=index?index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed):null;
         visible=result?result.visible:scan(m.mode,current,m.query);
