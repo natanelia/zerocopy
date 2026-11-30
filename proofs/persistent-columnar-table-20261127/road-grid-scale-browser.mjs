@@ -196,9 +196,16 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
         try{
           for(let i=0;i<replayMessages.length;i++){
             if(i===1){
-              for(const invalid of [{...replayMessages.at(-1),step:1},{...replayMessages[1],wire:undefined,revision:-1}]){
-                let rejected=false;try{await ask(w,invalid);}catch(e){rejected=/publication sequence|stale reader/.test(String(e));}
-                if(!rejected)throw Error('late reader accepted mismatched revision');
+              for(const [invalid,expectedError] of [
+                [{...replayMessages.at(-1),step:1},'publication sequence'],
+                [{...replayMessages[1],wire:undefined,revision:-1},'stale reader']
+              ]){
+                let rejected=false;
+                try{await ask(w,invalid);}catch(e){
+                  if(e.message!==expectedError)throw Error('late reader rejected for unexpected reason: '+e.message);
+                  rejected=true;
+                }
+                if(!rejected)throw Error('late reader accepted mismatched revision: '+expectedError);
               }
             }
             const {answer:a}=await ask(w,replayMessages[i]);const expected=observations[i].replies[0].answer;
