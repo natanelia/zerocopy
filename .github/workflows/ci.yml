@@ -31,7 +31,7 @@ jobs:
       - run: bun install
       - run: bun run build:wasm
       - name: Verify Rust WASM build rejection guards
-        run: node --test scripts/rust-wasm.node.mjs
+        run: node --experimental-strip-types --test scripts/rust-wasm.node.ts
       - name: Verify aligned and unaligned geometry reads
         run: node proofs/rust-migration-20261115/geometry-abi.mjs
       - run: bun run build:browser && bun run build:types
@@ -52,7 +52,7 @@ jobs:
           bun run typecheck:tools
           bun run lint
       - name: Check diagnostic selection and evidence safeguards
-        run: node --test scripts/ci/diagnostics.node.mjs
+        run: node --experimental-strip-types --test scripts/ci/diagnostics.node.ts
       - name: Run unit and integration tests
         shell: bash
         run: bun run test 2>&1 | tee vitest.log
@@ -83,7 +83,7 @@ jobs:
         shell: bash
         env:
           CI_REGRESSION_ARTIFACTS: proofs/results/ci-regressions
-        run: node scripts/ci/check-regressions.mjs native 2>&1 | tee native-regressions.log
+        run: node --experimental-strip-types scripts/ci/check-regressions.ts native 2>&1 | tee native-regressions.log
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
       - name: Run all real Chromium integration tests
@@ -93,9 +93,9 @@ jobs:
         shell: bash
         env:
           CI_REGRESSION_ARTIFACTS: proofs/results/ci-regressions
-        run: node scripts/ci/check-regressions.mjs browser 2>&1 | tee browser-regressions.log
+        run: node --experimental-strip-types scripts/ci/check-regressions.ts browser 2>&1 | tee browser-regressions.log
       - name: Check documented browser workers and isolation guards
-        run: node scripts/check-doc-browser.mjs
+        run: node --experimental-strip-types scripts/check-doc-browser.ts
       - name: Check typed task examples from Markdown
         shell: bash
         run: node scripts/check-worker-docs.mjs 2>&1 | tee worker-docs.log

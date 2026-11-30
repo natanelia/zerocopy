@@ -5,13 +5,14 @@
     "noEmit": true,
     "declaration": false,
     "declarationMap": false,
-    "rootDir": ".",
+    "rootDir": "..",
     "types": [
       "bun-types"
     ]
   },
   "include": [
-    "*.ts"
+    "**/*.ts",
+    "../proofs/kernel-provenance.ts"
   ],
   "exclude": [
     "node_modules",

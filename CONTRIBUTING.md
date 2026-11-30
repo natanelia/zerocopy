@@ -27,7 +27,7 @@ Install Rust through rustup, then run these commands from the checkout. The comp
 rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown
 bun install
 bun run build:wasm
-node --test scripts/rust-wasm.node.mjs
+node --experimental-strip-types --test scripts/rust-wasm.node.ts
 bun run build:browser
 bun run build:types
 bun run typecheck
@@ -51,7 +51,7 @@ For the browser checks:
 ```sh
 bunx playwright install --with-deps chromium
 bun run test:browser
-node scripts/check-doc-browser.mjs
+node --experimental-strip-types scripts/check-doc-browser.ts
 ```
 
 For the local browser demo:
@@ -88,7 +88,7 @@ Keep one source of truth for each topic. Put setup and navigation in the README,
 
 `node --experimental-strip-types scripts/check-doc-examples.ts` extracts marked examples directly from Markdown. It type-checks the TypeScript examples against the built package, executes the collection examples, and runs the documented Node worker pair. Update the example and its expected result together. The check does not execute arbitrary shell fences or browser examples in Node.
 
-`node scripts/check-doc-browser.mjs` runs the README and worker-guide examples in Chromium. It checks the expected worker reply with isolation headers. Without those headers, it checks the documented error, no worker creation, and no library request. Both example checks use the shared extractor in `scripts/doc-examples.ts`.
+`node --experimental-strip-types scripts/check-doc-browser.ts` runs the README and worker-guide examples in Chromium. It checks the expected worker reply with isolation headers. Without those headers, it checks the documented error, no worker creation, and no library request. Both example checks use the shared extractor in `scripts/doc-examples.ts`.
 
 ## Benchmark changes
 
@@ -136,3 +136,5 @@ A useful bug report includes the runtime version, transport mode, a small reprod
 ## TypeScript tooling migration
 
 Type-check with `tsrs` (including every existing public-consumer project and the strict scripts project) and lint with Oxlint's `--type-aware` integration. Standalone `tsrs` invocations intentionally check the individual tsconfig projects rather than asking Oxlint to report compiler diagnostics from overlapping public-consumer projects. Oxlint discovers the installed `tsrs` backend; do not install `oxlint-tsgolint`. Keep the pinned `typescript` package for declaration emission and the existing compiler-API example/package smoke checks until their compatibility is verified. The Rust/WASM kernels, generated browser JavaScript, and historical benchmark sources are not rewritten as part of this initial migration. Existing `.mjs` compatibility entry points for migrated tools preserve historical commands on Node 22.18+; new tools should use TypeScript directly. Remaining active website, proof and tooling JavaScript should migrate with their existing test and publication behavior intact.
+
+The build/audit and CI diagnostic/regression implementations also live in TypeScript. The kernel provenance helper records both legacy entry points and typed implementation files when present, so new recordings identify the real build inputs. Older checkouts retain their original source lists.
