@@ -1099,3 +1099,33 @@ Reexamined existing 46340946475 raw JSON logs, six measured seeded-JSON 100k tri
 On this same proof branch, add an internal validated dense-column builder and deliberately fixture-specific little-endian binary delivery. It preserves dense surrogate identities (original source mapping stays pinned), float64 coordinates and bounds, nullable/empty/UTF-8 road names, kind and active. Missing source speed/links and initial review state are implicit; reject unsupported producer rows rather than dropping data. Not a public serialization format, Arrow compatibility or zero-copy promise: input is copied into existing persistent SharedLists, names are decoded, key index and spatial seed built inside the measured owner phase. No mutable shared external input or new runtime arena contract. Unit tests cover corrupt wire, offsets, flags, UTF-8, canonical nulls, duplicates, edits, historical attachment and scratch non-aliasing.
 
 Compare seeded JSON, JSON A/A, schema from JSON, and schema from binary in fresh Chromium/Firefox, 10k/100k, eight balanced measured rounds per cell plus warmup. Same pinned real roads, four readers, same 36 simulated editor actions and full retained-root digests; independently load the original JSON oracle after measured phases in binary arm, and verify every source row. Producer JSON parse and encode time, byte counts and input SHA-256 reported separately; no claim that converting JSON upstream is free. Loopback uncompressed transport only. Report fetch/text or bytes, JSON parse plus validation or binary decode inclusive of validation, owner build/seed, first reply and editing; phase sum is not navigation/paint. Held and active sampled PSS are not exact peak and server holds both representations throughout, common to all arms. No rerun of previous broad compaction tests. No runtime/public API, no default or performance claim until exact-head evidence. Main and #100 draft approval hold unchanged, #99/#96 untouched.
+
+
+## Binary delivery qualification decision — Nov 30
+
+[Run 46382511488](https://github.com/natanelia/zerocopy/actions/runs/46382511488), exact head `d028993c98d098ee05d97a15e3a883ddfa6e4ea5`: all four jobs succeeded; recomputed from downloaded results.json in [Chromium 100k](https://github.com/natanelia/zerocopy/actions/runs/46382511488/artifacts/15360295638), [Firefox 100k](https://github.com/natanelia/zerocopy/actions/runs/46382511488/artifacts/15360081680), [Chromium 10k](https://github.com/natanelia/zerocopy/actions/runs/46382511488/artifacts/15359446599), [Firefox 10k](https://github.com/natanelia/zerocopy/actions/runs/46382511488/artifacts/15359197176). All 128 measured trials verified, plus 16 warmups excluded; 4,608 measured commands and 1,536 retained-root reader verifications. Eight paired rounds per engine/size. The CPUs differ between browser jobs; comparisons are within each job, not cross-engine rankings.
+
+100k median per trial, milliseconds; decode includes validation, cold sum = fetch + decode/validation + owner build + seed + first verified four-reader reply (not contiguous navigation/paint):
+
+| Engine / metric | Seeded JSON | JSON A/A | Columnar JSON | Columnar binary |
+|---|---:|---:|---:|---:|
+| Chromium cold sum | 1381.08 | 1393.66 | 1284.79 | 910.00 |
+| Chromium fetch | 192.81 | 182.61 | 192.91 | 42.48 |
+| Chromium decode | 191.20 | 193.86 | 190.79 | 74.83 |
+| Chromium owner build | 470.26 | 472.79 | 346.73 | 238.70 |
+| Chromium first reply | 528.96 | 542.29 | 534.37 | 549.78 |
+| Chromium edit sum | 345.69 | 331.33 | 262.63 | 265.37 |
+| Firefox cold sum | 1768.16 | 1726.84 | 1514.19 | 908.81 |
+| Firefox fetch | 345.67 | 336.86 | 348.04 | 79.83 |
+| Firefox decode | 305.62 | 302.58 | 320.46 | 42.25 |
+| Firefox owner build | 556.90 | 527.77 | 297.40 | 240.30 |
+| Firefox first reply | 550.66 | 544.35 | 541.47 | 544.26 |
+| Firefox edit sum | 74.51 | 74.15 | 63.01 | 61.43 |
+
+100k binary vs seeded JSON median paired cold-sum ratio .655 Chromium and .514 Firefox (8/8 wins each); vs columnar JSON .709/.596 (8/8). JSON A/A .010 above parity in Chromium, .010 below in Firefox. First-reply ratio vs seeded JSON 1.051 Chromium (0/8 wins), .979 Firefox (6/8); binary does not solve reader index initialization. Edit sum ratio .774 Chromium (8/8), .891 Firefox (5/8). At 10k, cold sum JSON/columnar JSON/binary 253.19/264.39/206.19 Chromium and 292.39/279.24/223.76 Firefox, paired binary/JSON ratios .826 (8/8) and .753 (7/8), A/A 1.040/1.013. Firefox 10k edit sum binary/JSON ratio 1.115 (0/8 wins), so no universal edit win.
+
+100k uncompressed wire 67,003,317 -> 23,960,480 bytes (64.24% less); producer JSON parse 420.72/406.09 ms and encode 138.49/125.81 ms on respective runners, separate from client times. On-demand conversion from JSON is not free, compression and WAN not measured. Arena 68.61 -> 38.72 MiB, identical for both columnar arms. Sampled active browser-tree PSS during cold phase (median trial peak) Chromium JSON 637.10 MiB vs binary 546.37 MiB (binary 7/8 valid; round 3 has no complete samples; paired ratio .869, 7/7 wins); Firefox 1177.90 -> 836.37 MiB (8/8, paired ratio .740). Columnar JSON 544.60/1177.09 MiB respectively. This is sampled phase PSS, not exact process peak or logical arena memory. Verification phase loads independent JSON oracle and is excluded from these numbers.
+
+**Decision:** qualify pre-encoded binary input as a promising opt-in architecture for large structured datasets, not a production API or zero-copy format. Do not ship fixture-specific wire or claim full navigation/render speedups. Keep smaller Firefox edit regression and retained compaction limitations visible. No rerun of this screen.
+
+Next bounded hypothesis: the residual first verified reply is dominated by duplicated per-reader spatial index construction despite the existing shared seed. Median slowest of four readers' indexMs for binary 100k is 486.47 ms Chromium, 444.24 ms Firefox, compared to first reply 549.78/544.26 ms (independent medians, not additive). Inspect the current shared seed and existing #99 cursor/overlay work before designing anything; consider immutable prebuilt spatial postings shared by readers with revision-safe sparse overlay, compare owner build cost plus first verified answer against the existing seeded index, not merely attach latency. Require exact query results, edits/delete/undo, retained roots, memory and dense controls. Do not start a separate production lane; no public wire or lifetime contract change. Main remains `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`; #100 draft, formal review list empty, CodeRabbit success and exact-head CI/Docs success, approval hold unchanged. No merge, publication, or duplicate benchmark.
