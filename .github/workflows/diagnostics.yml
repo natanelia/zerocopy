@@ -61,7 +61,7 @@ jobs:
         with:
           bun-version: '1.4.2'
       - name: Validate the selected diagnostic
-        run: node scripts/ci/diagnostics.mjs --validate
+        run: node --experimental-strip-types scripts/ci/diagnostics.ts --validate
       - name: Install pinned Rust compiler and WASM target
         uses: ./.github/actions/setup-rust
       - run: bun install
@@ -70,7 +70,7 @@ jobs:
       - name: Run the selected suite sequentially
         env:
           DIAGNOSTIC_OUTPUT: ${{ runner.temp }}/zerocopy-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-        run: node scripts/ci/diagnostics.mjs
+        run: node --experimental-strip-types scripts/ci/diagnostics.ts
       - name: Retain results, partial measurements, and exact run metadata
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

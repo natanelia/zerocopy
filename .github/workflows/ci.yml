@@ -31,7 +31,7 @@ jobs:
       - run: bun install
       - run: bun run build:wasm
       - name: Verify Rust WASM build rejection guards
-        run: node --test scripts/rust-wasm.node.mjs
+        run: node --experimental-strip-types --test scripts/rust-wasm.node.ts
       - name: Verify aligned and unaligned geometry reads
         run: node proofs/rust-migration-20261115/geometry-abi.mjs
       - run: bun run build:browser && bun run build:types
@@ -42,13 +42,17 @@ jobs:
       - run: bun run typecheck:values
       - run: bun run typecheck:geometry
       - name: Check public worker task declarations
-        run: bunx tsc --noEmit -p tsconfig.worker.json
+        run: bun run typecheck:worker
       - name: Check optional numeric and text-search declarations
         run: |
-          bunx tsc --noEmit -p tsconfig.numeric.json
-          bunx tsc --noEmit -p tsconfig.text-search.json
+          bun run typecheck:numeric
+          bun run typecheck:text-search
+      - name: Check TypeScript tooling and type-aware lint
+        run: |
+          bun run typecheck:tools
+          bun run lint
       - name: Check diagnostic selection and evidence safeguards
-        run: node --test scripts/ci/diagnostics.node.mjs
+        run: node --experimental-strip-types --test scripts/ci/diagnostics.node.ts
       - name: Run unit and integration tests
         shell: bash
         run: bun run test 2>&1 | tee vitest.log
@@ -65,21 +69,21 @@ jobs:
         env:
           DOCS_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          node --test scripts/check-docs.node.mjs
+          node --experimental-strip-types --test scripts/check-docs.node.ts
           if [ -n "$DOCS_BASE" ]; then
             # Preservation compares two trees; it does not need the full history.
             git fetch --no-tags --depth=1 origin "$DOCS_BASE"
-            node scripts/check-docs.mjs --base "$DOCS_BASE" --preserve
+            node --experimental-strip-types scripts/check-docs.ts --base "$DOCS_BASE" --preserve
           else
-            node scripts/check-docs.mjs
+            node --experimental-strip-types scripts/check-docs.ts
           fi
       - name: Check examples from Markdown
-        run: node scripts/check-doc-examples.mjs
+        run: node --experimental-strip-types scripts/check-doc-examples.ts
       - name: Check distinct native and worker regressions
         shell: bash
         env:
           CI_REGRESSION_ARTIFACTS: proofs/results/ci-regressions
-        run: node scripts/ci/check-regressions.mjs native 2>&1 | tee native-regressions.log
+        run: node --experimental-strip-types scripts/ci/check-regressions.ts native 2>&1 | tee native-regressions.log
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
       - name: Run all real Chromium integration tests
@@ -89,12 +93,12 @@ jobs:
         shell: bash
         env:
           CI_REGRESSION_ARTIFACTS: proofs/results/ci-regressions
-        run: node scripts/ci/check-regressions.mjs browser 2>&1 | tee browser-regressions.log
+        run: node --experimental-strip-types scripts/ci/check-regressions.ts browser 2>&1 | tee browser-regressions.log
       - name: Check documented browser workers and isolation guards
-        run: node scripts/check-doc-browser.mjs
+        run: node --experimental-strip-types scripts/check-doc-browser.ts
       - name: Check typed task examples from Markdown
         shell: bash
-        run: node scripts/check-worker-docs.mjs 2>&1 | tee worker-docs.log
+        run: node --experimental-strip-types scripts/check-worker-docs.ts 2>&1 | tee worker-docs.log
       - name: Check built Node entry points
         run: |
           node proofs/node-worker.mjs
