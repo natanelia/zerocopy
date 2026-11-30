@@ -107,7 +107,7 @@ export function compileSnapshotBoundary(definition,{createArenas}={}){
       const select=storage.compileScalarProjection(indexed(names,name=>name));
       return (handle,id)=>select(requireSnapshot(handle),identity(id));
     },
-    wire(handle){return storage.wire(requireSnapshot(handle,true));},
+    wire(handle,options){return storage.wire(requireSnapshot(handle,true),options);},
     async attach(wire,previous){
       const root=previous===undefined?undefined:requireSnapshot(previous);
       return wrap(await storage.attach(wire,root),false);

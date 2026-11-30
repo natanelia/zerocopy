@@ -1,0 +1,62 @@
+name: Hardened structured schema mixed inventory qualification (proof only)
+on:
+  push:
+    branches: [proof/persistent-columnar-table-20261127]
+    paths: ['.github/workflows/columnar-hardened-inventory-proof.yml']
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, bun]
+        size: [10000, 100000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
+          path: .pr100-control
+          persist-credentials: false
+      - name: Install pinned JSON projection control in ephemeral bundle
+        run: |
+          set -euo pipefail
+          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
+          cp .pr100-control/shared-map.ts shared-map.ts
+          rm -rf .pr100-control
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Paired fresh-process inventory replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inventory-results
+          git rev-parse HEAD | tee inventory-results/commit.txt
+          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > inventory-results/hashes.txt
+          node --version | tee inventory-results/versions.txt
+          bun --version | tee -a inventory-results/versions.txt
+          if [ "${{ matrix.runtime }}" = node ]; then
+            node proofs/persistent-columnar-table-20261127/hardened-inventory.mjs ${{ matrix.size }} shared | tee inventory-results/raw.jsonl
+          else
+            bun proofs/persistent-columnar-table-20261127/hardened-inventory.mjs ${{ matrix.size }} copy | tee inventory-results/raw.jsonl
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: inventory-${{ matrix.runtime }}-${{ matrix.size }}-${{ github.run_id }}
+          path: inventory-results/
+          retention-days: 30
+          if-no-files-found: warn

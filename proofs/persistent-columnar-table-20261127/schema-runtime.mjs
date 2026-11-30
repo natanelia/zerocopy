@@ -550,7 +550,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     mark('buildIndexMs');
     return {index,columns};
   }
-  function wire(s){return {signature,data:getWorkerData({index:s.index,...s.columns},{copy:false})};}
+  function wire(s,{copy=false}={}){return {signature,data:getWorkerData({index:s.index,...s.columns},{copy})};}
   async function attach(p,previous,profile){
     if(p.signature!==signature)throw TypeError('schema mismatch');
     const start=profile?performance.now():0;
