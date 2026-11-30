@@ -1,60 +1,112 @@
-name: Persistent schema indexed editor replay (proof only)
+name: Public road input acquisition (columnar proof only)
+# Replaces the completed synthetic screen on this isolated proof branch.
+# Prior replay is reproducible at 5500f7280749d84d520c8be94409ee4080c994ff.
+# No benchmark until the versioned source and normalized rows are inspected.
 on:
   push:
     branches: [proof/persistent-columnar-table-20261127]
-    paths: ['proofs/persistent-columnar-table-20261127/**', '.github/workflows/persistent-columnar-table-proof.yml']
+    paths: ['.github/workflows/persistent-columnar-table-proof.yml']
 permissions:
   contents: read
 jobs:
-  screen:
+  acquire:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [chromium, firefox]
-        size: [10000, 100000]
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
-          path: .pr100-control
-          persist-credentials: false
-      - name: Install pinned direct JSON control in ephemeral build
+      - name: Download versioned public Census road centerlines
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
-          cp .pr100-control/shared-map.ts shared-map.ts
-          rm -rf .pr100-control
-          sha256sum shared-map.ts
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.2'
-      - uses: ./.github/actions/setup-rust
-      - run: bun install --frozen-lockfile
-      - run: bun run build:wasm && bun run build:browser
-      - run: bunx playwright install --with-deps ${{ matrix.engine }}
-      - name: Dynamic schema and generation semantics
-        run: node --test proofs/persistent-columnar-table-20261127/schema.test.mjs proofs/persistent-columnar-table-20261127/scalar-patch.test.mjs proofs/persistent-columnar-table-20261127/editor-viewport-index.test.mjs
-      - name: Browser schema replay
+          mkdir -p road-input
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 --max-filesize 50000000 --retry 1 --output road-input/tl_2025_06037_roads.zip https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_06037_roads.zip
+          sha256sum road-input/tl_2025_06037_roads.zip | tee road-input/source.sha256
+      - name: Normalize real centerlines without timing or inventing lane attributes
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p columnar-results
-          git rev-parse HEAD | tee columnar-results/commit.txt
-          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-results/hashes.txt
-          node proofs/persistent-columnar-table-20261127/editor-command-browser.mjs columnar-results/results.json ${{ matrix.engine }} ${{ matrix.size }} | tee columnar-results/raw.log
+          python3 -m venv /tmp/road-proof-venv
+          /tmp/road-proof-venv/bin/python -m pip --disable-pip-version-check --timeout 15 --retries 1 install 'pyshp==2.3.1'
+          /tmp/road-proof-venv/bin/python - <<'PY'
+          import collections, hashlib, io, json, math, pathlib, statistics, zipfile
+          import shapefile
+          out = pathlib.Path('road-input')
+          stem = 'tl_2025_06037_roads'
+          source = out / (stem + '.zip')
+          def sha(path):
+              with path.open('rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+          # Local equirectangular metric approximation, not survey-grade geometry.
+          # No resampling or fake duplication. Preserve all vertices and parts.
+          lon0, lat0 = -118.25, 34.05
+          scale = 6371008.8 * math.pi / 180
+          xscale = scale * math.cos(math.radians(lat0))
+          def coord(lon, lat):
+              if not (math.isfinite(lon) and math.isfinite(lat) and -180 <= lon <= 180 and -90 <= lat <= 90):
+                  raise ValueError('invalid source coordinate')
+              return [(lon-lon0)*xscale or 0, (lat-lat0)*scale or 0]
+          with zipfile.ZipFile(source) as z:
+              if sum(i.file_size for i in z.infolist()) > 400_000_000:
+                  raise ValueError('archive exceeds bounded input size')
+              with shapefile.Reader(shp=io.BytesIO(z.read(stem+'.shp')), shx=io.BytesIO(z.read(stem+'.shx')), dbf=io.BytesIO(z.read(stem+'.dbf'))) as reader:
+                  if not {'LINEARID','FULLNAME','MTFCC'}.issubset({f[0] for f in reader.fields}):
+                      raise ValueError('unexpected source schema')
+                  entries = []
+                  dropped = collections.Counter()
+                  for ordinal, sr in enumerate(reader.iterShapeRecords()):
+                      rec = sr.record.as_dict()
+                      if sr.shape.shapeType != shapefile.POLYLINE:
+                          dropped['non_polyline'] += 1
+                          continue
+                      starts = list(sr.shape.parts) + [len(sr.shape.points)]
+                      for part, (a,b) in enumerate(zip(starts, starts[1:])):
+                          if b-a < 2:
+                              dropped['short_part'] += 1
+                              continue
+                          xy = [v for p in sr.shape.points[a:b] for v in coord(*p[:2])]
+                          xs, ys = xy[::2], xy[1::2]
+                          left, right, bottom, top = min(xs), max(xs), min(ys), max(ys)
+                          distance2 = ((left+right)/2)**2 + ((bottom+top)/2)**2
+                          source_id = str(rec['LINEARID'])
+                          code = str(rec['MTFCC'])
+                          row = dict(kind={'S1100':0,'S1200':1,'S1400':2}.get(code,3),active=True,
+                                     left=left,bottom=bottom,right=right,top=top,xy=xy,
+                                     roadName=rec['FULLNAME'] or None,speedLimit=None,reviewed=False,connections=None)
+                          entries.append((distance2,source_id,ordinal,part,code,row))
+          entries.sort(key=lambda e:e[:4])
+          if len(entries) < 100000:
+              raise ValueError(f'only {len(entries)} usable parts; do not pad')
+          selected = entries[:100000]
+          counts = collections.Counter(e[4] for e in selected)
+          lengths = sorted(len(e[5]['xy'])//2 for e in selected)
+          # Dense proof identities are explicitly mapped to original feature/part.
+          # Both sizes are nested, geographically ranked real source subsets.
+          files = {}
+          for n in (10000,100000):
+              target = out/f'roads-{n}.json'
+              with target.open('w', encoding='utf-8') as f:
+                  json.dump([dict(id=i,**e[5]) for i,e in enumerate(selected[:n])], f,
+                            ensure_ascii=False, allow_nan=False, separators=(',',':'))
+              files[target.name] = dict(bytes=target.stat().st_size,sha256=sha(target),rows=n)
+          mapping = out/'source-identities.json'
+          with mapping.open('w',encoding='utf-8') as f:
+              json.dump([[e[1],e[2],e[3],e[4]] for e in selected], f, ensure_ascii=False,separators=(',',':'))
+          files[mapping.name] = dict(bytes=mapping.stat().st_size,sha256=sha(mapping))
+          manifest = dict(source='US Census Bureau 2025 TIGER/Line All Roads, Los Angeles County, CA',
+                          url='https://www2.census.gov/geo/tiger/TIGER2025/ROADS/'+source.name,
+                          sourceSha256=sha(source),sourceBytes=source.stat().st_size,
+                          projection='local equirectangular, lon0=-118.25 lat0=34.05 radius=6371008.8m',
+                          selection='nearest bbox midpoint to origin, then LINEARID, source ordinal, part',
+                          availableParts=len(entries),dropped=dict(dropped),selectedParts=len(selected),
+                          vertices=dict(min=lengths[0],median=statistics.median(lengths),p95=lengths[94999],max=lengths[-1],total=sum(lengths)),
+                          classCounts=dict(counts),files=files,
+                          limitations='Road centerlines, not HD lanes; speed and links absent, review state initialized false. No performance measurement.')
+          (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
+          print(json.dumps(manifest,indent=2))
+          PY
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: columnar-editor-browser-${{ matrix.engine }}-${{ matrix.size }}-${{ github.run_id }}
-          path: columnar-results/
+          name: public-road-input-${{ github.run_id }}
+          path: road-input/
           retention-days: 30
           if-no-files-found: warn
