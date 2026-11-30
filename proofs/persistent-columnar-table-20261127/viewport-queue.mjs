@@ -2,8 +2,9 @@
 // Latest-wins drops only pure pending viewport requests; publications never skip.
 // A superseded in-flight request still executes remotely. Terminal errors require
 // a new worker and replay/checkpoint; no attempt to reuse uncertain reader state.
-export function createViewportQueue({send,terminate,policy='latest'}){
+export function createViewportQueue({send,terminate,policy='latest',atomicPolicy='none'}){
   if(!['latest','fifo'].includes(policy))throw Error('invalid policy');
+  if(!['none','poll','cancel'].includes(atomicPolicy))throw Error('invalid atomic policy');
   let revision=-1,step=0,generation=0,active=null,closed=null;
   const queue=[];
   function settle(job,error,value){
@@ -11,7 +12,10 @@ export function createViewportQueue({send,terminate,policy='latest'}){
     job.settled=true;
     if(error)job.reject(error);else job.resolve(value);
   }
-  function supersede(job){settle(job,null,{status:'superseded'});}
+  function supersede(job){
+    if(atomicPolicy==='cancel'&&job.flag)Atomics.store(job.flag,0,1);
+    settle(job,null,{status:'superseded'});
+  }
   function close(reason=new Error('reader closed')){
     if(closed)return;
     closed=reason;
@@ -23,12 +27,18 @@ export function createViewportQueue({send,terminate,policy='latest'}){
   async function pump(){
     if(closed||active||queue.length===0)return;
     const job=active=queue.shift(),request={...job.message,step:step++};
+    if(atomicPolicy!=='none'&&!job.publication&&request.denseStrategy==='blockscan'){
+      job.flag=new Int32Array(new SharedArrayBuffer(4));request.cancelFlag=job.flag;
+    }
     try{
       const reply=await send(request);
       if(closed)return;
       if(reply?.error)throw Error(reply.error);
       if(reply?.step!==request.step||reply.revision!==request.revision)throw Error('reply identity mismatch');
-      if(job.publication)settle(job,null,{status:'published',answer:reply});
+      if(reply.cancelled){
+        if(job.publication||!job.flag||Atomics.load(job.flag,0)!==1||!job.settled||reply.visible!==null)throw Error('unexpected cancellation acknowledgement');
+      }
+      else if(job.publication)settle(job,null,{status:'published',answer:reply});
       else if(policy==='latest'&&job.generation!==generation)supersede(job);
       else settle(job,null,{status:'applied',answer:reply});
     }catch(error){close(error instanceof Error?error:Error(String(error)));}
