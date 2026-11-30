@@ -1,3 +1,4 @@
+import {pathToFileURL} from 'node:url';
 // Isolated algorithm screen only; no ZeroCopy runtime, WASM or worker benchmark.
 // Uses synthetic coordinates, not the pinned real-road input. The size strata
 // reflect road fixture lengths (median 6, p95 35, max 2940 vertices), not its distribution.
@@ -62,5 +63,5 @@ function runProof() {
 
 export {runProof};
 // Preserve the original standalone command while allowing reuse by the fixture audit.
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) console.log(JSON.stringify(runProof(),null,2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(runProof(),null,2));
 
