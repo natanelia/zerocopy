@@ -50,7 +50,7 @@ async function trial({dir,arm,n,readers}){
   const packed=decodeRoads(await (await fetch('/roads.bin')).arrayBuffer(),n);
   let owner=buildRoadColumns(n,packed.columns);
   const grid=packTypedSharedGrid(packed.spatialSeed(),256);
-  const lanes=[],observations=[],bursts=[],history=[];
+  const lanes=[],observations=[],bursts=[],history=[],cancelAt=new WeakMap();
   let revision=0;
   const message=(r,query=null)=>({mode,revision:r,query,ids:[],geometryId:null,indexed:true,indexCell:256,changedIds:[]});
   const check=(actual,expected,label)=>{if(actual!==expected)throw Error(label+': '+actual+' != '+expected);};
@@ -59,9 +59,10 @@ async function trial({dir,arm,n,readers}){
     for(let i=0;i<readers;i++){
       const worker=new Worker(dir+'/grid-scale-worker.mjs',{type:'module'});
       const transport=createWorkerTransport(worker);
-      const queue=createViewportQueue({policy,atomicPolicy,terminate:transport.terminate,send:async m=>{
+      const queue=createViewportQueue({policy,atomicPolicy,onCancel:flag=>cancelAt.set(flag,performance.now()),terminate:transport.terminate,send:async m=>{
         const at=performance.now(),reply=await transport.send(m);
-        observations.push({lane:i,m,reply,elapsed:performance.now()-at});
+        const done=performance.now();
+        observations.push({lane:i,m,reply,elapsed:done-at,cancelAckMs:reply.cancelled?done-cancelAt.get(m.cancelFlag):null});
         return reply;
       }});
       lanes.push({queue,transport});
@@ -114,13 +115,13 @@ async function trial({dir,arm,n,readers}){
       // outside timed burst; retain diagnostic replies only until this check.
       const records=observations.splice(0);
       const queries=records.filter(o=>o.m.query);
-      let cancelled=0,blocksVisited=0;
-      for(const {m,reply} of queries){
+      let cancelled=0,blocksVisited=0;const cancelAcksMs=[];
+      for(const {m,reply,cancelAckMs} of queries){
         const rows=m.revision===oldRevision?oldRows:expected;
         check(reply.revision,m.revision,'remote revision');
         blocksVisited+=reply.queryProfile?.blocksVisited??0;
         if(reply.cancelled){
-          check(arm,'cancel','cancel arm only');check(m.denseStrategy,'blockscan','dense cancellation');check(Atomics.load(m.cancelFlag,0),1,'flag set');check(reply.visible,null,'no partial result');cancelled++;continue;
+          check(arm,'cancel','cancel arm only');check(m.denseStrategy,'blockscan','dense cancellation');check(Atomics.load(m.cancelFlag,0),1,'flag set');check(reply.visible,null,'no partial result');if(!Number.isFinite(cancelAckMs)||cancelAckMs<0)throw Error('invalid cancel receipt timing');cancelAcksMs.push(cancelAckMs);cancelled++;continue;
         }
         const oracle=[...rows.values()].filter(r=>mixedMatches(r,m.query)).map(validateMixed).sort((a,b)=>a[0]-b[0]);
         equal(reply.visible,oracle,'all visible tuples');
@@ -128,7 +129,7 @@ async function trial({dir,arm,n,readers}){
       executed+=queries.length;
       const hash=await digest(n,i=>expected.get(i));
       history.push({steps:pub.map(a=>a.answer.step),ids:Array.from(expected.keys()),missing:[],hash});
-      bursts.push({burst,newestMs,settledMs,remoteQueries:queries.length,cancelled,blocksVisited,remoteServiceMs:queries.reduce((s,o)=>s+o.reply.serviceMs,0),remoteRoundTripsMs:queries.map(o=>o.elapsed)});
+      bursts.push({burst,newestMs,settledMs,remoteQueries:queries.length,cancelled,blocksVisited,cancelAcksMs,remoteServiceMs:queries.reduce((s,o)=>s+o.reply.serviceMs,0),remoteRoundTripsMs:queries.map(o=>o.elapsed)});
     }
     for(const [i,{transport}] of lanes.entries()){
       const h=history.map(({step,steps,ids,missing})=>({step:steps?steps[i]:step,ids,missing}));
@@ -138,7 +139,7 @@ async function trial({dir,arm,n,readers}){
     }
     check(applied+superseded,submitted,'all caller promises settled');
     if(policy==='fifo'){check(executed,submitted,'FIFO executes every request');check(superseded,0,'FIFO drops no requests');}
-    else if(executed>=submitted)throw Error('latest test did not exercise pending coalescing');
+    else if(arm!=='cancel'&&executed>=submitted)throw Error('latest control did not exercise pending coalescing');
     return {arm,coldMs,submitted,executed,applied,superseded,publications,bursts,verifiedSnapshots:history.length*readers,verified:true};
   }finally{for(const {queue} of lanes)queue.close();}
 }
@@ -161,4 +162,5 @@ try{
       }finally{await browser.close();}
     }
   }
+  assert(report.runs.some(r=>r.arm==='cancel'&&r.bursts.some(b=>b.cancelled>0)),'no cancellation observed in measured trials');
 }finally{server.close();}
