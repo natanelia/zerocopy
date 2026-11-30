@@ -2,7 +2,7 @@
 // Latest-wins drops only pure pending viewport requests; publications never skip.
 // A superseded in-flight request still executes remotely. Terminal errors require
 // a new worker and replay/checkpoint; no attempt to reuse uncertain reader state.
-export function createViewportQueue({send,terminate,policy='latest',atomicPolicy='none'}){
+export function createViewportQueue({send,terminate,policy='latest',atomicPolicy='none',onCancel=()=>{}}){
   if(!['latest','fifo'].includes(policy))throw Error('invalid policy');
   if(!['none','poll','cancel'].includes(atomicPolicy))throw Error('invalid atomic policy');
   let revision=-1,step=0,generation=0,active=null,closed=null;
@@ -13,7 +13,7 @@ export function createViewportQueue({send,terminate,policy='latest',atomicPolicy
     if(error)job.reject(error);else job.resolve(value);
   }
   function supersede(job){
-    if(atomicPolicy==='cancel'&&job.flag)Atomics.store(job.flag,0,1);
+    if(atomicPolicy==='cancel'&&job.flag&&Atomics.exchange(job.flag,0,1)===0)onCancel(job.flag);
     settle(job,null,{status:'superseded'});
   }
   function close(reason=new Error('reader closed')){
