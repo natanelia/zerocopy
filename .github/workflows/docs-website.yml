@@ -35,6 +35,8 @@ jobs:
       - run: bun install
       - run: bun run build:wasm && bun run build:browser && bun run build:types
       - run: npm --prefix website install --ignore-scripts --no-package-lock
+      - name: Check typed website source
+        run: bun run typecheck:website && bun run lint:website
       - run: bunx playwright install --with-deps chromium webkit
       - name: Check the published-package Vite starter once
         timeout-minutes: 5

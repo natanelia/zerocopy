@@ -30,7 +30,7 @@ const slots: StateSlot[] = [
 ];
 const slotByAddress = new Map<number, { name: string; type: ValueType; initial: number }>(slots.map(([address, name, type, initial]) => [address, { name, type, initial }]));
 const stateGlobals = new Set(slots.map(([, name]) => name));
-const names = new Map<number, string>(Object.entries(binaryen.ExpressionIds).map(([name, id]) => [id as number, name]));
+const names = new Map<number, string>(Object.entries((binaryen as unknown as { ExpressionIds: Record<string, number> }).ExpressionIds).map(([name, id]) => [id as number, name]));
 // Unfamiliar instructions require review instead of bypassing the audit.
 const children: Record<string, string[]> = {
   Block: ['children'], If: ['condition', 'ifTrue', 'ifFalse'], Loop: ['body'],
@@ -173,7 +173,7 @@ export function finishRustModule(bytes: Uint8Array, expectedAbi?: unknown) {
         promoted++;
         return name === 'Load' ? module.global.get(slot.name, type) : module.global.set(slot.name, info.value as ExpressionRef);
       }, true);
-      binaryen.Function.setBody(fn, body);
+      mutators.Function.setBody(fn, body);
     }
     for (const name of ['__stack_pointer', '__heap_base', '__data_end']) {
       if (module.getExport(name)) module.removeExport(name);
