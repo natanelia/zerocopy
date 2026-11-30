@@ -5,14 +5,18 @@ import {ViewportIndex,hydrateSpatialSeed,spatialFields} from './editor-viewport-
 const stride=spatialFields.length;
 const shared=(Type,n)=>new Type(new SharedArrayBuffer(n*Type.BYTES_PER_ELEMENT));
 const isShared=(v,Type)=>v instanceof Type&&v.buffer instanceof SharedArrayBuffer;
-export function packSharedGrid(seed,cell){
+export function packSharedGrid(seed,cell,profile){
+  let stage=profile?performance.now():0;
+  const mark=name=>{if(profile){const now=performance.now();profile[name]=now-stage;stage=now;}};
   const count=seed.length/stride;
   if(!Number.isInteger(count)||count>=2**32||!Number.isFinite(cell)||cell<=0)throw Error('invalid dense grid shape');
   const local=new ViewportIndex(cell);
   hydrateSpatialSeed(local,seed,count);
   for(let i=0;i<count;i++)if(seed[i*stride]!==i)throw Error('dense seed identity required');
+  mark('hydrateMs');
   const entries=[...local.cells].map(([key,ids])=>({xy:key.split(':').map(Number),ids}));
   entries.sort((a,b)=>a.xy[0]-b.xy[0]||a.xy[1]-b.xy[1]);
+  mark('enumerateSortMs');
   const total=entries.reduce((n,e)=>n+e.ids.size,0);
   if(total>=2**32)throw Error('grid membership overflow');
   const keys=shared(Float64Array,entries.length*2),offsets=shared(Uint32Array,entries.length+1);
@@ -23,6 +27,7 @@ export function packSharedGrid(seed,cell){
     for(const id of entries[i].ids)members[k++]=id;
   }
   offsets[entries.length]=k;overflow.set([...local.overflow]);
+  mark('packMs');
   return {seed,cell,keys,offsets,members,overflow,activeCount:local.rows.size};
 }
 export function sharedGridBytes(g){
