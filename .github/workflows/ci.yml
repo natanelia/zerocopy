@@ -98,7 +98,7 @@ jobs:
         run: node --experimental-strip-types scripts/check-doc-browser.ts
       - name: Check typed task examples from Markdown
         shell: bash
-        run: node scripts/check-worker-docs.mjs 2>&1 | tee worker-docs.log
+        run: node --experimental-strip-types scripts/check-worker-docs.ts 2>&1 | tee worker-docs.log
       - name: Check built Node entry points
         run: |
           node proofs/node-worker.mjs
