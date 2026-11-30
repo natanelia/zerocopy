@@ -233,7 +233,7 @@ async function checkBrowser() {
           }
           postMessage(...args: Parameters<Worker['postMessage']>) {
             if (args[0]?.protocol === 'zerocopy/tasks') globalThis.__docTaskFrames++;
-            return super.postMessage(...args: Parameters<Worker['postMessage']>);
+            return super.postMessage(...args);
           }
         };
         if (typeof SharedWorker !== 'undefined') {
