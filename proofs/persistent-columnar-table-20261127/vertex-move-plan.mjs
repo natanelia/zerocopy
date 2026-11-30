@@ -8,7 +8,7 @@
 // reject stale revisions, and atomically publish the two coordinate patches and
 // recomputed scalar bounds. All other roots must be identical. No length changes,
 // null arrays, unvalidated wire roots, or public API in this proof.
-function planVertexMove(count, oldBounds, read, vertex, x, y) {
+export function planVertexMove(count, oldBounds, read, vertex, x, y) {
   if (!Number.isSafeInteger(count)||count<4||count%2!==0||!Number.isSafeInteger(vertex)||vertex<0||vertex>=count/2||!Number.isFinite(x)||!Number.isFinite(y)) throw new RangeError("invalid vertex move");
   // Caller must resolve a live row of a trusted, validated immutable snapshot and its exact stored bounds.
   const norm=v=>v===0?0:v;
@@ -60,4 +60,7 @@ function runProof() {
   return {report,invalid,verified:true};
 }
 
-console.log(JSON.stringify(runProof(),null,2));
+export {runProof};
+// Preserve the original standalone command while allowing reuse by the fixture audit.
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) console.log(JSON.stringify(runProof(),null,2));
+
