@@ -8,8 +8,10 @@ import {startTreeSampler} from './process-memory.mjs';
 import {encodeRoads} from './road-binary-input.mjs';
 import {createHash} from 'node:crypto';
 // Real public road geometry; simulated editor commands, no renderer or HD topology.
-const [output='phase-results.json',engine='chromium',size='100000',readerArg='4']=process.argv.slice(2),n=Number(size),readerCount=Number(readerArg);
+const [output='phase-results.json',engine='chromium',size='100000',readerArg='4',experiment='crossover']=process.argv.slice(2),n=Number(size),readerCount=Number(readerArg);
 assert.equal(n,100000);assert([1,2,4,8].includes(readerCount));
+assert(['crossover','builder'].includes(experiment));
+const builderScreen=experiment==='builder';
 const commandCount=84;
 const launcher={chromium,firefox}[engine];assert(launcher);assert([10000,100000].includes(n));
 const root=resolve('.'),dir='/proofs/persistent-columnar-table-20261127';
@@ -30,10 +32,10 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const report={engine,n,rounds:4,commands:commandCount,readerCount,retention:3,additionalChurnCommands:48,batchSize:32,baselineHead:'de0df6ceaeb6e44e116127caaff20a520b1b83df',cpu:cpus()[0]?.model,fixture:'2025 TIGER/Line Los Angeles County real centerlines; simulated edit replay',indexCell:256,diagnostic:'paired same binary delivery and storage; local grid vs owner-built shared grid; build charged to owner; A/A local control; cold phases summed',wire:{jsonBytes:fixture.byteLength,binaryBytes:producer.wire.byteLength,jsonSha256:hash(fixture),binarySha256:hash(producer.wire),producerParseMs:producer.parseMs,producerEncodeMs:producer.encodeMs},rows:[]};
-const modes=['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-seeded-control','schema-binary-shared-seeded-control'];
+const report={engine,n,rounds:4,commands:commandCount,readerCount,retention:3,additionalChurnCommands:48,batchSize:32,experiment,baselineHead:builderScreen?'d7a82ededaf7e10c1b30a4d56ad389c040a498f8':'de0df6ceaeb6e44e116127caaff20a520b1b83df',cpu:cpus()[0]?.model,fixture:'2025 TIGER/Line Los Angeles County real centerlines; simulated edit replay',indexCell:256,diagnostic:builderScreen?'same binary and storage; typed vs legacy owner-built shared grid, legacy shared A/A and worker-local control; owner and first reply charged; order/carryover balanced; browser app timers exclude harness pauses':'paired same binary delivery and storage; local grid vs owner-built shared grid; build charged to owner; A/A local control; cold phases summed',wire:{jsonBytes:fixture.byteLength,binaryBytes:producer.wire.byteLength,jsonSha256:hash(fixture),binarySha256:hash(producer.wire),producerParseMs:producer.parseMs,producerEncodeMs:producer.encodeMs},rows:[]};
+const modes=builderScreen?['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-shared-typed-seeded','schema-binary-shared-seeded-control']:['schema-binary-seeded','schema-binary-shared-seeded','schema-binary-seeded-control','schema-binary-shared-seeded-control'];
 const forward=Array.from({length:4},(_,i)=>[0,1,2,3].map(j=>modes[(i+j)%4]));
-const orders=forward;
+const orders=builderScreen?[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]].map(row=>row.map(i=>modes[i])):forward;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   const {configureMemory}=await import('/dist/shared.js');
@@ -41,6 +43,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   const {mixedMatches,validateMixed,bounds,equal,digest}=await import(dir+'/lane-fixture.mjs');
   const {packSpatialSeed}=await import(dir+'/editor-viewport-index.mjs');
   const {packSharedGrid,sharedGridBytes}=await import(dir+'/shared-viewport-grid.mjs');
+  const {packTypedSharedGrid}=await import(dir+'/shared-grid-typed-builder.mjs');
   const {decodeRoads}=await import(dir+'/road-binary-input.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
@@ -63,7 +66,9 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   for(let i=0;i<n;i++){const c=packed.columns;extent.left=Math.min(extent.left,c.left.values[i]);extent.bottom=Math.min(extent.bottom,c.bottom.values[i]);extent.right=Math.max(extent.right,c.right.values[i]);extent.top=Math.max(extent.top,c.top.values[i]);}
   for(const k of ['left','bottom'])extent[k]-=1000;
   for(const k of ['right','top'])extent[k]+=1000;
+  const inputPreparationMs=performance.now()-inputStarted;
   let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={},seedMs=0,seedBytes=0;
+  let gridBuildMs=0,coldWorkMs,workerCreateMs,ownerBuildWindow;
   function ask(w,m){
     return new Promise((resolve,reject)=>{
       const sent=performance.now();let postMs;
@@ -150,13 +155,14 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
       readers:replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,shadowSize:a.shadowSize,overlayRows:a.overlayRows,loaded:a.loaded,hits:a.hits}))});
   }
   globalThis.phaseTrial={
-    async cold(){const t=performance.now();owner=binary?buildRoadColumns(n,packed.columns):build(mode,initial);
+    async cold(){const t=performance.now(),ownerWallStart=Date.now();owner=binary?buildRoadColumns(n,packed.columns):build(mode,initial);
       let seed,grid;
       if(arm.includes('seeded')){const start=performance.now();seed=binary?packed.spatialSeed():packSpatialSeed(initial);
-        if(sharedIndex){grid=packSharedGrid(seed,256);seed=undefined;seedBytes=sharedGridBytes(grid);}else seedBytes=seed.byteLength;
+        if(sharedIndex){const started=performance.now();grid=(arm.includes('-typed-')?packTypedSharedGrid:packSharedGrid)(seed,256);gridBuildMs=performance.now()-started;seed=undefined;seedBytes=sharedGridBytes(grid);}else seedBytes=seed.byteLength;
         seedMs=performance.now()-start;}
-      buildMs=performance.now()-t;
-      workers=Array.from({length:readerCount},()=>new Worker(dir+'/grid-scale-worker.mjs',{type:'module'}));await step(0,seed,grid);},
+      buildMs=performance.now()-t;ownerBuildWindow={startMs:ownerWallStart,endMs:Date.now()};
+      const workerStarted=performance.now();workers=Array.from({length:readerCount},()=>new Worker(dir+'/grid-scale-worker.mjs',{type:'module'}));workerCreateMs=performance.now()-workerStarted;
+      await step(0,seed,grid);coldWorkMs=performance.now()-t;},
     async edits(){for(let i=1;i<=commandCount;i++)await step(i);},
     async verify(){
       // Independent exact pinned JSON oracle, loaded only after measured phases in binary arm.
@@ -216,7 +222,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
         }finally{w.terminate();}
       }
       if(nonemptyQueries===0)throw Error('no actionable viewport results');
-      return {arm,n,inputMetrics,buildMs,seedMs,seedBytes,firstMs,firstReaders,initialUsed,finalUsed,events,visibleRows,nonemptyQueries,verified:true,verifiedSnapshots:3*readerCount,late};
+      return {arm,n,inputMetrics,inputPreparationMs,coldWorkMs,appColdMs:inputPreparationMs+coldWorkMs,workerCreateMs,ownerBuildWindow,gridBuildMs,buildMs,seedMs,seedBytes,firstMs,firstReaders,initialUsed,finalUsed,events,visibleRows,nonemptyQueries,verified:true,verifiedSnapshots:3*readerCount,late};
     },
     release(){for(const w of workers)w.terminate();workers=[];observations.length=0;replayMessages.length=0;return {ownerRetained:!!owner};}
   };
@@ -245,6 +251,11 @@ try{
       const release=await phase('reader-release',()=>page.evaluate(()=>globalThis.phaseTrial.release()));
       assert.equal(release.ownerRetained,true);
       result.round=round;result.phases=phases;
+      // Attribute only complete process-tree samples whose full sampling interval lies inside owner build.
+      // Fast builds may have zero such samples. Never convert missing attribution into a zero-byte peak.
+      const window=result.ownerBuildWindow;
+      const ownerSamples=phases.cold.active.samples.filter(s=>Number.isFinite(s.pssKiB)&&s.wallStartMs>=window.startMs&&s.wallEndMs<=window.endMs);
+      result.ownerBuildPss={completeSamples:ownerSamples.length,peakSampledPssKiB:ownerSamples.length?Math.max(...ownerSamples.map(s=>s.pssKiB)):null};
       report.rows.push(result);writeFileSync(output,JSON.stringify(report,null,2));
       const {phases:raw,...summary}=result;
       summary.memory=Object.fromEntries(Object.entries(raw).map(([name,v])=>[name,Object.fromEntries(Object.entries(v).map(([k,s])=>[k,{peakSampledPssKiB:s.peakSampledPssKiB,completeSamples:s.completeSamples,incompleteSamples:s.incompleteSamples}]))]));
