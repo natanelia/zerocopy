@@ -30,6 +30,8 @@ function stampFor(shard){
   }
   return stamp;
 }
+// Direct validated ingestion for the same packed mixed layout only.
+export function buildRoadColumns(n,columns){return packedMixedTable.buildDenseColumns(n,columns);}
 export function build(m,rows){
   if(!sharded(m))return typed(m)?(m.includes('packed')?tableFor(m).buildPacked(rows,{fieldwise:m.includes('-fieldwise-')}):tableFor(m).build(rows)):base.build(m,rows);
   const groups=Array.from({length:shardCount(m)},()=>[]);
