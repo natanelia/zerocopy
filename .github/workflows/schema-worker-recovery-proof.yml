@@ -5,10 +5,15 @@ on:
     paths: ['.github/workflows/schema-worker-recovery-proof.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
-  recovery:
+  browser-recovery:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,19 +28,28 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: printf '\nexport { Arena } from "./arena";\n' >> shared.ts
       - run: bun run build:wasm && bun run build:browser
-      - name: Real WASM live edits during checkpoint recovery
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned road input
+        run: echo 'ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  road-input/roads-10000.json' | sha256sum -c -
+      - run: bunx playwright install --with-deps ${{ matrix.engine }}
+      - name: Actual browser mixed completion, cancellation, and recovery
         run: |
           set -euo pipefail
           mkdir -p recovery-results
           git rev-parse HEAD | tee recovery-results/commit.txt
           test "$(git hash-object proofs/persistent-columnar-table-20261127/recovery-pinned-viewport-queue.mjs)" = 36db36a07ae749b5c579ac3cac5931f4e64c9fb5
-          node --check proofs/persistent-columnar-table-20261127/schema-worker-recovery-worker.mjs
-          node --check proofs/persistent-columnar-table-20261127/schema-worker-live-recovery.test.mjs
-          node --test proofs/persistent-columnar-table-20261127/schema-worker-live-recovery.test.mjs | tee recovery-results/test.log
+          node --check proofs/persistent-columnar-table-20261127/schema-worker-browser-reader.mjs
+          node --check proofs/persistent-columnar-table-20261127/schema-worker-browser-recovery.mjs
+          node proofs/persistent-columnar-table-20261127/schema-worker-browser-recovery.mjs ${{ matrix.engine }} recovery-results/browser-recovery.json | tee recovery-results/test.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: schema-worker-recovery-${{ github.run_id }}
+          name: schema-worker-browser-recovery-${{ matrix.engine }}-${{ github.run_id }}
           path: recovery-results/
           retention-days: 30
           if-no-files-found: warn
