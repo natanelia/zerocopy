@@ -132,3 +132,109 @@ Executed an isolated JS predicate replay, copying the exact begin/commit functio
 **Scope and decision:** this demonstrates a gap in the proof's group-commit predicate, not a demonstrated stale browser result or production defect. The underlying single-flight queue already checks step/revision against its request and each transport has a worker-specific lifetime; the browser runner binds its actual Promise.all calls lexically to their tokens and independently checks digests before commit. Existing successful scenarios remain valid within those assumptions. Do not claim the predicate alone proves cross-epoch or same-revision result provenance. Before promoting any group publication coordinator, bind the exact originating promise/group to its generation/epoch (or stamp and validate explicit request identity per lane); avoid a caller-supplied token plus independent reply array as the sole guard. Add negative controls for complete old group under a new token, mixed same-revision groups, wire revision reset, delayed old epoch, duplicate and missing lane; require rejection without consuming the current token, then accept the correct group exactly once. Keep independent full-root/digest checks. The browser recovery proof is deterministic 1,024-row correctness, not large-data latency. No new browser run or production change, no claim of performance gain.
 
 Live main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, #99/#100 exact-head CI/docs still succeeded (45941945962/45941945916, 45965538073/45965538048), independent holds remain. #101 CI 46454583542 failed (tooling lane). Latest serial diagnostic 46710114917 succeeded; storage/query lanes own its mutation/index findings. All nine workflows on this branch inspected; this Markdown-only change does not match any push trigger. No new CI or publication.
+
+
+## Closure-owned group qualification — Dec 2 SGT
+
+Follow-up to the identity counterexample above. Main remains `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`; recovery branch still `0403bf7d4d69f007c640ed5fd9bd51df24a9482f` and no newer browser recovery job in latest 30 runs. The serial metadata index-intent Node run [46721119792](https://github.com/natanelia/zerocopy/actions/runs/46721119792) succeeded; browser qualification remains a distinct gate. Do not duplicate it. #99/#100 remain draft at prior exact heads and formal reviews remain empty; separate holds intact.
+
+The candidate below removes the independent `commit(token,replies)` entry point entirely. Install the pool once per epoch; capture its immutable-by-replacement identity and private request token; await only the originating lane promises inside the request; apply synchronously only while both identities still match. This avoids caller-side recombination of old group results with a new token and old pool selection during a current request. It assumes trusted installed lane endpoints and their existing per-lane step/revision validation (see pinned `recovery-pinned-viewport-queue.mjs`), not a Byzantine or malicious worker protocol. It does not replace cancellation, queue draining, transport cleanup, or snapshot digest checking. Confirm only after every publication succeeds. The real coordinator should additionally enforce the confirmed wire revision at submission, bind viewport payload to the closure, and integrate existing terminal invalidation.
+
+Executed this deterministic JS candidate and mock-promise test (no browser, actual worker, WASM, or performance measurement). Results: `[{"readers":4,"checks":14,"applied":3},{"readers":8,"checks":14,"applied":3}]`. 14 assertions per reader count, only three legitimate groups applied each, covering same-revision overlap, epoch/wire-reset, late invalidation, old epoch submit, duplicate lane, wrong revision, superseded/rejected lane, missing/duplicate pool, owner revision advance, and successful recovery. Duplicate resolution of the same promise cannot cause another commit. Source is reproducible as a Node .mjs file by replacing the final `return` with `console.log(await ...)` (or running the body through an async function):
+
+```js
+function coordinator(readers, apply) {
+  let current, latest;
+  return {
+    install(epoch, revision, lanes) {
+      if (!epoch || lanes.length !== readers || new Set(lanes).size !== readers)
+        throw Error('invalid pool');
+      current = {epoch, revision, lanes: lanes.slice()}; latest = undefined;
+    },
+    invalidate(epoch) {
+      if (current?.epoch === epoch) { current = undefined; latest = undefined; }
+    },
+    confirm(epoch, revision) {
+      if (!current || current.epoch !== epoch) throw Error('wrong epoch');
+      current = {...current, revision}; latest = undefined;
+    },
+    async request(epoch, wireRevision) {
+      const pool = current;
+      if (!pool || pool.epoch !== epoch) return false;
+      const token = {}; latest = token;
+      const replies = await Promise.all(pool.lanes.map(lane =>
+        lane.viewport({revision: wireRevision})));
+      if (latest !== token || current !== pool ||
+          !replies.every((r,i) => r?.status === 'applied' &&
+            r.answer?.lane === i && r.answer.revision === wireRevision)) return false;
+      latest = undefined;
+      apply(replies);
+      return true;
+    }
+  };
+}
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes,no) => {resolve=yes; reject=no;});
+  return {promise,resolve,reject};
+}
+function mockPool(readers) {
+  const pending = Array.from({length:readers},()=>[]);
+  return {
+    lanes: pending.map(q=>({viewport:()=>q.shift().promise})),
+    group(revision,value) {
+      const d = pending.map(q=>{const x=deferred();q.push(x);return x;});
+      const reply = (i,lane=i,rev=revision,status='applied') =>
+        ({status,answer:{lane,revision:rev,value}});
+      return {d,reply,complete(){d.forEach((x,i)=>x.resolve(reply(i)));}};
+    }
+  };
+}
+function eq(a,b,label) {
+  if(JSON.stringify(a)!==JSON.stringify(b))throw Error(label+': '+JSON.stringify(a));
+}
+async function qualify(readers) {
+  const applied=[], a={}, b={}, pa=mockPool(readers), pb=mockPool(readers);
+  const c=coordinator(readers,r=>applied.push(r.map(x=>x.answer.value)));
+  c.install(a,0,pa.lanes);
+  let old=pa.group(0,'old'), fresh=pa.group(0,'fresh');
+  let op=c.request(a,0), fp=c.request(a,0);
+  old.complete(); eq(await op,false,'superseded complete group');
+  fresh.complete(); fresh.complete(); eq(await fp,true,'latest complete group');
+  old=pa.group(0,'old epoch'); op=c.request(a,0);
+  c.invalidate(a); c.install(b,1,pb.lanes);
+  fresh=pb.group(0,'recovered'); fp=c.request(b,0);
+  old.complete(); eq(await op,false,'old epoch at reset wire revision');
+  c.invalidate(a);
+  fresh.complete(); eq(await fp,true,'recovered epoch survives late invalidation');
+  eq(await c.request(a,0),false,'old epoch cannot submit');
+  for(const kind of ['duplicate lane','wrong revision','superseded lane','rejected lane']) {
+    const g=pb.group(0,kind), p=c.request(b,0);
+    g.d.slice(1).forEach((x,i)=>x.resolve(g.reply(i+1)));
+    if(kind==='rejected lane') {
+      g.d[0].reject(Error('injected'));
+      let rejected=false;try{await p;}catch(e){rejected=e.message==='injected';}
+      eq(rejected,true,kind);
+    }else {
+      g.d[0].resolve(kind==='duplicate lane'?g.reply(0,1):
+        kind==='wrong revision'?g.reply(0,0,1):g.reply(0,0,0,'superseded'));
+      eq(await p,false,kind);
+    }
+  }
+  for (const lanes of [[],Array(readers).fill(pb.lanes[0])]) {
+    let rejected=false;
+    try{c.install({},2,lanes);}catch(e){rejected=e.message==='invalid pool';}
+    eq(rejected,true,'invalid pool');
+  }
+  old=pb.group(0,'stale after confirmation');op=c.request(b,0);
+  c.confirm(b,2);old.complete();eq(await op,false,'owner revision advance');
+  fresh=pb.group(1,'after confirmation');fp=c.request(b,1);
+  fresh.complete();eq(await fp,true,'valid after failures');
+  eq(applied,['fresh','recovered','after confirmation'].map(x=>Array(readers).fill(x)),
+    'only valid groups applied exactly once');
+  return {readers,checks:14,applied:applied.length};
+}
+console.log(await Promise.all([4,8].map(qualify)));
+```
+
+Decision: use this minimal closure pattern in the next existing recovery qualification, not a separate production API or a new benchmark. Add negative controls using real workers and preserve the independent historical/current digest verification before applying. No production readiness claim. Local git access remains blocked by DNS; full repo checks and browser requalification not executed. All nine workflow triggers at the pinned worker branch inspected: this Markdown-only edit matches none, and branch is not an open PR. No new CI, production, PR, merge, deployment or publication.
