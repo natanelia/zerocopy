@@ -247,3 +247,51 @@ Median of each trial's max-reader indexMs / roundTripMs = .900 JSON and .938 col
 **Handoff:** when serial integrates spatial-only rowFor semantics from the previous cache contract note, introduce a dedicated checked seven-field projection for membership maintenance (not the current five-field point projection). JSON: use getView on the same pinned control, return undefined for absent key; columnar: compile project(spatialFields) once, retain checked ID/occupancy and missing semantics. Project both arms fairly. Keep normal full row reads for validation output and invalidate content cache on every relevant edit, including unchanged bounds and metadata. Do not trust a caller-supplied hint to skip necessary membership changes. Test active/inactive, delete/restore, cross-cell/overflow movement, same-bbox geometry update, stale/repeated revision, projected ID identity, cache-enabled queries, old-root retention and full ordered tuple oracle. Start with paired sparse 1% geometry steps and later sparse queries, measure projection versus index insertion separately and sampled RSS; include unchanged full-row and A/A controls. No need to rerun the completed write attribution or browser matrix. Only if projection alone remains costly consider owner-prepared spatial delta transport, measuring its serialization and shared/copy costs; do not add duplicate persistent storage prematurely.
 
 No new performance measurement, runtime change, PR or new CI. Main remains `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`; #99/#100 existing draft/approval/publication holds unchanged, #96 untouched. All nine workflow triggers on this note branch checked: proof pushes filter on workflow YAML, CI/docs main/PR only, diagnostics manual, npm tags/manual. Notes-only update cannot match them.
+
+
+## Checked spatial equivalence after projection — Dec 2 SGT
+
+Serial owner [85d2d85](https://github.com/natanelia/zerocopy/commit/85d2d854f266e4d1f79fe62d58231e3de1b87bd5) accepted the seven-field projection handoff. Do not duplicate its implementation or timing experiment. Distinct question: after that projection is loaded from the current snapshot, can unchanged spatial membership be recognized without a caller metadata hint? Yes in a focused component replay, with mandatory cache invalidation. This can cover geometry-only interior vertex edits too, not just reviewed-only changes.
+
+Replayed exact index classes and fixture functions from `db91b74d059b014e28ba99ce0d2042b064fb9533` (editor-viewport-index.mjs, shared-viewport-grid.mjs, lane-fixture.mjs) in isolated V8, stripping module syntax and using ArrayBuffer as a local substitute for SharedArrayBuffer; no worker, WASM, browser or timing execution. Synthetic directed rows only. Existing real-road run 46745872680 succeeded, but is not evidence for this candidate's speed. Source inspection shows step 7 bulk geometry and step 11 reviewed-only changes in this newer trace use the identical 1,000 IDs (k=(j*97+17)%100000), unlike the earlier trace. Cache admission is disabled there, so it does not replace cache-enabled testing.
+
+Candidate invariant (trusted sequential current snapshot, no user-supplied skip hint; absence here means no active index entry, not absence from the table):
+```js
+const old = index.rowFor(id);
+const next = row?.active
+  ? Object.fromEntries(spatialFields.map(f => [f, row[f]]))
+  : undefined;
+const same = old === undefined ? next === undefined
+  : next !== undefined && spatialFields.every(f => old[f] === next[f]);
+if (same) index.cache.delete(id);
+else if (next) index.upsert(next);
+else index.remove(id);
+```
+Use the already planned checked projection instead of constructing it from a full row in the integrated test. Verify projected id equals requested id before comparison. Do not infer equality merely from equal cell keys; actual bounds still determine inclusive intersection. Neither cache nor membership is authoritative for complete records.
+
+Reproduction input (cell 256, all default rows active/kind 0/reviewed true/speedLimit 50/connections []/roadName 'road '+id; make recomputes bounds from xy and applies overrides):
+```js
+const seed = [make(0,[1,1,8,8,20,20]),make(1,[30,1,40,3]),
+  make(2,[60,1,80,3],{active:false}),make(3,[-50000,0,50000,10000]),
+  make(4,[255,0,257,1])];
+const edits = [
+  [0,make(0,[1,1,9,8,20,20],{roadName:'changed',reviewed:false})],
+  [1,make(1,[31,1,40,3])],
+  [0,make(0,[1,1,1,1,20,20],{speedLimit:20})],
+  [0,make(0,[260,1,270,20])],
+  [0,make(0,[260,1,265,9,270,20],{kind:1})],
+  [0,make(0,[260,1,268,9,270,20],{kind:1,reviewed:false})],
+  [3,make(3,[-50000,0,0,5,50000,10000])],
+  [3,make(3,[10,0,12,3])],
+  [2,make(2,[60,1,80,3],{active:false,reviewed:false})],
+  [2,make(2,[60,1,80,3])],[4,undefined],[4,make(4,[255,0,257,1])],
+  [5,make(5,[0,0,10,10])],[5,undefined],[5,undefined],
+  [0,make(0,[260,1,268,9,270,20],{kind:1,active:false})],
+  [0,make(0,[260,1,268,9,270,20],{kind:1,active:true})]];
+const boxes = [[-Infinity,-Infinity,Infinity,Infinity],[0,0,30,30],
+  [30,0,30,30],[255,0,255,10],[256,0,280,30],
+  [-50000,0,-49999,100],[60,0,90,4]];
+```
+Cross boxes with kind 0/1, reviewedOnly false/true, minimumSpeed 0/40 (56 queries per state). For cacheLimit 0 and 32, compare baseline remove/upsert and candidate against current Map oracle filter mixedMatches/map validateMixed/sort id. Query before edits and after each of 17; compare candidate rowFor for IDs 0..5 against active projection and compare rowCount. Negative control follows candidate but omits cache.delete on equal projection. All 4,284 comparisons passed (4,032 query comparisons, 252 projection/count checks); 6 of 17 updates skip membership per cache configuration. Negative control produces 132 incorrect ordered results with cacheLimit 32 and none with cacheLimit 0. First same-bounds interior geometry update leaves candidate overlay/shadow 0/0 versus baseline 1/1; later true spatial edits can eliminate that difference. Counts are fixture operations, not measured latency or memory savings. No repo tests or CI executed by this lane.
+
+Handoff: add this regression to the serial projection proof, but treat checked equivalence as an optional separately measured arm (not a prerequisite to simple projection). Count equal-projection updates versus same-cell-but-different-bounds on the actual 100k road trace outside timing; if uncommon, keep the simpler unconditional update. Keep cache invalidation, exact ordered results, negative controls, real shared readers and old-root checks. Compare incremental index cost and complete round trip against projection-only and A/A with both cache modes. No need for a separate job or competing branch. Main 84ad23a; #99/#100 remain draft with existing exact-head successful CI and independent publication gates; #101 failed CI separate. Existing notes-only branch and unchanged workflow triggers; no production changes, new CI, PR, merge or publication.
