@@ -322,3 +322,116 @@ for(const n of [4,8])for(const p of ['fifo','latest'])
 Handoff: when integrating the existing closure-owned group coordinator and metadata-only membership intent, capture the admitted command and bind exact generation/revision to it. The newest sequential road proof uses `changed` and `metadataOnly`, while this older queue validates `changedIds`; do not pass that new payload through unchanged without a typed/explicit adapter and rejection of publication fields on pure viewports. For metadata-only publications after a skipped geometry edit, require a contiguous base revision or rebuild/replay before applying intent; current serial proof explicitly requires step=revision+1. Include actual worker tests for mutable queued payload, skipped/incorrect base, copied/shared descriptors and prior retained roots in the existing browser gate, not another competing benchmark. Preserve no-copy semantics for the shared arena and do not add whole-wire structuredClone on the hot path without measuring it.
 
 Consumed the serial bounded immutable delta-pages run 46642949159 (exact head 1d35f527177e7d008ef58dc0f549e34e680a4cf4); all four Node/Bun 10k/100k jobs succeeded and artifacts exist. Serial README already records rejection (all 24 paired command sums lost); no reason to repeat the architecture. Latest real-road metadata membership intent 46721119792 is green but only two Node readers, cache admission disabled and sequential publication; no inference for browser/coalesced delivery. Main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, #99/#100 exact-head CI/docs green (45941945962/45941945916, 45965538073/45965538048), separate holds intact; #101 exact-head CI failure 46454583542 remains tooling scope. No newer worker job or competing production PR. All nine branch workflow triggers inspected; Markdown-only change on non-PR proof branch triggers none. No new CI, code, merge or publication.
+
+
+## Publication acknowledgement barrier — Dec 2 SGT
+
+A distinct follow-up to request ownership and closure-bound reply provenance. The existing successful Chromium/Firefox recovery runner at `0403bf7d4d69f007c640ed5fd9bd51df24a9482f` sets `confirmed=ownerRevision` in install(), before any worker publication acknowledgement. Its begin(e,wireRevision) accepts a caller-selected wire revision; commit() checks that the replies match this selected revision, not that the revision is the acknowledged representation of the owner root. Its actual scripted execution awaits all publications and independently checks digests, so this is a limitation of the isolated guard, not evidence of a stale browser frame or production failure.
+
+Executed the exact begin/commit source extracted from schema-worker-browser-recovery.mjs (blob 208169e7f5d4e1e6b42b86208026aaa088a8eb38) in JS with four/eight lanes: both accepted a group at wire revision 0 when confirmed owner revision was 1. This same counterexample models either a stale caller-selected wire revision or premature confirmation of a checkpoint; it is not two independent failure mechanisms. The mock groups are fabricated protocol tuples, not actual worker results.
+
+Candidate barrier: maintain a private mapping of owner revision to acknowledged wire revision and root digest per pool. No viewport submission while publication is incomplete or after an owner advance. Only confirm after every originating publication promise returns the expected identity and digest. If owner advances while a publication is in flight, drain its acknowledgements and advance the transport sequence without making that obsolete owner root actionable. A fresh pool starts unconfirmed, with wire revision reset to zero. Any invalid publication acknowledgement invalidates that pool, not the replacement pool. Derive viewport revision internally, not from the caller. The existing terminal invalidation, queue ownership, root wire payload validation, history digests and cancellation must still be integrated; the candidate is a state-machine test, not a public API or complete pool lifecycle implementation.
+
+Actual deterministic JS results: `{"baseline":[{"readers":4,"staleWireAccepted":true,"unconfirmedCheckpointAccepted":true},{"readers":8,"staleWireAccepted":true,"unconfirmedCheckpointAccepted":true}],"candidate":[{"readers":4,"checks":21,"applied":4},{"readers":8,"checks":21,"applied":4}]}`. All 42 candidate assertions passed. Four legitimate groups per reader count, covering initial/partial checkpoint, owner advance, partial update, overlapping publication, owner advancement during publication, contiguous wire progression, late old-pool acknowledgement, wrong digest, fresh checkpoint recovery and exact applied sequence. No browser, WASM, repository suite, latency or memory measurement.
+
+Repro as standalone Node .mjs in a checkout of the pinned recovery branch (or supply the exact fetched browser source). This is the code executed, with the source read and console output substituted for connector retrieval:
+
+```js
+import {readFileSync} from 'node:fs';
+const src=readFileSync('proofs/persistent-columnar-table-20261127/schema-worker-browser-recovery.mjs','utf8');
+function baselineChecks(src, readers) {
+  const code=src.slice(src.indexOf("  const begin="),src.indexOf("  function verify("));
+  if(!code.includes("function commit")||!code.includes("ownerRevision:confirmed"))throw Error("source mismatch");
+  const make=new Function("readers",`let epoch={},token,confirmed=1,commits=0;${code} return {epoch,begin,commit};`);
+  const reply=(revision)=>Array.from({length:readers},(_,lane)=>({status:"applied",answer:{lane,revision}}));
+  const a=make(readers),b=make(readers);
+  return {readers,staleWireAccepted:a.commit(a.begin(a.epoch,0),reply(0)),unconfirmedCheckpointAccepted:b.commit(b.begin(b.epoch,0),reply(0))};
+}
+function coordinator(count, apply) {
+  let pool;
+  const install=(epoch,owner,lanes)=>{
+    if(lanes.length!==count||new Set(lanes).size!==count)throw Error("invalid lanes");
+    pool={epoch,owner,lanes:lanes.slice(),wire:-1,ready:null,pending:false,request:null};
+  };
+  function advance(epoch,owner){
+    if(!pool||pool.epoch!==epoch||owner<=pool.owner)throw Error("invalid owner revision");
+    pool.owner=owner;pool.ready=null;pool.request=null;
+  }
+  function valid(replies,status,wire,expected){
+    return replies.length===count&&replies.every((r,i)=>r?.status===status&&r.answer?.lane===i&&r.answer.revision===wire&&r.answer.digest===expected);
+  }
+  async function publish(epoch,owner,digest) {
+    const p=pool;
+    if(!p||p.epoch!==epoch||p.owner!==owner||p.pending) return false;
+    p.pending=true;p.ready=null;p.request=null;
+    const wire=p.wire+1;
+    try {
+      const replies=await Promise.all(p.lanes.map(l=>l.publish({revision:wire,digest})));
+      if(pool!==p)return false;
+      if(!valid(replies,"published",wire,digest))throw Error("publication identity/digest");
+      p.wire=wire;
+      if(p.owner!==owner)return false;
+      p.ready={owner,wire,digest};return true;
+    }catch(e){if(pool===p)pool=undefined;throw e;}
+    finally{p.pending=false;}
+  }
+  async function request(epoch) {
+    const p=pool,r=p?.ready;
+    if(!p||p.epoch!==epoch||!r||p.pending||r.owner!==p.owner)return false;
+    const ticket={};p.request=ticket;
+    const replies=await Promise.all(p.lanes.map(l=>l.viewport({revision:r.wire})));
+    if(pool!==p||p.ready!==r||p.request!==ticket||!valid(replies,"applied",r.wire,r.digest))return false;
+    p.request=null;apply(replies);return true;
+  }
+  return {install,advance,publish,request};
+}
+function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+function mocks(count){
+  const pending=Array.from({length:count},()=>[]), queries=[];
+  let wire=-1,digest;
+  const lanes=pending.map((q,lane)=>({publish:m=>{const d=deferred();q.push({d,m});return d.promise;},
+    viewport:m=>{queries.push({lane,wire:m.revision});return Promise.resolve({status:"applied",answer:{lane,revision:wire,digest}});}}));
+  function ack(lane,override={}){const {d,m}=pending[lane].shift();d.resolve({status:"published",answer:{lane,revision:m.revision,digest:m.digest,...override}});}
+  function all(w,d){wire=w;digest=d;for(let i=0;i<count;i++)if(pending[i].length)ack(i);}
+  return {lanes,ack,all,queries};
+}
+async function qualify(count){
+  const a={},b={},c={},m=mocks(count),n=mocks(count),z=mocks(count),applied=[];
+  const g=coordinator(count,r=>applied.push(r[0].answer.digest));
+  let checks=0;
+  function eq(a,b,label){checks++;if(JSON.stringify(a)!==JSON.stringify(b))throw Error(label+": "+JSON.stringify(a));}
+  g.install(a,0,m.lanes);
+  eq(await g.request(a),false,"before checkpoint");
+  let p=g.publish(a,0,"r0");
+  m.ack(0);eq(await g.request(a),false,"partial checkpoint");
+  eq(m.queries.length,0,"no query dispatch while partial");
+  m.all(0,"r0");eq(await p,true,"all checkpoint acknowledgements");
+  eq(await g.request(a),true,"first actionable result");
+  g.advance(a,1);eq(await g.request(a),false,"owner advance invalidates old wire");
+  p=g.publish(a,1,"r1");m.ack(0);
+  eq(await g.request(a),false,"partial update");
+  eq(await g.publish(a,1,"r1"),false,"overlapping publication rejected");
+  g.advance(a,2);m.all(1,"r1");eq(await p,false,"owner advanced during publication");
+  eq(await g.request(a),false,"superseded publication never confirmed");
+  p=g.publish(a,2,"r2");m.all(2,"r2");eq(await p,true,"next contiguous wire accepted");
+  eq(await g.request(a),true,"latest owner result");
+  g.advance(a,3);p=g.publish(a,3,"r3");m.ack(0);
+  g.install(b,3,n.lanes);m.all(3,"r3");eq(await p,false,"old pool late acknowledgement");
+  eq(await g.request(b),false,"new epoch not confirmed by old pool");
+  p=g.publish(b,3,"r3");n.all(0,"r3");eq(await p,true,"reset wire checkpoint");
+  eq(await g.request(b),true,"new epoch result");
+  g.advance(b,4);p=g.publish(b,4,"r4");n.ack(0,{digest:"wrong"});n.all(1,"r4");
+  let failed=false;try{await p;}catch(e){failed=e.message==="publication identity/digest";}
+  eq(failed,true,"bad acknowledgement invalidates pool");
+  eq(await g.request(b),false,"failed pool cannot query");
+  g.install(c,4,z.lanes);p=g.publish(c,4,"r4");z.all(0,"r4");eq(await p,true,"recover from invalid ack");
+  eq(await g.request(c),true,"recovered result");
+  eq(applied,["r0","r2","r3","r4"],"only confirmed owner roots");
+  return {readers:count,checks,applied:applied.length};
+}
+console.log(JSON.stringify({baseline:[4,8].map(n=>baselineChecks(src,n)),candidate:await Promise.all([4,8].map(qualify))}));
+```
+
+Handoff: integrate this acknowledgement barrier with the earlier request-capture and closure-owned group qualification in the existing recovery branch. In actual browser tests use MessageChannel barriers to hold one publication, advance the owner again, check no obsolete group becomes actionable, then finish a contiguous publication or full checkpoint. Verify current and historical root digests independently in every worker; add appended IDs to the browser oracle (the existing browser proof deletes/edits only; Node proof already includes append). The candidate's conservative pause of all viewport submissions while unconfirmed is a correctness policy for latest-owner results; a separately labelled last-confirmed preview can be allowed if it is explicitly stale. Do not impose this barrier on unrelated readers or claim a latency improvement. Measure time to first *confirmed* answer, not first lane acknowledgement, and count any deferred/coalesced publications separately.
+
+Coordination: live main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c unchanged; latest serial Node road phase attribution 46745872680 succeeded, artifact 15541955796 exists; storage/read lanes already own its mutation and spatial index findings. Existing bounded pages proof rejected as recorded above; no duplicate experiment. Recovery browser run 46578127834 still exact-head green (two jobs); sparse 46620299542 remains cancelled. #99/#100 remain draft; exact-head CI/docs succeeded (45941945962/45941945916 and 45965538073/45965538048), existing independent gates unchanged. #101 remains tooling scope. Local git ls-remote failed DNS; no local full checkout. All nine workflows on this exact sparse branch inspected; none triggers on this Markdown-only update, branch is not an open PR. No new CI, production changes, merge or publication.
