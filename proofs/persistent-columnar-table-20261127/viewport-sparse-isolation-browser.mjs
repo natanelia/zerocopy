@@ -35,7 +35,8 @@ async function trial({dir,arm,n,readers}){
   const {buildRoadColumns,edit,payload}=await import(dir+'/schema-lane-runtime.mjs');
   const {decodeRoads}=await import(dir+'/road-binary-input.mjs');
   const {packTypedSharedGrid}=await import(dir+'/shared-grid-typed-builder.mjs');
-  const {mixedMatches,validateMixed,digest,equal,bounds}=await import(dir+'/lane-fixture.mjs');
+  const {digest,equal,bounds}=await import(dir+'/lane-fixture.mjs');
+  const {verifyVisibleReplies}=await import(dir+'/viewport-oracle.mjs');
   const {createViewportQueue,createWorkerTransport}=await import(dir+'/viewport-queue.mjs');
   if(!crossOriginIsolated)throw Error('not isolated');
   configureMemory({maximumBytes:512*1024*1024});
@@ -154,17 +155,20 @@ async function trial({dir,arm,n,readers}){
       // outside timed burst; retain diagnostic replies only until this check.
       const records=observations.splice(0);
       const queries=records.filter(o=>o.m.query);
-      let cancelled=0,blocksVisited=0;const cancelAcksMs=[];
+      let cancelled=0,blocksVisited=0;const cancelAcksMs=[],completed=[];
+      const oracleStarted=performance.now();
       for(const {m,reply,cancelAckMs} of queries){
-        const rows=m.revision===oldRevision?oldRows:expected;
+        if(m.revision!==oldRevision&&m.revision!==revision)throw Error('unexpected oracle revision');
         check(reply.revision,m.revision,'remote revision');
         blocksVisited+=reply.queryProfile?.blocksVisited??0;
         if(reply.cancelled){
           check(arm,'cancel','cancel arm only');check(m.denseStrategy,'blockscan','dense cancellation');check(Atomics.load(m.cancelFlag,0),1,'flag set');check(reply.visible,null,'no partial result');if(!Number.isFinite(cancelAckMs)||cancelAckMs<0)throw Error('invalid cancel receipt timing');cancelAcksMs.push(cancelAckMs);cancelled++;continue;
         }
-        const oracle=[...rows.values()].filter(r=>mixedMatches(r,m.query)).map(validateMixed).sort((a,b)=>a[0]-b[0]);
-        equal(reply.visible,oracle,'all visible tuples');
+        completed.push({m,reply});
       }
+      const oracleCounts=verifyVisibleReplies(completed,r=>r===oldRevision?oldRows:expected);
+      const oracleWallMs=performance.now()-oracleStarted;
+      check(oracleCounts.replies+cancelled,queries.length,'every remote reply verified');
       executed+=queries.length;
       const hash=await digest(n,i=>expected.get(i));
       history.push({steps:pub.map(a=>a.answer.step),ids:Array.from(expected.keys()),missing:[],hash});
@@ -183,18 +187,21 @@ async function trial({dir,arm,n,readers}){
       bursts.push({burst,kind,newestMs,newestFromPlanMs:groups.at(-1).acceptedFromPlanMs,firstUsefulMs,settledMs,editMs,publicationMs,
         acceptedGroups:groups.filter(g=>g.accepted).length,mixedGroups:groups.filter(g=>g.appliedLanes>0&&g.appliedLanes<readers).length,
         groups,remoteLanes,remoteQueries:queries.length,cancelled,blocksVisited,cancelAcksMs,
+        oracleWallMs,oracleQueries:oracleCounts.queries,oracleReplies:oracleCounts.replies,
         remoteServiceMs:queries.reduce((s,o)=>s+o.reply.serviceMs,0),remoteRoundTripsMs:queries.map(o=>o.elapsed)});
     }
+    const retainedStarted=performance.now();
     for(const [i,{transport}] of lanes.entries()){
       const h=history.map(({step,steps,ids,missing})=>({step:steps?steps[i]:step,ids,missing}));
       const answer=await transport.send({mode,verify:true,history:h});
       if(answer.error)throw Error(answer.error);
       equal(answer.digests,history.map((x,j)=>[h[j].step,x.hash]),'all retained roots and final index');
     }
+    const retainedVerificationMs=performance.now()-retainedStarted;
     check(applied+superseded,submitted,'all caller promises settled');
     if(policy==='fifo'){check(executed,submitted,'FIFO executes every request');check(superseded,0,'FIFO drops no requests');}
     else if(arm!=='cancel'&&executed>=submitted)throw Error('latest control did not exercise pending coalescing');
-    return {arm,coldMs,submitted,executed,applied,superseded,publications,bursts,verifiedSnapshots:history.length*readers,verified:true};
+    return {arm,coldMs,submitted,executed,applied,superseded,publications,bursts,retainedVerificationMs,verifiedSnapshots:history.length*readers,verified:true};
   }finally{for(const {queue} of lanes)queue.close();}
 }
 const report={engine,readers,n,rounds:8,fixture:'pinned 2025 TIGER/Line LA roads',cadenceMs:8,diagnostic:'same pinned storage and worker; drain, drain A/A, poll-only, cancel; 8 isolated sparse bursts then 4 obsolete-dense/post-dense-sparse pairs; 9 planned arrivals per burst, edit at query 4; each burst drains and verifies; actual dispatch lag and final lane queue/service/round trip recorded; no renderer or physical GPU; oracle and diagnostic replies retained per burst',runs:[]};
