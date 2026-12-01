@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {PerformanceObserver} from 'node:perf_hooks';
 import {fileURLToPath} from 'node:url';
 import {Arena,SharedMap,getWorkerData,initWorker} from '../../dist/shared.js';
 import {compileSchema} from './schema-runtime.mjs';
@@ -98,8 +99,13 @@ if(!isMainThread){
   });
 }else{
   const args=process.argv.slice(2);
-  async function trial(n,arm,copy){
+  async function trial(n,arm,copy,diagnostic){
     const data=plan(n),t=adapter(arm),workers=[],rss=[];
+    const gcEntries=[];
+    const collect=entries=>{for(const e of entries)gcEntries.push({start:e.startTime,duration:e.duration,kind:e.detail?.kind,flags:e.detail?.flags});};
+    const observer=diagnostic?new PerformanceObserver(list=>collect(list.getEntries())):undefined;
+    if(observer){assert.equal(typeof global.gc,'function');observer.observe({entryTypes:['gc']});}
+    const settle=async()=>{const start=performance.now();global.gc();await new Promise(resolve=>setImmediate(resolve));return performance.now()-start;};
     const sample=()=>rss.push(process.memoryUsage().rss);
     function request(w,msg){
       return new Promise((resolve,reject)=>{
@@ -125,35 +131,54 @@ if(!isMainThread){
       sample();const start=performance.now(),old=t.build(data.rows),built=performance.now();
       for(let j=0;j<2;j++)workers.push(new Worker(new URL(import.meta.url),{workerData:{arm,n}}));
       const spawned=performance.now(),first=await publish(old,0,data.first),appColdMs=(spawned-start)+first.totalMs;
+      const heapBeforeEdits=diagnostic?process.memoryUsage():undefined;
+      const settleMs=diagnostic==='settled'?await settle():0;
+      const heapAfterSettle=diagnostic?process.memoryUsage():undefined;
       let current=old;const edits=[];
       for(const [i,item] of data.trace.entries()){
-        const a=performance.now();current=t.edit(current,item.batch);const writeMs=performance.now()-a;
-        const result=await publish(current,i+1,item.expected);edits.push({...result,writeMs,commandMs:writeMs+result.totalMs});
+        const profile=diagnostic?{preserveBulk:true}:undefined;
+        const before=diagnostic?process.memoryUsage():undefined;
+        const a=performance.now();current=t.edit(current,item.batch,profile);const writeEnd=performance.now(),writeMs=writeEnd-a;
+        const after=diagnostic?process.memoryUsage():undefined;
+        const result=await publish(current,i+1,item.expected);edits.push({...result,writeMs,commandMs:writeMs+result.totalMs,...(diagnostic?{writeStart:a,writeEnd,profile,heapBefore:before,heapAfter:after}:{})});
       }
       const measuredRss=Math.max(...rss);
+      if(observer){await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));collect(observer.takeRecords());observer.disconnect();}
       // Full root verification is deliberately outside the measured path.
       const checks=await Promise.all(workers.map(w=>request(w,{verify:true})));
       for(const c of checks)assert.deepEqual(c,{verify:true,old:data.oldDigest,current:data.finalDigest});
       assert.equal(digest(n,k=>t.get(old,k)),data.oldDigest);assert.equal(digest(n,k=>t.get(current,k)),data.finalDigest);
       return {arm,n,transport:copy?'copy':'shared',runtime:process.versions.bun?'bun '+process.versions.bun:'node '+process.versions.node,
         buildMs:built-start,spawnMs:spawned-built,appColdMs,first,edits,sampledRssBytes:measuredRss,rssSamples:rss,
-        verified:true,fullRootChecks:6};
-    }finally{await Promise.all(workers.map(w=>w.terminate()));}
+        verified:true,fullRootChecks:6,...(diagnostic?{diagnostic,settleMs,heapBeforeEdits,heapAfterSettle,gcEntries,buildStart:start,buildEnd:built}:{})};
+    }finally{observer?.disconnect();await Promise.all(workers.map(w=>w.terminate()));}
   }
   if(args[0]==='trial'){
     const n=Number(args[1]),arm=args[2],copy=args[3]==='copy';
-    assert([10000,100000].includes(n));console.log(JSON.stringify(await trial(n,arm,copy)));
+    assert([10000,100000].includes(n));console.log(JSON.stringify(await trial(n,arm,copy,args[4])));
   }else{
     const n=Number(args[0]),transport=args[1];assert([10000,100000].includes(n));assert(['shared','copy'].includes(transport));
-    const denseProof=args[2]==='dense-ingress';
-    const arms=denseProof?['packed-baseline','dense','packed-aa','json']:['json','boundary','packed','json-control'];
-    const orders=[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]];
-    for(let round=0;round<(denseProof?8:4);round++)for(const k of orders[round%4]){
-      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,transport],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024});
-      if(r.error)throw r.error;
-      if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
-      const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.verified,true);
-      console.log(JSON.stringify({...result,round}));
+    if(args[2]==='gc-attribution'){
+      assert.equal(n,100000);assert.equal(transport,'shared');assert(!process.versions.bun);
+      const cells=[['packed-baseline','immediate'],['dense','immediate'],['packed-aa','immediate'],['packed-baseline','settled'],['dense','settled'],['packed-aa','settled']];
+      for(let round=0;round<6;round++)for(let i=0;i<cells.length;i++){
+        const [arm,mode]=cells[(i+round)%cells.length];
+        const r=spawnSync(process.execPath,['--expose-gc',fileURLToPath(import.meta.url),'trial',String(n),arm,transport,mode],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024});
+        if(r.error)throw r.error;if(r.status!==0)throw Error(arm+' '+mode+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
+        const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.diagnostic,mode);assert.equal(result.verified,true);assert.equal(result.edits[2].profile.path,'sparse-plan');
+        console.log(JSON.stringify({...result,round}));
+      }
+    }else{
+      const denseProof=args[2]==='dense-ingress';
+      const arms=denseProof?['packed-baseline','dense','packed-aa','json']:['json','boundary','packed','json-control'];
+      const orders=[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]];
+      for(let round=0;round<(denseProof?8:4);round++)for(const k of orders[round%4]){
+        const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,transport],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024});
+        if(r.error)throw r.error;
+        if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
+        const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.verified,true);
+        console.log(JSON.stringify({...result,round}));
+      }
     }
   }
 }
