@@ -1,4 +1,4 @@
-import {equal, mixedMatches, validateMixed} from './lane-fixture.mjs';
+import {mixedMatches, validateMixed} from './lane-fixture.mjs';
 
 // Verification only. Group by actual query and revision, never by worker lane.
 // Check every reply independently; retain only one expected result at a time.
@@ -23,7 +23,10 @@ export function verifyVisibleReplies(records, rowsForRevision) {
       if (mixedMatches(row, query)) oracle.push(validateMixed(row));
     }
     oracle.sort((a, b) => a[0] - b[0]);
-    for (const reply of replies) equal(reply.visible, oracle, 'all visible tuples');
+    const expected = JSON.stringify(oracle);
+    for (const reply of replies) {
+      if (JSON.stringify(reply.visible) !== expected) throw Error('all visible tuples mismatch');
+    }
   }
   return {queries: groups.size, replies: records.length};
 }

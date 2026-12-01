@@ -42,3 +42,22 @@ test('preserves empty results and checks no-query bursts', () => {
   assert.deepEqual(verifyVisibleReplies([], rows), {queries:0,replies:0});
   assert.deepEqual(verifyVisibleReplies([reply(0,{...q,left:100,right:101})],rows), {queries:1,replies:1});
 });
+
+test('checks every late duplicate after other revision groups and detects stale results', () => {
+  const requests = [reply(0,q), reply(1,q), reply(0,q), reply(1,q), reply(0,q)];
+  assert.deepEqual(verifyVisibleReplies(requests, rows), {queries:2,replies:5});
+  const stale = {m:{revision:1,query:q},reply:reply(0,q).reply};
+  assert.throws(() => verifyVisibleReplies([...requests,stale], rows), /all visible tuples mismatch/);
+  const corrupt = reply(0,q);
+  corrupt.reply.visible[1][8] = 'corrupted road name';
+  assert.throws(() => verifyVisibleReplies([...requests,corrupt], rows), /all visible tuples mismatch/);
+});
+
+test('rejects reordered rows and changed nested metadata in later replies', () => {
+  const reordered = reply(0,q);
+  reordered.reply.visible.reverse();
+  assert.throws(() => verifyVisibleReplies([reply(0,q),reordered], rows), /all visible tuples mismatch/);
+  const corrupted = structuredClone(reply(0,q));
+  corrupted.reply.visible[0][11].push(77);
+  assert.throws(() => verifyVisibleReplies([reply(0,q),corrupted], rows), /all visible tuples mismatch/);
+});
