@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {Arena,SharedMap,getWorkerData,initWorker} from '../../dist/shared.js';
 import {compileSchema} from './schema-runtime.mjs';
 import {compileSnapshotBoundary} from './schema-snapshot-boundary.mjs';
+const pinnedCompiler = ['packed-baseline','packed-aa'].includes(isMainThread ? process.argv[4] : workerData.arm)
+  ? (await import('./schema-boundary-pinned.mjs')).compileSnapshotBoundary : undefined;
 
 const definition={id:'string',quantity:'number',price:'number',active:'boolean',zone:'number',note:'string?',samples:'number[]?'};
 const fields=Object.keys(definition),projection=['quantity','price','active','zone','note'];
@@ -35,8 +37,10 @@ function adapter(arm){
       attach:async(w,previous)=>(await initWorker(w,{previous:previous===undefined?undefined:{map:previous}})).map,
     };
   }
-  if(arm==='boundary'||arm==='packed'){
-    const t=compileSnapshotBoundary(definition,{createArenas:allocate,packedFlags:arm==='packed'}),select=t.project(projection);
+  if(['boundary','packed','packed-baseline','packed-aa','dense'].includes(arm)){
+    const compile=arm==='packed-baseline'||arm==='packed-aa'?pinnedCompiler:compileSnapshotBoundary;
+    assert(compile);
+    const t=compile(definition,{createArenas:allocate,packedFlags:arm!=='boundary',denseBuild:arm==='dense'}),select=t.project(projection);
     return {build:t.build,edit:t.edit,get:t.get,project:select,size:t.size,wire:(s,copy)=>t.wire(s,{copy}),attach:t.attach,
       readOnly:s=>assert.throws(()=>t.edit(s,{remove:[],upsert:[]}),/read-only/)};
   }
@@ -141,8 +145,10 @@ if(!isMainThread){
     assert([10000,100000].includes(n));console.log(JSON.stringify(await trial(n,arm,copy)));
   }else{
     const n=Number(args[0]),transport=args[1];assert([10000,100000].includes(n));assert(['shared','copy'].includes(transport));
-    const arms=['json','boundary','packed','json-control'],orders=[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]];
-    for(const [round,order] of orders.entries())for(const k of order){
+    const denseProof=args[2]==='dense-ingress';
+    const arms=denseProof?['packed-baseline','dense','packed-aa','json']:['json','boundary','packed','json-control'];
+    const orders=[[0,1,3,2],[1,2,0,3],[2,3,1,0],[3,0,2,1]];
+    for(let round=0;round<(denseProof?8:4);round++)for(const k of orders[round%4]){
       const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,transport],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024});
       if(r.error)throw r.error;
       if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
