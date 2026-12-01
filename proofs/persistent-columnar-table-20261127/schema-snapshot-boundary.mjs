@@ -37,7 +37,7 @@ function record(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
   return value;
 }
-export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,denseBuild=false}={}){
+export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,onEditPhase,denseBuild=false}={}){
   const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
   const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas,onBuildPhase});
   const fields=Object.entries(schema),snapshots=new WeakMap();
@@ -145,9 +145,14 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
     size(handle){return storage.size(requireSnapshot(handle));},
     edit(handle,batch){
       const root=requireSnapshot(handle,true);
+      const start=onEditPhase?performance.now():0;
       const remove=indexed(ownValue(record(batch),'remove'),identity);
       const upsert=indexed(ownValue(batch,'upsert'),e=>pair(e,row));
-      return wrap(storage.edit(root,{remove,upsert},true,undefined,true),true);
+      const profile=onEditPhase?{preserveBulk:true,captureMs:performance.now()-start}:undefined;
+      const next=storage.edit(root,{remove,upsert},true,profile,true);
+      const handle=wrap(next,true);
+      if(profile)onEditPhase(profile);
+      return handle;
     },
     patchScalars(handle,entries){
       const root=requireSnapshot(handle,true);
