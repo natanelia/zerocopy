@@ -55,9 +55,19 @@ function scanBlocks({n,reader,occupancyWord},q){
   return out.sort((a,b)=>a[0]-b[0]);
 }
 function adapter(arm){
-  if(arm==='json'||arm==='json-aa')return {
+  if(['json','json-aa','json-patch','json-patch-aa'].includes(arm))return {
     build:rows=>new SharedMap('object',0,undefined,new Arena()).setMany(rows.map(r=>[key(r.id),r])),
     edit:(s,b)=>{const r=b.remove.length?s.deleteMany(b.remove.map(key)):s;return b.upsert.length?r.setMany(b.upsert.map(([id,v])=>[key(id),v])):r;},
+    patch:(s,entries)=>{
+      const seen=new Set(),upserts=[];
+      for(const [id,patch] of entries){
+        assert(!seen.has(id));seen.add(id);
+        assert.equal(typeof patch.reviewed,'boolean');
+        const k=key(id),row=s.get(k);assert(row);
+        upserts.push([k,{...row,...patch}]);
+      }
+      return s.setMany(upserts);
+    },
     get:(s,id)=>s.get(key(id)),
     point:(s,id)=>{const v=s.getView(key(id));return v===undefined?undefined:Object.fromEntries(projection.map(f=>[f,v.get(f)]));},
     broad:(s,q)=>{const out=[];for(const v of s.valuesView()){
@@ -69,12 +79,12 @@ function adapter(arm){
     wire:s=>getWorkerData({map:s},{copy:false}),
     attach:async(w,previous)=>(await initWorker(w,{previous:previous===undefined?undefined:{map:previous}})).map,
   };
-  assert.equal(arm,'hardened');
+  assert(['hardened','hardened-patch'].includes(arm));
   const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true});
   const blocks=t.numericBlocks(numeric,'xy',scalars);
-  return {build:t.build,edit:t.edit,get:t.get,point:t.project(projection),
+  return {build:t.build,edit:t.edit,patch:t.patchScalars,get:t.get,point:t.project(projection),
     broad:(s,q)=>blocks(s,r=>scanBlocks(r,q)),wire:s=>t.wire(s,{copy:false}),attach:t.attach,
-    readOnly:s=>assert.throws(()=>t.edit(s,empty),/read-only/)};
+    readOnly:s=>{assert.throws(()=>t.edit(s,empty),/read-only/);assert.throws(()=>t.patchScalars(s,[]),/read-only/);}};
 }
 function readOnlyChecks(t,s){t.readOnly?.(s);}
 function resultFromOracle(oracle,q,ids,target){
@@ -160,8 +170,13 @@ if(!isMainThread){
         const batch=step===0?empty:traceStep(step,n,oracle),changed=[...new Set([...batch.remove,...batch.upsert.map(e=>e[0])])],broad=scenario==='validation'&&[4,8,12].includes(step);
         const anchor=rows[(step*997+5)%n],target=step===4?n-1:step===9?n:anchor.id;
         const queries=workers.map((_,w)=>({q:query(anchor,w,broad),ids:Array.from({length:64},(_,j)=>(step*113+w*73+j*997)%n).concat(n+1),target}));
+        // Explicit caller metadata intent. Constructed outside timing, like the
+        // full replacement command; the JSON patch arm reads/merges in timing.
+        const usePatch=arm.includes('-patch')&&(step===3||step===11);
+        const patch=usePatch?batch.upsert.map(([id,row])=>[id,{reviewed:row.reviewed}]):undefined;
+        if(usePatch)assert.equal(batch.remove.length,0);
         const tick=performance.now();
-        if(changed.length)current=t.edit(current,batch);
+        if(changed.length)current=usePatch?t.patch(current,patch):t.edit(current,batch);
         const written=performance.now(),wire=step===0||changed.length?t.wire(current):undefined,packed=performance.now();
         const replies=await Promise.all(workers.map((w,j)=>request(w,{step,wire,grid:step===0?grid:undefined,changed,broad,...queries[j]})));
         const end=performance.now();sample();
@@ -174,7 +189,7 @@ if(!isMainThread){
           assert.deepEqual({visible:r.visible,points:r.points,full:r.full},resultFromOracle(oracle,q.q,q.ids,q.target));
         }
         if([0,6,12].includes(step)){held.set(step,current);roots.set(step,digest(n,id=>oracle.get(id)));}
-        events.push({step,broad,changed:changed.length,writeMs:written-tick,wireMs:packed-written,roundTripMs:end-packed,totalMs:end-tick,usedBytes,verifiedMs:performance.now()-verifiedStart,
+        events.push({step,broad,changed:changed.length,editIntent:usePatch?'patch':'replacement',writeMs:written-tick,wireMs:packed-written,roundTripMs:end-packed,totalMs:end-tick,usedBytes,verifiedMs:performance.now()-verifiedStart,
           readers:replies.map(({visible,attachMs,indexMs,scanMs,pointAndFullMs})=>({count:visible.length,attachMs,indexMs,scanMs,pointAndFullMs}))});
       }
       // Independent fork of initial snapshot, while old/current roots stay live.
@@ -195,9 +210,15 @@ if(!isMainThread){
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],arms=['json','hardened','json-aa'];
+    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent';
+    const arms=patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
-    const orders=[[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]];
+    if(patchMode)assert(n===100000&&scenario==='sparse');
+    // Five cyclic orders and their reverses: each arm twice in each position.
+    const orders=patchMode?Array.from({length:10},(_,i)=>{
+      const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);
+      return i<5?order:order.reverse();
+    }):[[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]];
     for(let round=0;round<orders.length;round++)for(const k of orders[round]){
       const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024});
       if(r.error)throw r.error;if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
