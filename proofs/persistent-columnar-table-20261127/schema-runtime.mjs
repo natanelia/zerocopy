@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas, onBuildPhase} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -462,6 +462,8 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     return {index:g.map().setMany(entries),columns};
   }
   function buildPacked(rows,{fieldwise=false}={}){
+    let phaseStart=onBuildPhase?performance.now():0;
+    const phase=name=>{if(onBuildPhase){const end=performance.now();onBuildPhase(name,end-phaseStart);phaseStart=performance.now();}};
     const n=rows.length,seen=new Set(),entries=new Array(n),lengths={};
     for(const f of fields)if(f.kind==='number[]')lengths[f.root]=0;
     for(let i=0;i<n;i++){
@@ -473,15 +475,21 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
         lengths[f.root]=length;
       }
     }
+    phase('storageValidation');
     const g=newGeneration();let columns;
+    phase('generation');
     if(fieldwise&&!flagRoots.length){
       columns={occupied:g.list('occupied').pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
       for(const f of fields)packOneField(columns,rows,lengths,f,g);
     }else{
       const values=packFreshRows(rows,lengths);
+      phase('columnStaging');
       columns=buildColumns(g,values,n);
     }
-    return {index:g.map().setMany(entries),columns};
+    phase('columnPersistence');
+    const index=g.map().setMany(entries);
+    phase('keyIndex');
+    return {index,columns};
   }
   // Proof-only cold builder: the same column order, one push per root and
   // identical wire layout. Field scratch becomes unreachable after each call;

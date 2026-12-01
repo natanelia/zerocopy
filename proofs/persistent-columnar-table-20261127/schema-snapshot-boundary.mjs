@@ -37,9 +37,9 @@ function record(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
   return value;
 }
-export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false}={}){
+export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase}={}){
   const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
-  const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas});
+  const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas,onBuildPhase});
   const fields=Object.entries(schema),snapshots=new WeakMap();
   const fieldType=new Map(fields);
   function identity(id){
@@ -90,7 +90,12 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
     return entry.root;
   }
   return Object.freeze({
-    build(rows){return wrap(storage.buildPacked(indexed(rows,row)),true);},
+    build(rows){
+      const start=onBuildPhase?performance.now():0;
+      const owned=indexed(rows,row);
+      if(onBuildPhase)onBuildPhase('boundaryCapture',performance.now()-start);
+      return wrap(storage.buildPacked(owned),true);
+    },
     get(handle,id){return storage.get(requireSnapshot(handle),identity(id),undefined,true);},
     size(handle){return storage.size(requireSnapshot(handle));},
     edit(handle,batch){
