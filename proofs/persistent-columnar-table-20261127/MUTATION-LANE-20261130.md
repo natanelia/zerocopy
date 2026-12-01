@@ -209,3 +209,35 @@ Three separate persistent Boolean lists versus one numeric list holding ten rows
 **Bound on what this could fix:** the 100k flag component 1% delta of 333,952 exactly matches the three flag roots in the serial allocation attribution. Substituting its observed 79,232 delta would remove 254,720 bytes, only 21.1% of the original combined revision's 1,208,332-byte excess over JSON, assuming all other allocations unchanged. Remaining excess would be 953,612 bytes. Initial component difference 2,358,144 bytes is ~54% of the original initial schema/JSON gap (4,378,032 bytes), but standalone arena overhead/build layout may differ, so this is a screening estimate, not an integrated result. No additive speedup or resident-memory claim. Offset/count root overhead remains a separate bottleneck.
 
 **Handoff:** advance this candidate within the serial owner's planned integrated schema proof, not a competing production PR. Retain exact distinct format/schema identity; test partially filled final words (both screened sizes divisible by ten), append across word boundaries, delete/reuse, multiple edits to one word including reverting to original value, nullable values versus empty arrays, old/forked roots and late shared/copied readers, allocation failure before publication and compaction. Validate canonical 30-bit integers and expected word count on attachment; existing shape checks alone do not establish payload authenticity. Include real-road and synthetic inventory, same retention, Node/Bun and browser transport controls, initial/peak backing capacity and full revision latency; pay attention to sparse edits and the need to extract only one flag rather than three. Packed flags screen checks whole three-bit values; it does not establish benefits when only one flag is read. This positive component result justifies serial integration, not production readiness. No additional CI, competing experiment, PR, merge, release or deployment.
+
+
+## Integrated packed flag mutation/storage decision — Dec 1 SGT
+
+Consumed the serial owner's completed [run 46558657950](https://github.com/natanelia/zerocopy/actions/runs/46558657950), exact proof head `b3555f35dcdbee4a3f680428fb9db1b586f3d7ba`. Independently parsed all 64 measured trial JSON records from jobs 142340115600 (Node 10k), 142340116020 (Node 100k), 142340116055 (Bun 10k), 142340115972 (Bun 100k); all four jobs green, 384 full-root checks, 512 edit commands. Four balanced rounds per cohort, JSON A/A. Same deterministic synthetic inventory, two actual readers, eight revisions. Node shared and Bun copied; compare within engine only. Query lane already owns construction/first-answer analysis; this note isolates mutation and storage. Main observed at 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, shared proof at 79fc474fef8e65fa39d96a000b552ee2f7fa47bb; #99/#100 holds and #101 tooling scope unchanged.
+
+Exact allocated prefix and deltas, identical across runtime/repeats (bytes):
+
+| Size / phase | JSON | Plain schema | Packed schema |
+|---|---:|---:|---:|
+| 10k initial | 2,095,684 | 2,618,104 | 2,382,008 |
+| 10k final | 2,181,148 | 2,899,224 | 2,601,496 |
+| 10k revision 3 delta | 23,180 | 147,320 | 121,336 |
+| 100k initial | 20,895,472 | 25,273,504 | 22,915,360 |
+| 100k final | 21,216,736 | 26,880,388 | 24,227,236 |
+| 100k eight-edit growth | 321,264 | 1,606,884 | 1,311,876 |
+| 100k revision 3 delta | 245,004 | 1,453,336 | 1,198,616 |
+
+The earlier component prediction is exactly realized: 2,358,144 initial bytes and 254,720 bulk-revision bytes saved. Final 100k prefix shrinks 9.87% versus plain schema, eliminates 46.84% of its final excess above JSON, but still exceeds JSON by 14.19%. Eight-edit growth remains 4.08x JSON; the remaining revision-3 excess is 953,612 bytes (~96.3% of the remaining excess growth over eight edits). This is allocator accounting, not reclaimed process memory.
+
+Median write and command timing (ms; command includes publication/reader work):
+
+| Runtime/size | Bulk write JSON/plain/packed | Eight-write sum JSON/plain/packed | Eight-command sum JSON/plain/packed |
+|---|---|---|---|
+| Node 10k | .767 / 4.010 / 3.900 | 4.441 / 18.094 / 18.437 | 153.50 / 159.18 / 148.48 |
+| Node 100k | 3.417 / 24.318 / 24.218 | 6.377 / 34.351 / 34.206 | 140.83 / 152.38 / 151.93 |
+| Bun 10k | .298 / 2.398 / 2.516 | 3.515 / 11.399 / 12.265 | 118.71 / 156.48 / 150.40 |
+| Bun 100k | 3.412 / 24.335 / 23.317 | 6.444 / 35.625 / 34.965 | 516.05 / 829.37 / 763.04 |
+
+Paired packed/plain median eight-command ratios .928/.980/.972/.926 in table order (4/3/4/4 wins of four). Eight-write ratios 1.015/.996/1.061/.981 (1/2/2/4 wins). The small component write gains do not translate to a substantial integrated mutation improvement; 100k bulk writes still ~7x JSON, packed total command paired ratios vs JSON 1.079 Node and 1.462 Bun. Four pairs, no robust tail claim. JSON A/A eight-command ratios .968/1.018/.987/1.037. Sampled process RSS packed/plain paired ratios 1.001/.998/.950/1.008, so no general resident-memory win; 100k Node sampled medians 232,648,704 / 277,714,944 / 278,691,840 bytes (JSON/plain/packed), includes oracle and workers, not exact peak. Bun 100k cumulative single-descriptor preparations 189,740,300 / 236,613,664 / 213,761,696 bytes (not total bus traffic); packed saves 9.66% vs plain but still costs 12.66% over JSON. Two workers retaining first/current copied roots have a deterministic reader-prefix lower bound of 2*(first+final): JSON 84,224,416, plain 104,307,784, packed 94,285,192 bytes, before per-arena page rounding and transient allocations. Packed removes about half the plain excess in that bound, not a physical RSS guarantee.
+
+**Decision / handoff:** retain packing as an opt-in storage candidate, not a general-purpose production replacement or proven edit-speed optimization. Serial owner already owns matched real-road integration and next planner gate; do not duplicate. Prior per-root attribution shows offset/count roots allocated 510,464 bytes during revision 3, distinct from the 30,304 useful appended numeric bytes. Prioritize testing a safe persistent range representation that reduces the two independent tree updates (e.g. paired range records or exact bounded encoding with explicit overflow fallback; never assume arbitrary uint32 pairs fit one JS number). Preserve old roots, slot reuse, nullable/empty distinctions, changed/equal lengths, dense/sparse edits, and copy/share attachment identity. A paired range approach must prove actual allocation and write improvements against current packed layout, not just projected root count; test large offset and length limits and allocation failure. This is a proposed next hypothesis for coordination, not an implemented optimization. No new benchmark, PR, runtime change, merge, or publication. Inspected all nine current shared-proof workflow triggers; this Markdown-only note matches none.
