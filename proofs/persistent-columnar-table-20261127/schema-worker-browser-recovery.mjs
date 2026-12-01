@@ -12,9 +12,9 @@ const fixture=JSON.stringify(JSON.parse(readFileSync('road-input/roads-10000.jso
 const server=createServer((req,res)=>{
   try{
     const url=new URL(req.url,'http://127.0.0.1');
-    const isolated=req.headers.referer?.includes('isolated=1')||url.searchParams.get('isolated')==='1';
-    // Each context uses one mode. Worker/module requests also receive the
-    // mode through their query or referrer; COEP is required on worker scripts.
+    const isolated=url.pathname==='/'||url.pathname.endsWith('/schema-worker-browser-reader.mjs') ? url.searchParams.get('isolated')==='1' : true;
+    // Select isolation explicitly on each document and worker entry point.
+    // Same-origin dependency modules can always carry COEP.
     if(isolated){res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Embedder-Policy','require-corp');}
     res.setHeader('Cache-Control','no-store');
     if(url.pathname==='/'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><title>Worker recovery proof</title>');}
@@ -186,12 +186,19 @@ try{
   browser=await launcher.launch({headless:true});
   for(const readers of [4,8])for(const [isolated,copy] of [[true,false],[true,true],[false,true]]){
     const context=await browser.newContext();
+    let timer;
     try{
       const page=await context.newPage();
       await page.goto(base+'/?isolated='+(isolated?1:0));
-      const result=await Promise.race([page.evaluate(screen,{dir,readers,isolated,copy}),new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error('scenario timeout')),90000);t.unref();})]);
-      results.push({engine,...result});console.log(JSON.stringify(results.at(-1)));
+      const result=await Promise.race([page.evaluate(screen,{dir,readers,isolated,copy}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('scenario timeout')),90000);})]);
+      results.push({engine,passed:true,...result});
+    }catch(error){
+      results.push({engine,readers,isolated,copy,passed:false,error:String(error?.stack??error)});
+      process.exitCode=1;
+    }finally{
+      clearTimeout(timer);console.log(JSON.stringify(results.at(-1)));
       writeFileSync(output,JSON.stringify(results,null,2)+'\n');
-    }finally{await context.close();}
+      await context.close();
+    }
   }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
