@@ -165,3 +165,64 @@ Independently enumerated the actual 100k ID generator in hardened-road.mjs: step
 Source-level risk: ViewportIndex.upsert stores the entire input row in rows; rowFor returns that stored row for an active overlay. SharedBaseViewportIndex.rowFor delegates to it when shadowed. The new metadataOnly branch deletes only cache entries, so if an existing overlay row's reviewed value changes, rowFor would still return the old reviewed value. Current candidates consult only spatial fields and query loads the current root, so this is NOT an established incorrect query result or a reason to discard the scoped timings. Do not promise rowFor returns a current full record after adopting the new intent path. The base version already returns only spatial fields, making a spatial-only contract more coherent.
 
 Handoff: before generalizing, add a focused existing-index contract regression (no new full benchmark needed): move a road to create an overlay, prime validation cache, patch reviewed twice and speed including null/threshold crossing, invalidate content without altering membership, assert ordered results and validation calls under both cache admission modes, and verify rowFor's explicitly spatial-only contract or load current full row from the attached snapshot. Include same-bbox geometry edit, deletion/reinsert, unaffected cached neighbor and stale/skipped base fallback as appropriate. Avoid a second full replay while serial owns this screen. Current source uses a trusted sequential step guard, not a general revision/base proof. No runtime tests executed for this source audit; deterministic ID enumeration only. No claimed timing win, no production code, no new CI or PR. Existing notes-only path on this exact branch has already been checked against its nine workflow triggers.
+
+
+## Shadowed-row cache contract — focused replay, Dec 2 SGT
+
+Follow-up to the coverage gap above, without rerunning the serial owner's successful [46721119792](https://github.com/natanelia/zerocopy/actions/runs/46721119792). Tested the exact three source modules at serial head `04173df857bf07115f6634f183b44799df869c32`: editor-viewport-index blob `fde97de6adda4b09df0de50c54e59b973a316b5a`, shared-viewport-grid `563215ed7930604e82ce081ba50bb25dcfc9ff6f`, lane-fixture `b2a7c83e26cccb0a514d4dd81717083a85d0ae62`. Executed in an isolated V8 JS environment with module import/export wrappers removed and ArrayBuffer substituted for unavailable SharedArrayBuffer; no WASM, worker, storage attachment, real road timing or shared-memory concurrency qualification. Local Node checkout still blocked by DNS. Three deterministic synthetic records are intentionally a contract test, not a performance fixture.
+
+82/82 comparisons passed (66 ordered query/oracle results, 12 membership/neighbor-cache checks, two spatial-only base-row checks and two negative-control checks). For both cache-admission modes: move a road into the overlay, toggle reviewed false/true/false using only the existing intent path's cache.delete(id); unfiltered, reviewed-only and minimum-speed results match the independent current-row oracle; overlay membership and unaffected neighbor cache identity remain unchanged. Speed null/30/60 and same-bbox geometry changes use the ordinary replacement path, as do delete/restore. In cache-enabled mode 11 loader calls versus 63 with admission disabled, over the 33 queries per mode; these counts are not latency measurements. Deliberately omitting invalidation on a primed base row reproduces an incorrect reviewed-only result (negative control). In both modes, rowFor(0).reviewed still returns true after the final toggle to false, confirming the stale overlay field noted above, despite correct query results.
+
+Reproduction in the pinned source directory with normal Node module imports (the equivalent snippet below is intended for the full checkout; the actual run used the V8 substitution described above):
+
+```js
+import assert from 'node:assert/strict';
+import {packSpatialSeed} from './editor-viewport-index.mjs';
+import {packSharedGrid,SharedBaseViewportIndex} from './shared-viewport-grid.mjs';
+import {bounds,mixedMatches,validateMixed} from './lane-fixture.mjs';
+const mk=(id,xy,reviewed=true,speedLimit=50)=>({
+  id,xy,...bounds(xy),kind:1,active:true,reviewed,speedLimit,
+  roadName:'road '+id,connections:[]
+});
+const seed=[mk(0,[0,0,8,8]),mk(1,[10,10,12,12]),mk(2,[200,200,220,220])];
+const q={left:-10,bottom:-10,right:50,top:50,kind:1,reviewedOnly:false,minimumSpeed:0};
+const qs=[q,{...q,reviewedOnly:true},{...q,minimumSpeed:40}];
+const makeIndex=()=>new SharedBaseViewportIndex(
+  packSharedGrid(packSpatialSeed(seed),16),seed.length,16,32);
+for(const cacheMisses of [true,false]){
+  const rows=new Map(seed.map(r=>[r.id,r]));
+  const index=makeIndex();let loads=0;
+  const load=id=>{loads++;return rows.get(id)};
+  const check=()=>{for(const query of qs)assert.deepEqual(
+    index.query(query,load,mixedMatches,validateMixed,{cacheMisses}).visible,
+    [...rows.values()].filter(r=>mixedMatches(r,query)).map(validateMixed)
+      .sort((a,b)=>a[0]-b[0]));};
+  const moved=mk(0,[1,1,9,9]);
+  check();rows.set(0,moved);index.upsert(moved);check();
+  const membership=()=>[index.shadow.size,index.rows.size,index.rowCount,index.cellCount];
+  const initial=membership(),neighbor=index.cache.get(1);
+  for(const reviewed of [false,true,false]){
+    rows.set(0,{...rows.get(0),reviewed});index.cache.delete(0);check();
+    assert.deepEqual(membership(),initial);assert.equal(index.cache.get(1),neighbor);
+  }
+  // Known limitation: rowFor is not a current full-row accessor.
+  assert.notEqual(index.rowFor(0).reviewed,rows.get(0).reviewed);
+  assert.equal(Object.hasOwn(index.rowFor(1),'reviewed'),false);
+  for(const speedLimit of [null,30,60]){
+    rows.set(0,{...rows.get(0),speedLimit});index.upsert(rows.get(0));check();
+  }
+  rows.set(0,{...rows.get(0),xy:[1,1,1,1,9,9]});index.upsert(rows.get(0));check();
+  rows.delete(0);index.remove(0);check();
+  rows.set(0,mk(0,[4,4,6,6]));index.upsert(rows.get(0));check();
+  assert.equal(loads,cacheMisses?11:63);
+  const negative=makeIndex(),nr=new Map(seed.map(r=>[r.id,r]));
+  negative.query(q,id=>nr.get(id),mixedMatches,validateMixed);
+  nr.set(0,{...nr.get(0),reviewed:false});
+  assert(negative.query(qs[1],id=>nr.get(id),mixedMatches,validateMixed)
+    .visible.some(x=>x[0]===0)); // stale result if invalidation is omitted
+}
+```
+
+Handoff: adopt the trusted sequential reviewed-only skip for this tested query contract, keep cache invalidation mandatory, and give rowFor an explicit spatial-only return shape before exposing a general patch intent. The test's negative assertions document current behavior, not a future acceptance requirement: once rowFor is narrowed, assert the absence of nonspatial fields for both base and overlay; keep the intentional no-invalidation control to demonstrate test sensitivity. For speed/geometry, only the replacement route was checked. Neither a forged metadata hint, skipped revision, nor shared-worker attachment has been qualified by this replay. Fold the small regression into the next existing integrated gate instead of opening another CI run.
+
+Live main remains 84ad23a76ee197f45cbc7316017f28b5bbe93d6c; #99/#100 exact-head CI/docs success, both held draft; #100 Bun evidence and automated review present, separate approval gate retained. #101 CI 46454583542 failed and is outside this lane. Serial's packed-schema note a61d13c351dca7d8f08ca7b721299caa9ef3fba4 accepts trusted sequential membership skipping only. No production code, PR, new CI, merge, deployment or publication; #96 untouched. Notes-only path previously checked against branch workflow triggers.
