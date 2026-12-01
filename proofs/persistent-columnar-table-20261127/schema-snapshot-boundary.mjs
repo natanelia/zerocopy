@@ -37,9 +37,9 @@ function record(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
   return value;
 }
-export function compileSnapshotBoundary(definition,{createArenas}={}){
+export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false}={}){
   const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
-  const storage=compileSchema(schema,undefined,{packedOccupancy:true,createArenas});
+  const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas});
   const fields=Object.entries(schema),snapshots=new WeakMap();
   const fieldType=new Map(fields);
   function identity(id){
