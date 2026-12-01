@@ -1,0 +1,60 @@
+name: Bounded numeric patch qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-bounded-numeric-patch-20261201]
+    paths: ['.github/workflows/columnar-bounded-numeric-patch-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [100000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned input
+        run: |
+          cd road-input
+          sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: |
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          bun run build:wasm && bun run build:browser
+      - name: Run component correctness and paired qualification
+        run: |
+          set -euo pipefail
+          mkdir -p range-results
+          git rev-parse HEAD | tee range-results/commit.txt
+          node --version | tee range-results/version.txt
+          sha256sum proofs/columnar-bounded-numeric-patch-20261201/*.mjs dist/*.js > range-results/hashes.txt
+          node --check proofs/columnar-bounded-numeric-patch-20261201/bench.mjs
+          node proofs/columnar-bounded-numeric-patch-20261201/bounded.test.mjs | tee range-results/correctness.jsonl
+          node proofs/columnar-bounded-numeric-patch-20261201/bench.mjs ${{ matrix.size }} | tee range-results/raw.jsonl
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: bounded-numeric-patch-${{ matrix.size }}-${{ github.run_id }}
+          path: range-results/
+          retention-days: 30
