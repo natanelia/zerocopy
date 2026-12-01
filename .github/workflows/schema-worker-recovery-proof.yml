@@ -23,15 +23,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: printf '\nexport { Arena } from "./arena";\n' >> shared.ts
       - run: bun run build:wasm && bun run build:browser
-      - name: Real WASM partial publication and checkpoint recovery
+      - name: Real WASM live edits during checkpoint recovery
         run: |
           set -euo pipefail
           mkdir -p recovery-results
           git rev-parse HEAD | tee recovery-results/commit.txt
           test "$(git hash-object proofs/persistent-columnar-table-20261127/recovery-pinned-viewport-queue.mjs)" = 36db36a07ae749b5c579ac3cac5931f4e64c9fb5
           node --check proofs/persistent-columnar-table-20261127/schema-worker-recovery-worker.mjs
-          node --check proofs/persistent-columnar-table-20261127/schema-worker-recovery.test.mjs
-          node --test proofs/persistent-columnar-table-20261127/schema-worker-recovery.test.mjs | tee recovery-results/test.log
+          node --check proofs/persistent-columnar-table-20261127/schema-worker-live-recovery.test.mjs
+          node --test proofs/persistent-columnar-table-20261127/schema-worker-live-recovery.test.mjs | tee recovery-results/test.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
