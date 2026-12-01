@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, createArenas} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -12,7 +12,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   });
   const idField=fields.find(f=>f.name==='id');
   if(!idField||idField.nullable||!['number','string'].includes(idField.kind))throw TypeError('id required');
-  const signature=JSON.stringify(fields.map(f=>[f.name,f.kind,f.nullable]))+(packedOccupancy?'|occupancy32':'');
+  const signature=JSON.stringify(fields.map(f=>[f.name,f.kind,f.nullable]))+(packedOccupancy?'|occupancy32':'')+(packedFlags?'|flags30-v1':'');
   const byName=new Map(fields.map(f=>[f.name,f]));
   const kinds={occupied:packedOccupancy?'number':'boolean'};
   for(const f of fields){
@@ -21,6 +21,57 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     else kinds[f.root]=f.kind;
   }
   const roots=Object.keys(kinds);
+  const flagRoots=packedFlags?roots.filter(r=>r!=='occupied'&&kinds[r]==='boolean'):[];
+  if(packedFlags&&(!packedOccupancy||flagRoots.length>30))throw TypeError('packed flags require packed occupancy and at most 30 flags');
+  const flagIndex=new Map(flagRoots.map((r,i)=>[r,i]));
+  const rowsPerWord=flagRoots.length?Math.floor(30/flagRoots.length):1;
+  const physicalRoots=flagRoots.length?[...roots.filter(r=>!flagIndex.has(r)),'flags']:roots;
+  const kindOf=r=>r==='flags'?'number':kinds[r];
+  // Logical flag views never cross the wire. All writes are grouped into
+  // one physical word patch per transaction, across the individual flags.
+  function withFlags(columns,n){
+    if(!flagRoots.length)return columns;
+    const bits=columns.flags;
+    for(const [r,k] of flagIndex)columns[r]={size:n,get(i){
+      if(!Number.isSafeInteger(i)||i<0||i>=n)return undefined;
+      return ((bits.get(Math.floor(i/rowsPerWord))>>>((i%rowsPerWord)*flagRoots.length+k))&1)!==0;
+    }};
+    return columns;
+  }
+  function packedWords(values,n){
+    const words=new Float64Array(Math.ceil(n/rowsPerWord));
+    for(const [r,k] of flagIndex)for(let i=0;i<n;i++){
+      if(values[r][i])words[Math.floor(i/rowsPerWord)]|=1<<((i%rowsPerWord)*flagRoots.length+k);
+    }
+    return words;
+  }
+  function buildColumns(g,values,n){
+    const columns=Object.fromEntries(physicalRoots.map(r=>[r,g.list(r).pushMany(r==='flags'?packedWords(values,n):values[r])]));
+    return withFlags(columns,n);
+  }
+  function updateFlags(c,columns,oldN,newN,plans){
+    if(!flagRoots.length)return columns;
+    const oldWords=Math.ceil(oldN/rowsPerWord),newWords=Math.ceil(newN/rowsPerWord);
+    const patches=new Map(),extra=new Float64Array(newWords-oldWords);
+    let bits=c.flags;
+    function write(i,k,value){
+      const w=Math.floor(i/rowsPerWord),bit=1<<((i%rowsPerWord)*flagRoots.length+k);
+      if(w>=oldWords){const j=w-oldWords;extra[j]=value?extra[j]|bit:extra[j]&~bit;return;}
+      const before=patches.has(w)?patches.get(w):bits.get(w);
+      const after=value?before|bit:before&~bit;
+      if(before!==after)patches.set(w,after);
+    }
+    for(const [r,k] of flagIndex){
+      const plan=plans(r);
+      for(const [i,value] of plan.patch)write(i,k,value);
+      if(plan.append.length!==newN-oldN)throw Error('flag append length mismatch');
+      for(let j=0;j<plan.append.length;j++)write(oldN+j,k,plan.append[j]);
+    }
+    if(patches.size)bits=measured('flags','patch',bits,()=>bits.setMany([...patches]));
+    if(extra.length)bits=measured('flags','append',bits,()=>bits.pushMany(extra));
+    columns.flags=bits;
+    return withFlags(columns,newN);
+  }
   const number=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw TypeError('finite number required');return v===0?0:v;};
   function checkRow(id,row){
     if(!row||typeof row!=='object'||row.id!==id||Object.keys(row).length!==fields.length)throw TypeError('row shape or identity');
@@ -40,15 +91,15 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   function newGeneration(repacking=false){
     if(createArenas===undefined){
       if(repacking){resetMap();resetSharedList();}
-      return {map:()=>new SharedMap('number'),list:r=>new SharedList(kinds[r])};
+      return {map:()=>new SharedMap('number'),list:r=>new SharedList(kindOf(r))};
     }
     const {index,list}=createArenas();
     if(!index||!list||index===list||index.readOnly||list.readOnly)throw TypeError('expected independent writable arenas');
-    return {map:()=>new SharedMap('number',0,undefined,index),list:r=>new SharedList(kinds[r],0,0,0,list)};
+    return {map:()=>new SharedMap('number',0,undefined,index),list:r=>new SharedList(kindOf(r),0,0,0,list)};
   }
   const empty=()=>{
     const g=newGeneration();
-    return {index:g.map(),columns:Object.fromEntries(roots.map(r=>[r,g.list(r)]))};
+    return {index:g.map(),columns:withFlags(Object.fromEntries(physicalRoots.map(r=>[r,g.list(r)])),0)};
   };
   const slotCount=s=>packedOccupancy?s.columns[idField.root].size:s.columns.occupied.size;
   const mask=n=>n===32?0xffffffff:(2**n-1)>>>0;
@@ -234,11 +285,12 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       if(packedOccupancy)columns.occupied=updateOccupancy(c.occupied,slotCount(s),deletions.map(([,i])=>i),updates.length);
       else if(deletions.length)columns.occupied=measured('occupied','patch',columns.occupied,()=>columns.occupied.setMany(deletions.map(([,i])=>[i,false])));
       if(profile)profile.columns.occupied={ms:performance.now()-occupiedStart,patch:deletions.length,append:updates.length};
-      for(const r of roots)if((!packedOccupancy||r!=='occupied')&&values[r].length){
+      for(const r of roots)if(!flagIndex.has(r)&&(!packedOccupancy||r!=='occupied')&&values[r].length){
         const start=profile?performance.now():0;
         columns[r]=measured(r,'append',columns[r],()=>columns[r].pushMany(values[r]));
         if(profile)profile.columns[r]={ms:performance.now()-start,patch:0,append:values[r].length};
       }
+      updateFlags(c,columns,slotCount(s),slotCount(s)+updates.length,r=>({patch:[],append:values[r]}));
       mark('applyColumnsMs');
       const next=slotCount(s),additions=updates.map(([k],i)=>[k,next+i]);
       let index=s.index;
@@ -302,6 +354,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     if(profile)profile.columns={};
     for(const r of roots){
       const start=profile?performance.now():0;
+      if(flagIndex.has(r))continue;
       const p=plans[r],packed=payloads.get(r);let col=c[r];
       if(packedOccupancy&&r==='occupied'){
         col=updateOccupancy(col,slotCount(s),deletions.filter(([,i])=>!reused.has(i)).map(([,i])=>i),next-slotCount(s));
@@ -317,6 +370,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       columns[r]=col;
       if(profile)profile.columns[r]={ms:performance.now()-start,patch:p.patch.length,append:packed?packed.at:p.append.length};
     }
+    updateFlags(c,columns,slotCount(s),next,r=>plans[r]);
     mark('applyColumnsMs');
     let index=s.index;if(deletions.length)index=measured('index','delete',index,()=>index.deleteMany(deletions.map(x=>x[0])));if(additions.length)index=measured('index','insert',index,()=>index.setMany(additions));
     mark('indexMs');
@@ -356,7 +410,8 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     }
     if(!plans.size)return s;
     const columns={...c};
-    for(const [r,a] of plans)columns[r]=measured(r,'patch',c[r],()=>c[r].setMany(a));
+    for(const [r,a] of plans)if(!flagIndex.has(r))columns[r]=measured(r,'patch',c[r],()=>c[r].setMany(a));
+    updateFlags(c,columns,slotCount(s),slotCount(s),r=>({patch:plans.get(r)??[],append:[]}));
     return {index:s.index,columns};
   }
   const build=rows=>edit(empty(),{remove:[],upsert:rows.map(r=>[r.id,r])});
@@ -395,13 +450,15 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       if(f.kind==='number[]'){if(at!==q.data.length)throw TypeError('dense payload length');for(const v of q.data)numeric(v);}
     }
     const g=newGeneration(),columns={occupied:g.list('occupied').pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
-    const push=(r,a)=>{columns[r]=g.list(r).pushMany(a);};
+    const flagValues={};
+    const push=(r,a)=>{if(flagIndex.has(r))flagValues[r]=a;else columns[r]=g.list(r).pushMany(a);};
     for(const f of fields){
       const q=source[f.name],r=f.root;
       if(f.nullable)push(r+'p',q.present);
       push(r,q.values);
       if(f.kind==='number[]'){push(r+'n',q.counts);push(r+'a',q.data);}
     }
+    if(flagRoots.length){columns.flags=g.list('flags').pushMany(packedWords(flagValues,n));withFlags(columns,n);}
     return {index:g.map().setMany(entries),columns};
   }
   function buildPacked(rows,{fieldwise=false}={}){
@@ -417,12 +474,12 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       }
     }
     const g=newGeneration();let columns;
-    if(fieldwise){
+    if(fieldwise&&!flagRoots.length){
       columns={occupied:g.list('occupied').pushMany(packedOccupancy?denseWords(n):new Array(n).fill(true))};
       for(const f of fields)packOneField(columns,rows,lengths,f,g);
     }else{
       const values=packFreshRows(rows,lengths);
-      columns=Object.fromEntries(roots.map(r=>[r,g.list(r).pushMany(values[r])]));
+      columns=buildColumns(g,values,n);
     }
     return {index:g.map().setMany(entries),columns};
   }
@@ -544,22 +601,24 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     mark('gatherMs');
     const g=newGeneration(true);
     mark('resetMs');
-    const columns=Object.fromEntries(roots.map(r=>{const begin=profile?performance.now():0;const col=g.list(r).pushMany(values[r]);if(profile)(profile.packColumns??={})[r]=performance.now()-begin;return [r,col];}));
+    const columns=withFlags(Object.fromEntries(physicalRoots.map(r=>{const begin=profile?performance.now():0;const col=g.list(r).pushMany(r==='flags'?packedWords(values,n):values[r]);if(profile)(profile.packColumns??={})[r]=performance.now()-begin;return [r,col];})),n);
     mark('packColumnsMs');
     const index=g.map().setMany(entries);
     mark('buildIndexMs');
     return {index,columns};
   }
-  function wire(s,{copy=false}={}){return {signature,data:getWorkerData({index:s.index,...s.columns},{copy})};}
+  function wire(s,{copy=false}={}){return {signature,data:getWorkerData({index:s.index,...Object.fromEntries(physicalRoots.map(r=>[r,s.columns[r]]))},{copy})};}
   async function attach(p,previous,profile){
     if(p.signature!==signature)throw TypeError('schema mismatch');
     const start=profile?performance.now():0;
     const attached=await initWorker(p.data,{previous:previous?.attached});
     const opened=profile?performance.now():0;
-    if(!(attached.index instanceof SharedMap)||attached.index.valueType!=='number'||Object.keys(attached).length!==roots.length+1)throw TypeError('schema root shape');
-    const columns=Object.fromEntries(roots.map(r=>[r,attached[r]])),n=columns[idField.root]?.size;
+    if(!(attached.index instanceof SharedMap)||attached.index.valueType!=='number'||Object.keys(attached).length!==physicalRoots.length+1)throw TypeError('schema root shape');
+    const columns=Object.fromEntries(physicalRoots.map(r=>[r,attached[r]])),n=columns[idField.root]?.size;
     const mapped=profile?performance.now():0;
-    for(const r of roots){if(!(columns[r] instanceof SharedList)||columns[r].type!==kinds[r]||(!r.endsWith('a')&&columns[r].size!==(packedOccupancy&&r==='occupied'?Math.ceil(n/32):n)))throw Error('column shape mismatch');}
+    for(const r of physicalRoots){if(!(columns[r] instanceof SharedList)||columns[r].type!==kindOf(r)||(!r.endsWith('a')&&columns[r].size!==(r==='flags'?Math.ceil(n/rowsPerWord):packedOccupancy&&r==='occupied'?Math.ceil(n/32):n)))throw Error('column shape mismatch');}
+    if(flagRoots.length&&n%rowsPerWord&&(columns.flags.get(columns.flags.size-1)>>>((n%rowsPerWord)*flagRoots.length)))throw Error('flag padding');
+    withFlags(columns,n);
     if(attached.index.size>n)throw TypeError('schema index cardinality');
     if(packedOccupancy&&n%32&&((columns.occupied.get(columns.occupied.size-1)>>>0)&~mask(n%32)))throw Error('occupancy padding');
     if(profile){profile.initWorkerMs=opened-start;profile.dictionaryMs=mapped-opened;profile.shapeMs=performance.now()-mapped;}
