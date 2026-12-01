@@ -559,3 +559,68 @@ Paired owner write ratio columnar/JSON 3.6855 (0/10 faster); total command 1.717
 **Do not optimize lookup by adding a separate prewarm pass.** In split profile, median capture 6.855 ms, row validation 3.314, unprimed lookup 4.042, payload sizing 1.326, planning 10.268, column application 1.529. Prewarming reduces the *second* lookup to 1.362 ms but adds 3.927 ms first-pass cost. Median per-trial sum of both lookup phases 4.044 -> 5.298 ms, paired ratio 1.2880 (0/10 faster); validation plus both lookup phases 7.445 -> 8.085 ms, paired 1.1483 (1/10 faster). Whole write paired 1.0132 (3/10 faster), no benefit established. Phase medians are not exactly additive.
 
 **Handoff:** prioritise measuring the sparse planner's old-value reads, especially the per-coordinate comparison loop and unchanged nullable/scalar fields, before tuning setMany or changing directory layout. Planning ~10.27 ms vs actual column application ~1.53 ms; capture and duplicate validation also substantial and already serial-owned. Explicit field/geometry edit intent can avoid reading unchanged fields but must keep full replacement semantics as control; do not silently infer intent or omit validation. The existing bounded numeric staging proof concerns applying large patches, not this pre-write planner; avoid duplicate implementation. Serial owner already has the separate singleton tail reuse recommendation. Next diagnostic should count and time old-value reads by field and compare a block-local numeric read strategy (bounded scratch, no escaped borrowed views) only if no competing work; retain zero/NaN/null/length-change and all historical root checks. No measured candidate improvement claimed. No new execution or CI by this lane. Main 84ad23a, #99/#100 holds unchanged, #101 separate. All nine workflows on the existing note branch checked; Markdown-only update matches none. No production PR, merge or publication.
+
+
+## Single-pass variable-range planning: avoid duplicate count traversals — Dec 2 SGT
+
+Distinct follow-up to the paid lookup diagnostic; no change to ingress, spatial projection, read kernel, packed layout, numeric patch staging or publication. Rechecked main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, open PRs/discussions and 30 latest Actions runs. Serial head 85d2d854f266e4d1f79fe62d58231e3de1b87bd5 owns spatial projection and broader integration; no competing one-pass variable-range planner evident. #99/#100 gates unchanged, #101 separate; #96 untouched.
+
+Reparsed all 50 verified trials in [46745872680](https://github.com/natanelia/zerocopy/actions/runs/46745872680), job 142995321430, exact head db91b74d059b014e28ba99ce0d2042b064fb9533. All 20 instrumented step-7 records agree: 1,000 coordinate patches, 441 left-bound and 491 right-bound patches, **zero appends** and zero patches to every other logged physical list. The input command moves the first x coordinate of each of 1,000 distinct existing rows; all other fields remain unchanged. This is actual real-road trace evidence, not a new performance run.
+
+[Current sparse planner](https://github.com/natanelia/zerocopy/blob/db91b74d059b014e28ba99ce0d2042b064fb9533/proofs/persistent-columnar-table-20261127/schema-runtime.mjs#L319-L388) first calls get(old) on both array count columns to size the two typed append buffers, then calls get(old) again in the row planner, even when no values are appended. In this exact step, the source-derived fixed-field read budget is 19,000 get calls (8 nonboolean scalar fields, 5 logical flag fields, 4 range start/count reads, and 2 extra count reads per row), **excluding** the coordinate/connection element reads and checked key lookup. 14,000 of these calls address ordinary physical row-aligned list roots; the other 5,000 are packed flag reads. The IDs (17 + 97*j, j=0..999) occupy 1,000 distinct 32-element list leaves, and 505 distinct leaves of the packed flag list (6 rows/word, 32 words/leaf). The list caches only the last leaf; therefore the two duplicate count traversals cost **2,000 extra get calls and 2,000 extra leaf lookups** for this dispersed trace, not just two cheap reads of cached values. This is a source/ID-model count, not an instrumented WASM counter. See [SharedList.get](https://github.com/natanelia/zerocopy/blob/db91b74d059b014e28ba99ce0d2042b064fb9533/shared-list.ts#L68-L81).
+
+**Candidate:** for the private already-owned row path only, collect append chunks by reference (only for fresh or length-changing arrays) while planning, maintaining a checked cumulative payload length per field. Calculate appended offsets from old payload size plus cumulative length; compare same-length payloads exactly as today. Allocate and fill the exact-sized typed append buffers once, *before applying any persistent column*, from those owned chunks; no allocation of a payload buffer for a zero-length append. Preserve the existing bulk-fresh-row path and general external-input contract; do not borrow mutable user arrays. On the measured 1% equal-length trace this removes both duplicate count passes, with no payload chunk retained and no change to intended persistent roots or allocation. On length-changing workloads there is a tradeoff: short-lived references to appended owned arrays, which must be released after commit or failure. Keep checked total capacity, signed-zero normalization, null vs empty presence flags, same-transaction reused slots, mixed append/delete, no-op and rollback semantics. Do not defer size checks or typed-buffer allocation until after applying roots. No general public API needed.
+
+A standalone **synthetic component model** (not the repository runtime) ran locally with Node v22.16.0: `node --check /tmp/zerocopy-range-plan-audit.mjs && node /tmp/zerocopy-range-plan-audit.mjs` passed. 5,000 mixed plans matched exact payload patches, appended offsets/counts and payload content, original model inputs remained unchanged, count reads 133,012 -> 66,506; 4,972 paired simulated capacity failures correctly rejected. Fresh, existing/reused-slot equivalent, empty, nullable, signed zero, equal-length and changed-length ranges represented; not actual WASM, persistent root or worker validation. Reproducer below; no timing or physical memory claims.
+
+```js
+import assert from 'node:assert/strict';
+// Component model of the variable-length path at db91b74d. No actual WASM.
+const canon = v => v === 0 ? 0 : v;
+function plan(old, updates, initialSize, limit, staged) {
+  let countReads=0, total=0, at=0;
+  const patch=[], ranges=[], appends=[];
+  const count=i=>{countReads++;return old[i].length;};
+  if (!staged) for (const {slot, value} of updates) {
+    const len=value?.length??0;
+    if (slot===undefined || count(slot)!==len) {
+      total+=len;if(total>limit)throw RangeError('capacity');
+    }
+  }
+  const data=staged?null:new Float64Array(total);
+  for (const {slot, value} of updates) {
+    const a=value??[],fresh=slot===undefined;
+    const previousCount=fresh?-1:count(slot),previousStart=fresh?0:old[slot].start;
+    if (!fresh && previousCount===a.length) {
+      for(let j=0;j<a.length;j++) if(!Object.is(old[slot].values[j],canon(a[j]))) patch.push([previousStart+j,canon(a[j])]);
+    } else {
+      ranges.push([slot,initialSize+at,a.length]);
+      if(staged) {total+=a.length;if(total>limit)throw RangeError('capacity');if(a.length)appends.push(a);}
+      else for(let j=0;j<a.length;j++)data[at+j]=canon(a[j]);
+      at+=a.length;
+    }
+  }
+  assert.equal(at,total);
+  const payload=staged?new Float64Array(total):data;
+  if(staged){let pos=0;for(const a of appends)for(const v of a)payload[pos++]=canon(v);assert.equal(pos,total);}
+  return {patch,ranges,payload:Array.from(payload),countReads};
+}
+let state=0x5722c345;const rand=n=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state%n;};
+const values=n=>Array.from({length:n},()=>rand(9)===0?-0:rand(100)-50);
+let trials=0,oldReads=0,newReads=0,overflow=0;
+for(let round=0;round<5000;round++){
+  const old=[];let used=rand(32);
+  for(let i=0;i<20;i++){const a=values(rand(70)).map(canon);old.push({start:used,length:a.length,values:a});used+=a.length;}
+  const original=structuredClone(old);const updates=[];
+  for(let i=0;i<20;i++)if(rand(3)!==0){let v=rand(3)===0?null:rand(2)===0?values(old[i].length):values(rand(70));if(rand(4)===0)v=old[i].values.slice();updates.push({slot:i,value:v});}
+  for(let i=0;i<rand(7);i++)updates.push({slot:undefined,value:rand(4)===0?null:values(rand(70))});
+  const a=plan(old,updates,used,100000,false),b=plan(old,updates,used,100000,true);
+  const {countReads:x,...ar}=a,{countReads:y,...br}=b;assert.deepEqual(ar,br);assert.equal(x,2*y);assert.deepEqual(old,original);oldReads+=x;newReads+=y;trials++;
+  if(a.payload.length){for(const staged of [false,true])assert.throws(()=>plan(old,updates,used,a.payload.length-1,staged),/capacity/);overflow++;}
+}
+console.log(JSON.stringify({trials,oldReads,newReads,overflowPairs:overflow,scope:'synthetic variable-range planning only; no storage runtime or timing'}));
+```
+
+**Handoff:** qualify this independently of the spatial projection work, comparing only owned-row sparse planning, using identical full-row replacements and same layout. Run the existing real-road geometry trace with explicit equal-length vs length-changing sparse/dense controls, 1/32/1%/10% edits and A/A; instrument size+plan combined so cost is not simply moved between timers, actual count/leaf calls, retained staging bytes, unchanged roots, all historical digests and failures after capture. Prefer a paid single-pass comparison to caching all old counts in yet another temporary array. Existing copyToFloat64Array uses per-leaf scalar reads for spans <=64, while get already caches one leaf, so do not blindly add short-range copies to this candidate; benchmark long ranges independently only if the whole planner remains material. Do not infer a time saving from the read count.
+
+Local repository clone still blocked by DNS; no actual WASM, repo build, lint, integration or browser run executed this iteration. All nine workflow triggers at the note branch exact head inspected: this Markdown-only update matches none. No new CI, competing branch/PR, production implementation, merge, release or publication.
