@@ -157,6 +157,15 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
       const select=storage.compileScalarProjection(indexed(names,name=>name));
       return (handle,id)=>select(requireSnapshot(handle),identity(id));
     },
+    // Private trusted proof callback only. Numeric scratch is borrowed for
+    // this synchronous visit; no raw snapshot or arena is exported.
+    numericBlocks(names,arrayName,scalarNames){
+      const open=storage.compileNumericBlockReader(names,arrayName,scalarNames);
+      return (handle,visit)=>{
+        const root=requireSnapshot(handle);
+        return visit({n:storage.slotCount(root),reader:open(root),occupancyWord:i=>storage.occupancyWord(root,i)});
+      };
+    },
     wire(handle,options){return storage.wire(requireSnapshot(handle,true),options);},
     async attach(wire,previous){
       const root=previous===undefined?undefined:requireSnapshot(previous);
