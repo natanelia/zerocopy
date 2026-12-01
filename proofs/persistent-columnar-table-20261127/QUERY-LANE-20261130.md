@@ -224,3 +224,34 @@ At 100k Node, plain/packed/JSON local projection trial medians are 9.421/9.183/1
 Median paired packed/JSON cold ratio 2.447 Node and 2.019 Bun (A/A 1.008/.992). The paired ratio (packed.buildMs - JSON.buildMs)/(packed.appColdMs - JSON.appColdMs) has median 1.005 Node (range .997–1.043) and .915 Bun (range .907–.987). A share above 1 means other phases offset part of the build delay, not a timing error. Node 100k first-publication paired ratio .963, first local max-reader projection .770; Bun 1.333 and 1.104. First attach slower (1.871/1.304), but small compared with owner build. This is arithmetic attribution of observed phases, not a predicted optimization gain. Packed/plain cold ratios .996/.994 at 100k.
 
 **Handoff:** keep first-reader latency separate from cold owner ingestion. For editors that attach many workers to an existing immutable snapshot, qualify time from already-built owner publication to first verified result separately; do not count the owner build again per worker. For fresh datasets, prioritize owner input staging/column construction attribution and safe owned-binary ingress before tuning lookup/flag-read kernels. The previous 46533156591 raw-vs-boundary build control indicates staging may matter; do not disable validation or propose a separate storage implementation from this observation. Serial lane owns build/mutation work; worker lane owns browser startup/recovery. Preserve current projection and full-get semantics, no competing experiment or new benchmark. No claim of browser runtime coverage, exact peak memory, or production readiness. Main remains `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`, #99/#100 draft and existing gates unchanged, #101 tooling separate. All nine current central workflow triggers inspected; note-only update matches none. No PR, merge, publication or release.
+
+
+## Query-size crossover and first-click budget — Dec 1 SGT
+
+Rechecked live main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, active PRs, recent comments, proof heads and Actions. Central proof at 723ef3dff411acdb28eeac57d55375c8a97bcedb; packed-schema branch at 1768a79b00cbb12357a2897cd912e1f40573b149. Serial cold-build diagnostic [46565978551](https://github.com/natanelia/zerocopy/actions/runs/46565978551) succeeded across four jobs; all 72 logged trials verified every row (3,960,000 row checks total). 100k Node instrumented medians: total build 521.38 ms, boundary capture 224.18, storage validation 51.20, column staging 141.14, persistent columns 52.73, index 54.92; uninstrumented packed 520.00 vs JSON 216.28. Bun packed-control 566.31 vs JSON 259.96. Separate phase medians are not additive; profiling is isolated owner construction, not worker first-answer performance. Serial lane owns this diagnostic and any safe ingress follow-up; no competing build work.
+
+**New query-specific analysis:** reprocessed all 108 verified trials from [46543952698](https://github.com/natanelia/zerocopy/actions/runs/46543952698), pinned head fa461d05a74a896fcde7c186e47ccdf0c21e569a; jobs 142289612098, 142289611584 and 142289612122. No new CI. For each size, mode, round, count and repeat flag, average the 12 matched events (4 publications × 3 query patterns). Local service is the maximum of two reader service times per event, wall is request-to-both-replies. Pair JSON and A/A to the same-round existing columnar baseline and take median of six ratios. First pass does not guarantee uncached keys across publications. Each arm returns identical nine-field projection, not complete geometry records.
+
+| Records per dataset | IDs/request | First-pass JSON/columnar wall | Immediate-repeat JSON/columnar wall | First-pass A/A wall |
+|---:|---:|---:|---:|---:|
+| 1k | 1 | .970 | 1.169 | .855 |
+| 1k | 8 | 1.619 | 1.681 | .918 |
+| 1k | 32 | 1.713 | 1.776 | .894 |
+| 1k | 128 | 1.697 | 2.075 | .970 |
+| 1k | 1024 | 1.991 | 2.216 | .971 |
+| 10k | 1 | 1.159 | 1.432 | .956 |
+| 10k | 8 | 1.263 | 3.442 | .996 |
+| 10k | 32 | 1.418 | 1.793 | .885 |
+| 10k | 128 | 1.602 | 2.091 | 1.049 |
+| 10k | 1024 | 1.851 | 2.258 | .960 |
+| 100k | 1 | 1.136 | 1.249 | 1.012 |
+| 100k | 8 | 1.302 | 2.579 | 1.013 |
+| 100k | 32 | 1.305 | 1.744 | 1.095 |
+| 100k | 128 | 1.511 | 2.091 | 1.064 |
+| 100k | 1024 | 1.424 | 1.757 | .964 |
+
+100k median trial-mean wall (columnar/JSON) first pass: 1 ID .211/.252 ms, 8 .180/.231, 32 .517/.687, 128 1.332/1.983, 1024 7.328/10.825. Repeat 1 ID .101/.129 ms, max local service .013/.038 ms. Repeat 1024 IDs 4.266/7.611 ms wall, 2.071/5.602 ms max local service. Ratios above are paired, not ratios of these independent medians. At 100k JSON slower than baseline in 6/6 first-pass rounds except 32 IDs (5/6); 1k first-pass single ID is 3/6, within noisy A/A. For all 8+ first-pass cells except 100k/32, 6/6. First actual single-ID event after initial attachment (not owner build), 100k median wall/local: columnar 1.203/.943 ms, A/A 1.255/.966, JSON 1.646/1.224. Native Map .505/.098 but copied rather than shared; not equivalent transport. 10k native first wall 5.627 ms with local .116, highlighting scheduling variance. Six independent rounds are not a robust population tail estimate.
+
+**Decision:** no new scalar lookup kernel or gather attempt. For selection/hover UI already attached to a snapshot, the absolute single-ID difference in the measured mixed trace is only ~.04 ms first-pass / .03 ms immediate repeat; local warm 2.84x ratio translates to 1.25x wall. For larger selection batches the absolute benefit is material (~3.5 ms at 1024 IDs first pass on 100k). Therefore prioritize existing projection for genuinely bulk selection and avoid marketing isolated local gains as UI latency improvements. Do not introduce arbitrary debounce/batch delays to accumulate IDs; if the app trace shows tiny-request frequency dominates, measure request queue/dispatch plus first-click-to-render latency with the worker lane instead of optimizing a .013 ms local repeat. For already-built datasets, keep owner construction separate. No observed production workload frequencies, full-record, browser, or numeric-list claims; no new threshold for adaptive storage.
+
+#100 exact head remains 172839f20b24392d96ba21723fd300efa2e5ee8b with existing hold; #99 unchanged, #101 tooling separate. All nine current central workflow triggers checked: note-only path matches none. No production edits, competing PR, new benchmark, merge, publication or release.
