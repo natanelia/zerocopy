@@ -9,7 +9,8 @@ import {fileURLToPath} from 'node:url';
 import {Arena,SharedMap,getWorkerData,initWorker,configureMemory} from '../../dist/shared.js';
 import {compileSnapshotBoundary} from './schema-snapshot-boundary.mjs';
 import {bounds,mixedMatches,validateMixed,key} from './lane-fixture.mjs';
-import {packSpatialSeed} from './editor-viewport-index.mjs';
+import {packSpatialSeed,spatialFields} from './editor-viewport-index.mjs';
+import {jsonSpatialRow,refreshSpatialMembership} from './spatial-membership.mjs';
 import {packSharedGrid,SharedBaseViewportIndex,sharedGridBytes} from './shared-viewport-grid.mjs';
 
 const definition={id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'};
@@ -54,8 +55,11 @@ function scanBlocks({n,reader,occupancyWord},q){
   }
   return out.sort((a,b)=>a[0]-b[0]);
 }
-const indexIntentArm=arm=>arm.endsWith('-index-intent');
+const projectedArm=arm=>arm.endsWith('-projected');
+const indexIntentArm=arm=>arm.replace(/-projected$/,'').endsWith('-index-intent');
+const spatialMode=process.env.ROAD_SPATIAL_PROJECTION==='1';
 function adapter(arm){
+  if(projectedArm(arm))arm=arm.slice(0,-'-projected'.length);
   if(indexIntentArm(arm))arm=arm.slice(0,-'-index-intent'.length);
   if(['json','json-aa','json-patch','json-patch-aa'].includes(arm))return {
     build:rows=>new SharedMap('object',0,undefined,new Arena()).setMany(rows.map(r=>[key(r.id),r])),
@@ -71,6 +75,7 @@ function adapter(arm){
       return s.setMany(upserts);
     },
     get:(s,id)=>s.get(key(id)),
+    spatial:(s,id)=>jsonSpatialRow(s.getView(key(id))),
     point:(s,id)=>{const v=s.getView(key(id));return v===undefined?undefined:Object.fromEntries(projection.map(f=>[f,v.get(f)]));},
     broad:(s,q)=>{const out=[];for(const v of s.valuesView()){
       if(v.get('active')!==true||v.get('kind')!==q.kind||v.get('left')>q.right||v.get('right')<q.left||v.get('bottom')>q.top||v.get('top')<q.bottom)continue;
@@ -87,7 +92,7 @@ function adapter(arm){
     onEditPhase:['hardened-patch-profile','hardened-patch-warm'].includes(arm)?p=>{lastEditProfile=p;}:undefined,
     splitValidation:process.env.ROAD_LOOKUP_PHASE==='1'?(arm==='hardened-patch-warm'?'warm':'split'):undefined});
   const blocks=t.numericBlocks(numeric,'xy',scalars);
-  return {build:t.build,edit:t.edit,patch:t.patchScalars,get:t.get,point:t.project(projection),
+  return {build:t.build,edit:t.edit,patch:t.patchScalars,get:t.get,point:t.project(projection),spatial:t.project(spatialFields),
     takeEditProfile:()=>{const p=lastEditProfile;lastEditProfile=undefined;return p;},
     broad:(s,q)=>blocks(s,r=>scanBlocks(r,q)),wire:s=>t.wire(s,{copy:false}),attach:t.attach,
     readOnly:s=>{assert.throws(()=>t.edit(s,empty),/read-only/);assert.throws(()=>t.patchScalars(s,[]),/read-only/);}};
@@ -157,19 +162,23 @@ if(!isMainThread){
       assert.equal(m.step,revision+1);
       if(m.wire)current=await t.attach(m.wire,current);
       const attached=performance.now();
+      let membershipProfile,invalidatedCached=0;
       if(m.step===0)index=new SharedBaseViewportIndex(m.grid,n,256);
       else if(m.metadataOnly){
         // Trusted sequential reviewed-only intent; invalidate content, not membership.
         assert(indexIntentArm(arm)&&m.wire&&m.changed.length>0);
-        for(const id of m.changed)index.cache.delete(id);
+        for(const id of m.changed)if(index.cache.delete(id))invalidatedCached++;
+      }else if(spatialMode){
+        membershipProfile=refreshSpatialMembership(index,m.changed,id=>(projectedArm(arm)?t.spatial:t.get)(current,id));
       }else for(const id of m.changed){const r=t.get(current,id);if(r)index.upsert(r);else index.remove(id);}
       const indexed=performance.now();
       if([0,6,12].includes(m.step))held.set(m.step,current);
-      const visible=m.broad?t.broad(current,m.q):index.query(m.q,id=>t.get(current,id),mixedMatches,validateMixed,{cacheMisses:false}).visible;
+      const result=m.broad?{visible:t.broad(current,m.q),loaded:0,hits:0}:index.query(m.q,id=>t.get(current,id),mixedMatches,validateMixed,{cacheMisses:spatialMode});
+      const {visible,loaded,hits}=result;
       const scanned=performance.now(),points=m.ids.map(id=>t.point(current,id)),full=t.get(current,m.target);
       revision=m.step;
       parentPort.postMessage({step:m.step,visible,points,full,attachMs:attached-start,indexMs:indexed-attached,scanMs:scanned-indexed,pointAndFullMs:performance.now()-scanned,
-        membershipUpdates:m.step===0?0:m.metadataOnly?0:m.changed.length,overlayRows:index.rows.size,shadowRows:index.shadow.size});
+        membershipUpdates:m.step===0?0:m.metadataOnly?0:m.changed.length,overlayRows:index.rows.size,shadowRows:index.shadow.size,membershipProfile,invalidatedCached,loaded,hits});
     }catch(e){parentPort.postMessage({error:String(e?.stack??e)});}
   });
 }else{
@@ -206,6 +215,15 @@ if(!isMainThread){
             }
           }
         }
+        if(spatialMode&&(step===7||step===11)){
+          // Revisit the same two changed active IDs at the metadata edit.
+          const active=batch.upsert.filter(([,r])=>r.active);assert(active.length>=2);
+          for(let j=0;j<queries.length;j++){
+            const [id,row]=active[j===0?0:active.length-1];
+            queries[j].q={left:row.left,bottom:row.bottom,right:row.right,top:row.top,kind:row.kind,reviewedOnly:step===11,minimumSpeed:0};
+            queries[j].target=id;queries[j].ids[0]=id;
+          }
+        }
         const tick=performance.now();
         const metadataOnly=indexIntentArm(arm)&&usePatch&&patch.every(([,p])=>Object.keys(p).length===1&&typeof p.reviewed==='boolean');
         if(changed.length)current=usePatch?t.patch(current,patch):t.edit(current,batch);
@@ -230,7 +248,7 @@ if(!isMainThread){
         }
         if([0,6,12].includes(step)){held.set(step,current);roots.set(step,digest(n,id=>oracle.get(id)));}
         events.push({step,broad,changed:changed.length,editIntent:usePatch?'patch':'replacement',writeMs:written-tick,wireMs:packed-written,roundTripMs:end-packed,totalMs:end-tick,usedBytes,editProfile,verifiedMs:performance.now()-verifiedStart,
-          readers:replies.map(({visible,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows})=>({count:visible.length,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows}))});
+          readers:replies.map(({visible,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows,membershipProfile,invalidatedCached,loaded,hits})=>({count:visible.length,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows,membershipProfile,invalidatedCached,loaded,hits}))});
       }
       // Independent fork of initial snapshot, while old/current roots stay live.
       const forkRow={...rows[0],reviewed:!rows[0].reviewed};
@@ -241,6 +259,11 @@ if(!isMainThread){
       for(const [step,s] of held)assert.equal(digest(n,id=>t.get(s,id)),roots.get(step));
       const checks=await Promise.all(workers.map(w=>request(w,{verify:true,fork:forkWire})));
       for(const r of checks)assert.deepEqual(r,expected);
+      if(spatialMode)for(const w of workers){
+        // The revision guard runs before attachment or membership mutation.
+        await assert.rejects(request(w,{step:12}),/AssertionError/);
+        await assert.rejects(request(w,{step:14}),/AssertionError/);
+      }
       return {n,arm,scenario,buildMs,seedMs,spawnMs,coldMs,queryOnlyMs,gridBytes:sharedGridBytes(grid),events,usedBytes,sampledRssBytes:Math.max(...rss),rssSamples:rss,fullRootChecks:12,verified:true};
     }finally{await Promise.all(workers.map(w=>w.terminate()));}
   }
@@ -250,17 +273,17 @@ if(!isMainThread){
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase';
-    const arms=lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection';
+    const arms=spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
-    if(patchMode||profileMode||indexMode||lookupMode)assert(n===100000&&scenario==='sparse');
+    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode)assert(n===100000&&scenario==='sparse');
     // Five cyclic orders and their reverses: each arm twice in each position.
-    const orders=patchMode||indexMode||lookupMode?Array.from({length:10},(_,i)=>{
+    const orders=patchMode||indexMode||lookupMode||spatialProjectionMode?Array.from({length:10},(_,i)=>{
       const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);
       return i<5?order:order.reverse();
     }):[[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]];
     for(let round=0;round<orders.length;round++)for(const k of orders[round]){
-      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode?'1':'0'}});
+      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode?'1':'0'}});
       if(r.error)throw r.error;if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
       const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.verified,true);
       console.log(JSON.stringify({...result,round}));
