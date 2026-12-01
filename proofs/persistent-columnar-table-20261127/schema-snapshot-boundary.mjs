@@ -150,9 +150,9 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
       const upsert=indexed(ownValue(batch,'upsert'),e=>pair(e,row));
       const profile=onEditPhase?{preserveBulk:true,captureMs:performance.now()-start}:undefined;
       const next=storage.edit(root,{remove,upsert},true,profile,true);
-      const handle=wrap(next,true);
+      const nextHandle=wrap(next,true);
       if(profile)onEditPhase(profile);
-      return handle;
+      return nextHandle;
     },
     patchScalars(handle,entries){
       const root=requireSnapshot(handle,true);

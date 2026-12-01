@@ -45,6 +45,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check proof module syntax before building
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/hardened-road.mjs"
+          node --check "$p/schema-snapshot-boundary.mjs"
+          node --check "$p/schema-runtime.mjs"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
