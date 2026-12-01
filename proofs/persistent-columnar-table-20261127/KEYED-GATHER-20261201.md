@@ -295,3 +295,39 @@ const boxes = [[-Infinity,-Infinity,Infinity,Infinity],[0,0,30,30],
 Cross boxes with kind 0/1, reviewedOnly false/true, minimumSpeed 0/40 (56 queries per state). For cacheLimit 0 and 32, compare baseline remove/upsert and candidate against current Map oracle filter mixedMatches/map validateMixed/sort id. Query before edits and after each of 17; compare candidate rowFor for IDs 0..5 against active projection and compare rowCount. Negative control follows candidate but omits cache.delete on equal projection. All 4,284 comparisons passed (4,032 query comparisons, 252 projection/count checks); 6 of 17 updates skip membership per cache configuration. Negative control produces 132 incorrect ordered results with cacheLimit 32 and none with cacheLimit 0. First same-bounds interior geometry update leaves candidate overlay/shadow 0/0 versus baseline 1/1; later true spatial edits can eliminate that difference. Counts are fixture operations, not measured latency or memory savings. No repo tests or CI executed by this lane.
 
 Handoff: add this regression to the serial projection proof, but treat checked equivalence as an optional separately measured arm (not a prerequisite to simple projection). Count equal-projection updates versus same-cell-but-different-bounds on the actual 100k road trace outside timing; if uncommon, keep the simpler unconditional update. Keep cache invalidation, exact ordered results, negative controls, real shared readers and old-root checks. Compare incremental index cost and complete round trip against projection-only and A/A with both cache modes. No need for a separate job or competing branch. Main 84ad23a; #99/#100 remain draft with existing exact-head successful CI and independent publication gates; #101 failed CI separate. Existing notes-only branch and unchanged workflow triggers; no production changes, new CI, PR, merge or publication.
+
+
+## Reclaim obsolete spatial overlay entries on undo — Dec 2 SGT
+
+Serial projection qualification [46766335803](https://github.com/natanelia/zerocopy/actions/runs/46766335803) is still in progress at exact head `e2e38ad21399167b306b7467ded37da6934f6888`; no duplicate job or changes to its branch. Different, long-lived read-index hypothesis: the current shared-grid `remove` permanently shadows every touched identity, including restored original rows, initially inactive rows and deleted post-base insertions. Returning a row to its immutable base spatial projection (or returning an initially absent/inactive ID to no active membership) can remove the reader-local override entirely. This is not persistent storage compaction or reclaiming arena memory. Existing real-road browser [46399718997](https://github.com/natanelia/zerocopy/actions/runs/46399718997) reached 518 shadow/515 overlay entries; its undo restores moved rows, not necessarily original base, so do not predict this candidate's benefit on that trace.
+
+Fetched the exact current serial source files editor-viewport-index.mjs, shared-viewport-grid.mjs and lane-fixture.mjs at the above SHA. Executed their unchanged index algorithms and fixture/oracle in an isolated V8 evaluator after stripping imports/exports, with ArrayBuffer substituted for unavailable shared-memory execution. Compared the same seven-field projection in both arms. Candidate (proof only, valid trusted current snapshot, not a public API):
+```js
+function reclaim(index,id,row){
+  if(row!==undefined&&row.id!==id)throw Error("mismatched identity");
+  const baseActive=index.baseActive(id),s=index.base.seed,i=id*7;
+  const equivalent=baseActive?!!row?.active&&row.left===s[i+1]&&
+    row.bottom===s[i+2]&&row.right===s[i+3]&&row.top===s[i+4]&&
+    row.kind===s[i+6]:!row?.active;
+  if(equivalent){
+    ViewportIndex.prototype.remove.call(index,id);
+    if(index.shadow.delete(id)&&baseActive)index.shadowActive--;
+  }else if(row?.active)index.upsert(row);
+  else index.remove(id);
+}
+```
+Direct parent remove clears the cached content and old local postings without creating another shadow. Decrement shadowActive only when an active base identity really was shadowed. Base inactive/absent and current inactive/absent are equivalent **for membership**, not for full record reads. Different bounds within the same cells must not be conflated. Metadata and geometry still come from the current snapshot and the full validation cache must be invalidated even when falling back to base.
+
+Reproduce: 128 seed rows using mixedLane(id), override active with id%8!==0, cell 16. For each cache limit 0 and 64 construct independent baseline and candidate from packSharedGrid(packSpatialSeed(seed),16) and a current Map oracle. Baseline calls upsert(project(row)) or remove(id), projection uses spatialFields in original order. Start with four permanent x+1024 geometry moves for ids 1,9,17,25. Then for i=0..63, id=32+i, r=seed[id], tmp=128+i%4: (1) translate r's x by 1024, recompute bounds, set active true and kind=(r.kind+1)%4; (2) delete id; (3) restore {...r,reviewed:!r.reviewed,roadName:"復元"+id,speedLimit:60}; (4) insert active mixedLane(tmp); (5) delete tmp. Check initial state, after four permanent edits, and after every subsequent operation. Boxes [[-10000,-10000,10000,10000],[0,0,32,24],[16,0,16,30],[200,0,400,30],[1000,0,1200,40],[-100,0,100,40]], crossed with kinds 0..3 and reviewedOnly false/true (minimumSpeed 0/40 respectively). Compare both ordered full tuple query results to Map filter mixedMatches/map validateMixed/sort id, both rowCounts, candidate rowFor for ids 0..131 against active projected oracle, and shadowActive against count of active base IDs in shadow. Finally assert only four permanent shadows/overlays remain, shadowActive=4, and a mismatched requested id throws before changing shadow size.
+
+**148,774 assertions passed**, 324 operations per cache mode (648 total), including inactive base restore, changed metadata on base restoration, deletion, repeated temporary inserts, boundary/large-range and filtered queries. Identical counts in both modes:
+
+| Observed entry counts (per reader model) | Baseline | Candidate |
+|---|---:|---:|
+| Maximum shadow IDs at checkpoints | 72 | 5 |
+| Final shadow IDs | 72 | 4 |
+| Final active overlay rows | 60 | 4 |
+
+The final shadow count is 94.4% lower in this deliberately undo-heavy synthetic fixture; not a latency, heap, PSS, real-road or shared-worker measurement. Candidate cannot bound overlay growth for permanently changed base rows; do not infer general memory reclaim. No Node/WASM/browser execution, no historical persistent root qualification, no full test suite. Check source shape/contract before integration; prefer an idiomatic index method with encapsulated base equivalence and cleanup over exposing prototype calls in production. This is distinct from the prior equal-current-projection skip, which does not reclaim an already shadowed row on true undo. Combine only once simple projection results are known. Include exact real-road original-base restore and permanent-edit controls, cache enabled/disabled, 4/8 actual readers, stale/base guard, current/retained root correctness, count entries separately from sampled RSS/PSS and measure sparse/wide p95 and update cost. Only advance if the real workload warrants it; no competing benchmark now.
+
+Main remains 84ad23a76ee197f45cbc7316017f28b5bbe93d6c. #99/#100 draft gates unchanged, #96 untouched. Verified all nine workflow trigger declarations at query branch head 5a08b7673cf1048b3c525f88836de93646f081d9: proof jobs filter on workflow YAML, main CI/docs main/PR only, diagnostics manual, npm tag/manual. This notes-only change cannot match those push filters. No new CI, production PR, merge, deployment or publication.
