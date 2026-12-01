@@ -435,3 +435,65 @@ console.log(JSON.stringify({baseline:[4,8].map(n=>baselineChecks(src,n)),candida
 Handoff: integrate this acknowledgement barrier with the earlier request-capture and closure-owned group qualification in the existing recovery branch. In actual browser tests use MessageChannel barriers to hold one publication, advance the owner again, check no obsolete group becomes actionable, then finish a contiguous publication or full checkpoint. Verify current and historical root digests independently in every worker; add appended IDs to the browser oracle (the existing browser proof deletes/edits only; Node proof already includes append). The candidate's conservative pause of all viewport submissions while unconfirmed is a correctness policy for latest-owner results; a separately labelled last-confirmed preview can be allowed if it is explicitly stale. Do not impose this barrier on unrelated readers or claim a latency improvement. Measure time to first *confirmed* answer, not first lane acknowledgement, and count any deferred/coalesced publications separately.
 
 Coordination: live main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c unchanged; latest serial Node road phase attribution 46745872680 succeeded, artifact 15541955796 exists; storage/read lanes already own its mutation and spatial index findings. Existing bounded pages proof rejected as recorded above; no duplicate experiment. Recovery browser run 46578127834 still exact-head green (two jobs); sparse 46620299542 remains cancelled. #99/#100 remain draft; exact-head CI/docs succeeded (45941945962/45941945916 and 45965538073/45965538048), existing independent gates unchanged. #101 remains tooling scope. Local git ls-remote failed DNS; no local full checkout. All nine workflows on this exact sparse branch inspected; none triggers on this Markdown-only update, branch is not an open PR. No new CI, production changes, merge or publication.
+
+
+## Fail-fast invalid publication acknowledgement — Dec 2 SGT
+
+Follow-up to the acknowledgement barrier immediately above, not a production failure or a new storage experiment. That model checks reply identities only *after* Promise.all resolves, so a definitively malformed acknowledgement from one lane waits for all other lanes, potentially until their transport timeout. A successful partial acknowledgement must still wait; a failed acknowledgement must not. Validate each response inside the originating promise, before joining the group. Existing epoch comparison in the catch must remain; a delayed failure from an old pool cannot invalidate a replacement. The transport integration must then close the failed originating pool and settle its outstanding jobs, preserving the earlier terminal cleanup contract. Promise.all alone does not cancel underlying work.
+
+Executed the exact prior coordinator source from 3fc24e00b2d103219262043036938786c11f53a6, extracting it from this Markdown, and a one-expression candidate (below) in a JS isolate. For both four and eight readers, five distinct malformed responses (wrong status, lane, wire revision, digest, missing answer) were injected into lane zero while all other lanes remained unresolved. Baseline: 0/10 rejected before the other replies; candidate: 10/10. All ten eventually rejected in both arms after draining the other mock replies. 42 assertions per arm passed, covering non-actionability during partial/failed publication, correct full acknowledgement, and protection of a newly installed pool from old-pool failure. A bounded microtask drain was used to observe promise settlement, not a clock measurement. No browser or performance claim.
+
+Reproducible standalone Node .mjs from the exact pinned Markdown (the preceding coordinator is the source under test):
+```js
+import {readFileSync} from 'node:fs';
+const doc=readFileSync('proofs/persistent-columnar-table-20261127/WORKER-SPARSE-ISOLATION-20261201.md','utf8');
+const start=doc.indexOf("function coordinator(count, apply) {");
+const src=doc.slice(start,doc.indexOf("function deferred(){",start));
+const before='const replies=await Promise.all(p.lanes.map(l=>l.publish({revision:wire,digest})));';
+const after=`const replies=await Promise.all(p.lanes.map(async (l,i)=>{
+        const r=await l.publish({revision:wire,digest});
+        if(r?.status!=="published"||r.answer?.lane!==i||r.answer.revision!==wire||r.answer.digest!==digest)
+          throw Error("publication identity/digest");
+        return r;
+      }));`;
+if(src.split(before).length!==2)throw Error("source mismatch");
+const baseline=new Function(src+";return coordinator;")(),candidate=new Function(src.replace(before,after)+";return coordinator;")();
+async function test(make,count){
+  let checks=0;function eq(a,b,label){checks++;if(a!==b)throw Error(label+": "+a+" != "+b);}
+  function mock(){const pending=[];const lanes=Array.from({length:count},(_,lane)=>({publish:({revision,digest})=>new Promise((resolve,reject)=>pending.push({resolve,reject,lane,revision,digest})),viewport:({revision})=>Promise.resolve({status:"applied",answer:{lane,revision,digest:"ok"}})}));
+    function ack(i,override={}){const p=pending[i];p.resolve({status:"published",answer:{lane:p.lane,revision:p.revision,digest:p.digest},...override});}
+    return {lanes,pending,ack,all:()=>pending.forEach((_,i)=>ack(i))};}
+  const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+  const defects=[p=>({status:"applied"}),p=>({answer:{lane:1,revision:p.revision,digest:p.digest}}),p=>({answer:{lane:0,revision:p.revision+1,digest:p.digest}}),p=>({answer:{lane:0,revision:p.revision,digest:"wrong"}}),p=>({answer:null})];
+  let immediate=0,eventual=0;
+  for(const fault of defects){
+    const m=mock(),g=make(count,()=>{}),e={};g.install(e,0,m.lanes);
+    let outcome="pending";const p=g.publish(e,0,"ok").then(v=>outcome=v,e=>outcome=e.message);
+    m.ack(0,fault(m.pending[0]));await flush();
+    if(outcome==="publication identity/digest")immediate++;
+    eq(await g.request(e),false,"partial or invalid publication never actionable");
+    for(let i=1;i<count;i++)m.ack(i);await p;
+    eq(outcome,"publication identity/digest","invalid group rejected");eventual++;
+    eq(await g.request(e),false,"invalidated pool");
+  }
+  const m=mock(),g=make(count,()=>{}),e={};g.install(e,0,m.lanes);
+  let outcome="pending";const p=g.publish(e,0,"ok").then(v=>outcome=v,e=>outcome=e.message);
+  m.ack(0);await flush();eq(outcome,"pending","valid partial publication must wait");
+  eq(await g.request(e),false,"valid partial not actionable");
+  m.all();await p;eq(outcome,true,"all valid acknowledgements");eq(await g.request(e),true,"valid group actionable");
+  const a=mock(),b=mock(),h=make(count,()=>{}),old={},next={};h.install(old,0,a.lanes);
+  const oldResult=h.publish(old,0,"ok").then(v=>v,e=>e.message);h.install(next,1,b.lanes);
+  const newResult=h.publish(next,1,"ok");b.all();eq(await newResult,true,"replacement checkpoint");
+  a.ack(0,{status:"wrong"});for(let i=1;i<count;i++)a.ack(i);
+  await oldResult;eq(await h.request(next),true,"old failure cannot invalidate replacement");
+  return {count,checks,immediate,eventual};
+}
+const result={baseline:[],candidate:[]};
+for(const n of [4,8]){result.baseline.push(await test(baseline,n));result.candidate.push(await test(candidate,n));}
+console.log(JSON.stringify(result));
+```
+Actual output: `{"baseline":[{"count":4,"checks":21,"immediate":0,"eventual":5},{"count":8,"checks":21,"immediate":0,"eventual":5}],"candidate":[{"count":4,"checks":21,"immediate":5,"eventual":5},{"count":8,"checks":21,"immediate":5,"eventual":5}]}`.
+
+Browser integration acceptance: hold all but one publication response using MessageChannel, inject a wrong digest on the released lane, require rejection and exactly-once termination of every old worker before releasing the other gates; then establish a new checkpoint and compare both current and retained root digests. Keep the positive partial-ack control. Use the existing recovery gate rather than another job. Measure failure-to-recovery only with a real browser execution, not this microtask screen.
+
+Rechecked existing browser recovery 46578127834 at 0403bf7d4d69f007c640ed5fd9bd51df24a9482f: both Chromium and Firefox job logs contain all six passing cases each (four/eight workers; isolated shared, isolated copied, non-isolated copied; 1,024 real roads); no new evidence for the later coordinator candidate. Sparse 46620299542 remains cancelled at paired workload step, no uploaded artifacts. Latest road phase run 46745872680 green; no overlapping storage experiment. Main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c unchanged, #99/#100 gated drafts unchanged. Rechecked all nine workflow trigger definitions; Markdown-only change on this non-PR proof branch triggers none. No production files, CI dispatch, merge or publication.
