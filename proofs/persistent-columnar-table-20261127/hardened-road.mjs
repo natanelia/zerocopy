@@ -79,10 +79,13 @@ function adapter(arm){
     wire:s=>getWorkerData({map:s},{copy:false}),
     attach:async(w,previous)=>(await initWorker(w,{previous:previous===undefined?undefined:{map:previous}})).map,
   };
-  assert(['hardened','hardened-patch'].includes(arm));
-  const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true});
+  assert(['hardened','hardened-patch','hardened-patch-aa','hardened-patch-profile'].includes(arm));
+  let lastEditProfile;
+  const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true,
+    onEditPhase:arm==='hardened-patch-profile'?p=>{lastEditProfile=p;}:undefined});
   const blocks=t.numericBlocks(numeric,'xy',scalars);
   return {build:t.build,edit:t.edit,patch:t.patchScalars,get:t.get,point:t.project(projection),
+    takeEditProfile:()=>{const p=lastEditProfile;lastEditProfile=undefined;return p;},
     broad:(s,q)=>blocks(s,r=>scanBlocks(r,q)),wire:s=>t.wire(s,{copy:false}),attach:t.attach,
     readOnly:s=>{assert.throws(()=>t.edit(s,empty),/read-only/);assert.throws(()=>t.patchScalars(s,[]),/read-only/);}};
 }
@@ -177,7 +180,9 @@ if(!isMainThread){
         if(usePatch)assert.equal(batch.remove.length,0);
         const tick=performance.now();
         if(changed.length)current=usePatch?t.patch(current,patch):t.edit(current,batch);
-        const written=performance.now(),wire=step===0||changed.length?t.wire(current):undefined,packed=performance.now();
+        const written=performance.now(),editProfile=t.takeEditProfile?.();
+        if(arm==='hardened-patch-profile')assert.equal(Boolean(editProfile),changed.length>0&&!usePatch);
+        const wire=step===0||changed.length?t.wire(current):undefined,packed=performance.now();
         const replies=await Promise.all(workers.map((w,j)=>request(w,{step,wire,grid:step===0?grid:undefined,changed,broad,...queries[j]})));
         const end=performance.now();sample();
         if(wire){const arenas=(wire.data??wire).arenas;usedBytes=arenas.reduce((s,x)=>s+x.used,0);}
@@ -189,7 +194,7 @@ if(!isMainThread){
           assert.deepEqual({visible:r.visible,points:r.points,full:r.full},resultFromOracle(oracle,q.q,q.ids,q.target));
         }
         if([0,6,12].includes(step)){held.set(step,current);roots.set(step,digest(n,id=>oracle.get(id)));}
-        events.push({step,broad,changed:changed.length,editIntent:usePatch?'patch':'replacement',writeMs:written-tick,wireMs:packed-written,roundTripMs:end-packed,totalMs:end-tick,usedBytes,verifiedMs:performance.now()-verifiedStart,
+        events.push({step,broad,changed:changed.length,editIntent:usePatch?'patch':'replacement',writeMs:written-tick,wireMs:packed-written,roundTripMs:end-packed,totalMs:end-tick,usedBytes,editProfile,verifiedMs:performance.now()-verifiedStart,
           readers:replies.map(({visible,attachMs,indexMs,scanMs,pointAndFullMs})=>({count:visible.length,attachMs,indexMs,scanMs,pointAndFullMs}))});
       }
       // Independent fork of initial snapshot, while old/current roots stay live.
@@ -210,10 +215,10 @@ if(!isMainThread){
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent';
-    const arms=patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile';
+    const arms=profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
-    if(patchMode)assert(n===100000&&scenario==='sparse');
+    if(patchMode||profileMode)assert(n===100000&&scenario==='sparse');
     // Five cyclic orders and their reverses: each arm twice in each position.
     const orders=patchMode?Array.from({length:10},(_,i)=>{
       const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);
