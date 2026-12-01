@@ -1,0 +1,59 @@
+name: Owned dense ingress cold-build qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-packed-schema-20261201]
+    paths: ['.github/workflows/columnar-dense-ingress-proof.yml']
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, bun]
+        size: [10000, 100000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: |
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          bun run build:wasm && bun run build:browser
+      - name: Verify pinned baseline and run ownership contracts
+        run: |
+          set -euo pipefail
+          baseline=1768a79b00cbb12357a2897cd912e1f40573b149
+          p=proofs/persistent-columnar-table-20261127
+          git cat-file -e "$baseline^{commit}"
+          git diff --exit-code "$baseline" HEAD -- "$p/schema-runtime.mjs" shared.ts shared-map.ts shared-list.ts
+          git show "$baseline:$p/schema-snapshot-boundary.mjs" > "$p/schema-boundary-pinned.mjs"
+          mkdir -p cold-results
+          echo "$baseline" > cold-results/baseline.txt
+          node --test "$p/dense-ingress.test.mjs" "$p/packed-schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/schema-input-contract.test.mjs" "$p/schema.test.mjs" "$p/schema-arena-contract.test.mjs" | tee cold-results/contracts.log
+      - name: Paired cold construction and full-row verification
+        run: |
+          set -euo pipefail
+          mkdir -p cold-results
+          git rev-parse HEAD | tee cold-results/commit.txt
+          sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > cold-results/hashes.txt
+          node --version | tee cold-results/versions.txt
+          bun --version | tee -a cold-results/versions.txt
+          node --check proofs/persistent-columnar-table-20261127/inventory-dense-ingress.mjs
+          ${{ matrix.runtime }} proofs/persistent-columnar-table-20261127/inventory-dense-ingress.mjs ${{ matrix.size }} | tee cold-results/raw.jsonl
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: dense-ingress-${{ matrix.runtime }}-${{ matrix.size }}-${{ github.run_id }}
+          path: cold-results/
+          retention-days: 30

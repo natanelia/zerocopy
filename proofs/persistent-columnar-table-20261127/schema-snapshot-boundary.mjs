@@ -37,7 +37,7 @@ function record(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
   return value;
 }
-export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase}={}){
+export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,denseBuild=false}={}){
   const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
   const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas,onBuildPhase});
   const fields=Object.entries(schema),snapshots=new WeakMap();
@@ -66,6 +66,46 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
       return [name,name==='id'?identity(v):value(type,v)];
     }));
   }
+  // Experimental owned column ingress. Capture each external property once
+  // using the same descriptor, shape, Unicode and finite-value checks as row().
+  // No external row, array or iterator survives capture. The storage layer
+  // independently validates dense columns before allocating persistent roots.
+  function captureDense(input){
+    if(!Array.isArray(input))throw TypeError('expected array');
+    const n=ownValue(input,'length');
+    if(!Number.isSafeInteger(n)||n<0||n>0xffffffff)throw TypeError('invalid array length');
+    const columns=fields.map(([name,type])=>{
+      const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
+      const array=kind==='number[]';
+      const q={values:kind==='number'||array?new Float64Array(n):new Array(n)};
+      if(nullable)q.present=new Array(n);
+      if(array){q.counts=new Float64Array(n);q.data=[];}
+      return {name,type,kind,nullable,array,q};
+    });
+    for(let i=0;i<n;i++){
+      const inputRow=record(ownValue(input,i));
+      if(Object.keys(inputRow).length!==fields.length)throw TypeError('row shape');
+      for(const {name,type,kind,nullable,array,q} of columns){
+        const raw=ownValue(inputRow,name),present=raw!==null;
+        if(nullable)q.present[i]=present;
+        if(array){
+          q.values[i]=q.data.length;
+          if(!present&&nullable){q.counts[i]=0;continue;}
+          if(!Array.isArray(raw))throw TypeError('expected array');
+          const length=ownValue(raw,'length');
+          if(!Number.isSafeInteger(length)||length<0||length>0xffffffff)throw TypeError('invalid array length');
+          if(q.data.length+length>0xffffffff)throw RangeError('array capacity');
+          q.counts[i]=length;
+          for(let j=0;j<length;j++)q.data.push(finite(ownValue(raw,j)));
+        }else{
+          const v=name==='id'?identity(raw):value(type,raw);
+          q.values[i]=v===null?(kind==='number'?0:kind==='boolean'?false:''):v;
+        }
+      }
+    }
+    for(const {array,q} of columns)if(array)q.data=Float64Array.from(q.data);
+    return {n,source:Object.fromEntries(columns.map(({name,q})=>[name,q]))};
+  }
   function pair(entry,copy){
     if(!Array.isArray(entry)||ownValue(entry,'length')!==2)throw TypeError('expected pair');
     return [identity(ownValue(entry,0)),copy(ownValue(entry,1))];
@@ -92,6 +132,11 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
   return Object.freeze({
     build(rows){
       const start=onBuildPhase?performance.now():0;
+      if(denseBuild){
+        const {n,source}=captureDense(rows);
+        if(onBuildPhase)onBuildPhase('boundaryCapture',performance.now()-start);
+        return wrap(storage.buildDenseColumns(n,source),true);
+      }
       const owned=indexed(rows,row);
       if(onBuildPhase)onBuildPhase('boundaryCapture',performance.now()-start);
       return wrap(storage.buildPacked(owned),true);
