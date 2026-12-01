@@ -1,0 +1,41 @@
+name: Schema worker checkpoint recovery (proof only)
+on:
+  push:
+    branches: [proof/schema-worker-recovery-20261201]
+    paths: ['.github/workflows/schema-worker-recovery-proof.yml']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+      - run: bun run build:wasm && bun run build:browser
+      - name: Real WASM partial publication and checkpoint recovery
+        run: |
+          set -euo pipefail
+          mkdir -p recovery-results
+          git rev-parse HEAD | tee recovery-results/commit.txt
+          test "$(git hash-object proofs/persistent-columnar-table-20261127/recovery-pinned-viewport-queue.mjs)" = 36db36a07ae749b5c579ac3cac5931f4e64c9fb5
+          node --check proofs/persistent-columnar-table-20261127/schema-worker-recovery-worker.mjs
+          node --check proofs/persistent-columnar-table-20261127/schema-worker-recovery.test.mjs
+          node --test proofs/persistent-columnar-table-20261127/schema-worker-recovery.test.mjs | tee recovery-results/test.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: schema-worker-recovery-${{ github.run_id }}
+          path: recovery-results/
+          retention-days: 30
+          if-no-files-found: warn
