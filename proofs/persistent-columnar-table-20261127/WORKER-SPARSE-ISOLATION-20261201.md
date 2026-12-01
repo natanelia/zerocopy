@@ -238,3 +238,87 @@ console.log(await Promise.all([4,8].map(qualify)));
 ```
 
 Decision: use this minimal closure pattern in the next existing recovery qualification, not a separate production API or a new benchmark. Add negative controls using real workers and preserve the independent historical/current digest verification before applying. No production readiness claim. Local git access remains blocked by DNS; full repo checks and browser requalification not executed. All nine workflow triggers at the pinned worker branch inspected: this Markdown-only edit matches none, and branch is not an open PR. No new CI, production, PR, merge, deployment or publication.
+
+
+## Queued request ownership negative controls — Dec 2 SGT
+
+The pinned queue in both the sparse branch and successful browser recovery branch has identical blob `36db36a07ae749b5c579ac3cac5931f4e64c9fb5` (viewport-queue.mjs / recovery-pinned-viewport-queue.mjs). It validates the input in submit(), but queues the caller's original object and shallow-spreads it only when pump() dispatches. A queued request can therefore change after validation. The closure-owned result guard from the prior note cannot by itself prevent this: the reply can correctly identify a different dispatched payload. This is a proof-adapter contract gap; existing callers construct trusted messages and no production bug is established.
+
+Executed the exact fetched queue source as JS with deterministic mock transport, holding the first publication until all later submissions were queued. Four scenarios: mutate scalar query bounds and requested IDs, substitute a publication's wire reference and changed IDs, add forbidden hold/wire/changedIds to a previously pure viewport, and replace the validated revision. Each was run with 4 and 8 simulated readers under both FIFO and latest policies. In every lane the baseline dispatched the mutated values (even the formerly forbidden side-effect fields). The mock intentionally echoes the dispatched step and revision; this demonstrates what leaves the queue, NOT that a real reader accepts an invalid revision or applies an unauthorized mutation. Real receivers may reject and force recovery.
+
+Candidate: capture the known small message envelope at submission, before validation, with a shallow query copy and copies of the numeric ID lists. Do not clone entire wire buffers or shared grids. It preserves the original wire object reference if the caller later replaces its property; does not protect mutation inside wire/grid descriptors or backing bytes. Those must be privately owned immutable descriptors, or explicitly captured with the correct transport ownership semantics. The candidate is specific to the trusted flat proof message shape, not a public arbitrary-object API.
+
+| Simulated readers / policy | Baseline assertions | Candidate assertions |
+|---|---:|---:|
+| 4 FIFO | 32/64 | 64/64 |
+| 4 latest | 32/64 | 64/64 |
+| 8 FIFO | 64/128 | 128/128 |
+| 8 latest | 64/128 | 128/128 |
+
+Assertions check dispatch payload, status and fully drained queue. Total 192/384 baseline, 384/384 candidate. No timing, actual browser, WASM, storage or memory measurement. Exact repro: run the following in a Node .mjs file in the sparse proof directory; it dynamically loads the exact module and a source-patched candidate solely for this deterministic replay. The actual execution used the exact fetched source in a JS isolate; no full local checkout (GitHub DNS still unavailable).
+
+```js
+import {readFileSync} from 'node:fs';
+import {createViewportQueue as baseline} from './viewport-queue.mjs';
+const source=readFileSync(new URL('./viewport-queue.mjs',import.meta.url),'utf8');
+const needle='    if(closed)return Promise.reject(closed);\n    if(message.verify';
+if(!source.includes(needle))throw Error('patch mismatch');
+const patched=source.replace(needle,
+  '    if(closed)return Promise.reject(closed);\n'+
+  '    message={...message,query:message.query==null?message.query:{...message.query},ids:message.ids?.slice(),changedIds:message.changedIds?.slice()};\n'+
+  '    if(message.verify');
+const {createViewportQueue:candidate}=await import('data:text/javascript;base64,'+
+  Buffer.from(patched).toString('base64'));
+async function test(create,policy,readers){
+  let checks=0,passed=0; const failures={};
+  const eq=(a,b,label)=>{
+    checks++;
+    if(JSON.stringify(a)===JSON.stringify(b))passed++;
+    else failures[label]=(failures[label]??0)+1;
+  };
+  for(const scenario of ['query','publication','sideEffect','revision']){
+    const pipes=Array.from({length:readers},()=>{
+      const sent=[];let release;
+      const queue=create({policy,terminate:()=>{},send:m=>{
+        sent.push({revision:m.revision,wire:m.wire?.root,
+          query:m.query?{...m.query}:null,ids:m.ids?.slice(),
+          changedIds:m.changedIds?.slice(),hold:m.hold});
+        const reply={step:m.step,revision:m.revision};
+        if(m.step===0)return new Promise(r=>release=()=>r(reply));
+        return Promise.resolve(reply);
+      }});
+      return {queue,sent,release:()=>release()};
+    });
+    const first=pipes.map(p=>p.queue.publish({revision:0,wire:{root:'initial'}}));
+    const m=scenario==='publication'?
+      {revision:1,wire:{root:'correct'},changedIds:[7],hold:true}:
+      {revision:0,query:{left:1,right:2,kind:3},ids:[7],changedIds:[],hold:false};
+    const pending=pipes.map(p=>scenario==='publication'?p.queue.publish(m):p.queue.viewport(m));
+    if(scenario==='query'){m.query.left=99;m.ids[0]=99;}
+    if(scenario==='publication'){m.wire={root:'wrong'};m.changedIds[0]=99;}
+    if(scenario==='sideEffect'){m.changedIds.push(99);m.hold=true;m.wire={root:'wrong'};}
+    if(scenario==='revision')m.revision=9;
+    for(const p of pipes)p.release();
+    await Promise.all(first);
+    const replies=await Promise.all(pending);
+    for(let i=0;i<readers;i++){
+      const x=pipes[i].sent[1];
+      eq(replies[i].status,scenario==='publication'?'published':'applied','status');
+      if(scenario==='query'){eq(x.query.left,1,'query');eq(x.ids,[7],'ids');}
+      if(scenario==='publication'){eq(x.wire,'correct','wire ref');eq(x.changedIds,[7],'publication changedIds');}
+      if(scenario==='sideEffect'){
+        eq(x.changedIds,[],'viewport changedIds');eq(x.hold,false,'viewport hold');eq(x.wire,undefined,'viewport wire');
+      }
+      if(scenario==='revision')eq(x.revision,0,'revision');
+      eq(pipes[i].queue.pending,0,'drained');pipes[i].queue.close();
+    }
+  }
+  return {policy,readers,checks,passed,failures};
+}
+for(const n of [4,8])for(const p of ['fifo','latest'])
+  console.log({baseline:await test(baseline,p,n),candidate:await test(candidate,p,n)});
+```
+
+Handoff: when integrating the existing closure-owned group coordinator and metadata-only membership intent, capture the admitted command and bind exact generation/revision to it. The newest sequential road proof uses `changed` and `metadataOnly`, while this older queue validates `changedIds`; do not pass that new payload through unchanged without a typed/explicit adapter and rejection of publication fields on pure viewports. For metadata-only publications after a skipped geometry edit, require a contiguous base revision or rebuild/replay before applying intent; current serial proof explicitly requires step=revision+1. Include actual worker tests for mutable queued payload, skipped/incorrect base, copied/shared descriptors and prior retained roots in the existing browser gate, not another competing benchmark. Preserve no-copy semantics for the shared arena and do not add whole-wire structuredClone on the hot path without measuring it.
+
+Consumed the serial bounded immutable delta-pages run 46642949159 (exact head 1d35f527177e7d008ef58dc0f549e34e680a4cf4); all four Node/Bun 10k/100k jobs succeeded and artifacts exist. Serial README already records rejection (all 24 paired command sums lost); no reason to repeat the architecture. Latest real-road metadata membership intent 46721119792 is green but only two Node readers, cache admission disabled and sequential publication; no inference for browser/coalesced delivery. Main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, #99/#100 exact-head CI/docs green (45941945962/45941945916, 45965538073/45965538048), separate holds intact; #101 exact-head CI failure 46454583542 remains tooling scope. No newer worker job or competing production PR. All nine branch workflow triggers inspected; Markdown-only change on non-PR proof branch triggers none. No new CI, code, merge or publication.
