@@ -74,7 +74,7 @@ function requests(n,step,w){
     }
   }
   // Vary batch order per revision, same order across all arms.
-  const shift=(step*7+w*3)%out.length;
+  const shift=(step*7)%out.length;
   return out.slice(shift).concat(out.slice(0,shift));
 }
 function editPlan(oracle,step,n){
@@ -111,7 +111,7 @@ if(!isMainThread){
     const root=schema.buildPacked(rows),next=schema.edit(root,{remove:[7],upsert:[[8,{...rows[8],roadName:'道路/🛣️',speedLimit:25}]]},true,undefined,true);
     const reinsert=schema.edit(next,{remove:[],upsert:[[7,{...rows[7],roadName:null}]]},true,undefined,true);
     const packed=schema.repack(reinsert,true);
-    for(const snapshot of [root,next,reinsert,packed,await schema.attach(schema.wire(root)),await schema.attach(schema.wire(packed))]){
+    for(const snapshot of [root,next,reinsert,packed,await schema.attach(structuredClone(schema.wire(root))),await schema.attach(structuredClone(schema.wire(packed)))]){
       const ids=[8,7,-1,63,8,0,69,7,1,32];
       const expected=ids.map(k=>select(snapshot,k));
       for(const sorted of [false,true]){
@@ -146,6 +146,7 @@ if(!isMainThread){
       });
     }
     const events=[],publications=[],profiles=[];let coldMs;
+    const seen=workers.map(()=>new Set());
     let sampledRss=process.memoryUsage.rss();
     try{
       for(let step=0;step<4;step++){
@@ -157,13 +158,14 @@ if(!isMainThread){
         for(let i=0;i<lists[0].length;i++){
           // Each reader independently checks a distinct ordered request list.
           const qs=lists.map(x=>x[i]);
+          const coverage=qs.map((q,j)=>{let hits=0,previousHits=0;for(const k of q.ids){if(oracle.has(k)){hits++;if(seen[j].has(k))previousHits++;seen[j].add(k);}}return {hits,previousHits};});
           for(let repeat=0;repeat<2;repeat++){
             const begin=performance.now();
             const answers=await Promise.all(workers.map((w,j)=>ask(w,{kind:'query',ids:qs[j].ids})));
             const wallMs=performance.now()-begin;
             for(let j=0;j<answers.length;j++)assert.deepEqual(answers[j].values,qs[j].ids.map(k=>projection(oracle.get(k))));
             if(coldMs===undefined)coldMs=performance.now()-start;
-            events.push({step,repeat,wallMs,readers:answers.map((x,j)=>({kind:qs[j].kind,count:qs[j].count,serviceMs:x.serviceMs}))});
+            events.push({step,repeat,wallMs,readers:answers.map((x,j)=>({kind:qs[j].kind,count:qs[j].count,serviceMs:x.serviceMs,...coverage[j]}))});
             sampledRss=Math.max(sampledRss,process.memoryUsage.rss());
           }
         }
