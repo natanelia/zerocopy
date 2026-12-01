@@ -250,7 +250,24 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     // Validate all user inputs and key collisions before allocating.
     const seen=new Set(),deletions=[],updates=[];
     for(const id of remove){const k=keyOf(id),i=lookup(s,id);if(i===undefined||seen.has(k))throw Error('invalid deletion');seen.add(k);deletions.push([k,i]);}
-    for(const [id,row] of upsert){const k=checkRow(id,row);if(seen.has(k))throw Error('duplicate operation');seen.add(k);updates.push([k,lookup(s,id),row]);}
+    if(profile?.splitValidation){
+      // Diagnostic only: separate identical checks from slot lookup. No trust
+      // bypass or changed persistent write plan. The caller pays prewarming.
+      mark('deletionLookupMs');
+      const validated=[];
+      for(const [id,row] of upsert){
+        const k=checkRow(id,row);
+        if(seen.has(k))throw Error('duplicate operation');
+        seen.add(k);validated.push([id,k,row]);
+      }
+      mark('ownedRowValidationMs');
+      if(profile.splitValidation==='warm')for(const [id] of validated)lookup(s,id);
+      mark('prewarmMs');
+      for(const [id,k,row] of validated)updates.push([k,lookup(s,id),row]);
+      mark('upsertLookupMs');
+    }else{
+      for(const [id,row] of upsert){const k=checkRow(id,row);if(seen.has(k))throw Error('duplicate operation');seen.add(k);updates.push([k,lookup(s,id),row]);}
+    }
     // Proof only: reuse slots deleted in this transaction, never from a mutable
     // global free list. Old roots retain their original values via persistent lists.
     const reused=new Set();
