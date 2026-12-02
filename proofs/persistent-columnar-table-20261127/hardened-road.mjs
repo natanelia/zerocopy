@@ -188,7 +188,7 @@ if(!isMainThread){
         assert(indexIntentArm(arm)&&m.wire&&m.changed.length>0);
         for(const id of m.changed)if(index.cache.delete(id))invalidatedCached++;
       }else if(spatialMode){
-        const refresh=spatialEquivalenceMode?refreshSpatialMembershipEquivalent:refreshSpatialMembership;
+        const refresh=equivalentArm(arm)?refreshSpatialMembershipEquivalent:refreshSpatialMembership;
         membershipProfile=refresh(index,m.changed,id=>(projectedArm(arm)?t.spatial:t.get)(current,id));
         invalidatedCached=membershipProfile.invalidatedCached??0;
       }else for(const id of m.changed){const r=t.get(current,id);if(r)index.upsert(r);else index.remove(id);}
@@ -264,11 +264,11 @@ if(!isMainThread){
         const verifiedStart=performance.now();apply(oracle,batch);
         for(let j=0;j<2;j++){
           const r=replies[j],q=queries[j];assert.equal(r.step,step);
-          if(spatialEquivalenceMode&&step>0){
+          if(equivalentArm(arm)&&step>0){
             assert(r.membershipProfile);
             assert.equal(r.membershipUpdates,r.membershipProfile.upserted+r.membershipProfile.removed);
             assert.equal(r.membershipProfile.equivalent+r.membershipProfile.upserted+r.membershipProfile.removed,changed.length);
-          }else if(spatialEquivalenceMode)assert.equal(r.membershipUpdates,0);
+          }else if(equivalentArm(arm))assert.equal(r.membershipUpdates,0);
           else assert.equal(r.membershipUpdates,step===0||metadataOnly?0:changed.length);
           assert.deepEqual({visible:r.visible,points:r.points,full:r.full},resultFromOracle(oracle,q.q,q.ids,q.target));
         }
@@ -300,7 +300,7 @@ if(!isMainThread){
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
     const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',spatialEquivalenceMode=args[2]==='spatial-equivalence',ownedMode=args[2]==='owned-validation',rangePlanMode=args[2]==='range-plan'||ownedMode;
-    const arms=spatialEquivalenceMode?['hardened-patch-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-index-intent-projected-equivalent','hardened-patch-aa-index-intent-projected-equivalent']:ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    const arms=spatialEquivalenceMode?['hardened-patch-projected','hardened-patch-aa-projected','hardened-patch-projected-equivalent','hardened-patch-aa-projected-equivalent']:ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||spatialEquivalenceMode||rangePlanMode)assert(n===100000&&scenario==='sparse');
     // Five cyclic orders and their reverses: each arm twice in each position.
