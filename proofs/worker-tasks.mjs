@@ -318,3 +318,13 @@ test('AbortSignal and timeout interrupt synchronous worker loops through a share
   assert.ok(second.iterations < limit);
   worker.off('message', receive);
 });
+
+test('server rejects malformed shared cancellation buffers and keeps the executor usable', { timeout: 2000 }, async t => {
+  const { a, executor } = await fixture(t);
+  a.hook = data => data.kind === 'call' ? { ...data, cancelBuffer: new ArrayBuffer(4) } : data;
+  const pending = executor.run.get('lane', { signal: new AbortController().signal });
+  await assert.rejects(pending, /Invalid worker task cancellation buffer/);
+  await pending.settled;
+  a.hook = undefined;
+  assert.equal(await executor.run.get('lane'), 1);
+});
