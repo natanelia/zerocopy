@@ -7,3 +7,30 @@ Four actual browser readers in Chromium and Firefox (8-reader follow-up only if 
 Accept a complete group only at the current generation and owner revision, immediately on receipt; no renderer or physical GPU. Verify all completed remote tuples against the independent JSON oracle, each final group is actually accepted, useful broad scans complete on all four readers, no cancellation in sparse/useful controls, all publication revisions, no pending work, all retained roots and final index. Record first useful group, final group latency from dispatch and planned deadline, dispatch lag, publication and edit latency, accepted/mixed groups, all remote service and round trips, cancel-to-ack and sampled PSS. Memory includes the oracle and retained diagnostic replies, not exact peak. Twenty-four measured bursts per arm/type/engine, clustered by six independent trials; p95 is descriptive, not a robust population tail estimate. Analyze paired per-trial medians and separate sparse-only/needed-broad regressions; never aggregate away the controls. No claim from test duration.
 
 Existing no-SAB and failure/recovery tests remain separate; this isolated shared-memory performance gate deliberately does not rerun those. Local repository clone failed DNS, so no local WASM/browser run. The generated harness parsed as JavaScript in a nonexecuting syntax check; exact Node syntax and actual WASM/browser qualification are pending the new bounded read-only workflow. No release/deploy, no production PR or merge. #99/#100 hold unchanged; #101 separate tooling lane.
+
+## Completed mixed-arrival browser results — Dec 2 SGT
+
+Exact proof head `1e71e9bbfd117f05a39122849ddbbe677dd10c22`; [workflow run 46593612949](https://github.com/natanelia/zerocopy/actions/runs/46593612949) succeeded in both [Firefox job](https://github.com/natanelia/zerocopy/actions/runs/46593612949/job/142457204184) and [Chromium job](https://github.com/natanelia/zerocopy/actions/runs/46593612949/job/142457204435). Raw artifacts: [Firefox 15462495834](https://github.com/natanelia/zerocopy/actions/runs/46593612949/artifacts/15462495834), [Chromium 15460843925](https://github.com/natanelia/zerocopy/actions/runs/46593612949/artifacts/15460843925).
+
+The run used the pinned 100k TIGER/Line road fixture, four actual browser readers, three arms (drain, identical drain A/A, cooperative cancellation), six measured fresh-browser rounds per arm/engine plus warmup, and 12 bursts per trial: four obsolete-dense, four sparse-only, four useful-dense. Each burst included one real edit/publication. All 18 measured records per engine passed the independent full-result and retained-root checks; each arm completed 288 publications and 312 retained-snapshot checks. The planned 8 ms arrivals and actual dispatch lag were recorded.
+
+**Newest complete group latency / burst settlement (median / nearest-rank p95, ms; 24 bursts per kind):**
+
+| Engine / burst | Drain newest | Cancel newest | Drain settled | Cancel settled |
+|---|---:|---:|---:|---:|
+| Firefox obsolete dense | 225.62 / 243.26 | **0.98 / 13.98** | 289.62 / 309.18 | **64.85 / 78.24** |
+| Chromium obsolete dense | 91.29 / 155.11 | **0.51 / 6.33** | 156.36 / 219.28 | **64.17 / 81.16** |
+| Firefox sparse only | 0.79 / 1.14 | 0.90 / 8.82 | 64.39 / 65.26 | 64.60 / 72.12 |
+| Chromium sparse only | 0.39 / 1.11 | 0.45 / 3.76 | 63.94 / 65.04 | 64.09 / 67.46 |
+| Firefox useful dense | 304.85 / 324.84 | 293.79 / 323.02 | 368.53 / 388.22 | 357.11 / 386.60 |
+| Chromium useful dense | 142.02 / 166.58 | 134.85 / 190.16 | 205.60 / 230.01 | 198.39 / 253.73 |
+
+The paired per-round median ratios (cancel/drain) for obsolete-dense newest latency were 0.0048 Firefox and 0.0062 Chromium (6/6 rounds lower); settled ratios were 0.224 and 0.408 (6/6 lower). The A/A ratios were approximately 1.007/0.966 for newest and 1.006/0.978 for settlement, so the dense cancellation effect is well beyond observed A/A drift.
+
+Sparse-only settlement stayed essentially flat (paired ratios 1.001/1.002). Sparse newest medians were 17.6%/15.1% higher in cancel, but A/A drift was already 13.6%/1.2%; absolute medians stayed below 1 ms. The nearest-rank p95 is descriptive at n=24 and exposes occasional scheduling tails, not a stable population p95. Useful-dense work still completed on all readers; paired settlement ratios were 0.966 Firefox and 0.962 Chromium. Chromium useful-dense p95 was higher in cancel (253.73 vs 230.01 ms), so keep that tail regression visible rather than claiming a universal improvement.
+
+Cancellation aborted 89 Firefox and 86 Chromium obsolete replies, with 2,759 and 2,713 dense blocks visited. It also allowed more later requests to execute: 2,553 vs 2,224 Firefox and 2,542 vs 2,243 Chromium. This is stale-work suppression and latest-result responsiveness, not proof of lower total CPU work. Median cold-to-first-result was 735 vs 741 ms Firefox and 497 vs 489 ms Chromium (no meaningful change). Median sampled process-tree PSS was 1,052 vs 1,092 MiB Firefox and 935 vs 994 MiB Chromium; samples include the independent oracle/diagnostics and are not exact peak or production-only memory.
+
+**Decision:** cooperative cancellation is promising for obsolete broad queries and preserves useful dense completion in this four-reader trace. It does not materially improve sparse-only burst settlement. Do not promote as a universal worker policy from this run.
+
+Remaining gates: eight-reader cancellation under the same mixed trace (the earlier eight-reader sparse-isolation run 46620299542 was cancelled); actual partial-publication failure/reconnect and generation fencing; non-isolated copied fallback; WebKit feasibility. The separate 100k adaptive-cache run 46809873152 now covers 1/4/8 Chromium and 8 Firefox regular editor replay, but it is not cancellation/recovery evidence. No physical GPU/frame timing was measured. No production change, PR, merge, release or deployment.
