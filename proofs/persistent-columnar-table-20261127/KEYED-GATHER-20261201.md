@@ -490,3 +490,49 @@ Additional coverage reconciliation: all 72 measured trials in the later matched 
 **Handoff:** preserve narrow indexed caching and existing dense block/no-insert paths. On the next coordinated adaptive routing gate, add a capacity-aware cached indexed arm for rare predicates. The existing candidates(q) returns a concrete ID array for indexed queries, so use its length and current occupancy as a conservative admission budget (or count actual absent candidates if worth the probe); no extra geometry scan or oracle knowledge needed. For example admit if all candidate misses fit free entries, otherwise bypass admissions; this is an untested policy, not a threshold recommendation. Separate dispatch cost from actual cache admission. Count occupied entries, admissions, evictions, invalidations and hit/miss bytes or sampled RSS/PSS where available; test changing kind, mixed predicates, large variable-length rows, repeated and non-repeated queries, undo/deletion and retained roots. Check that cheap estimates cannot cause an incorrect query or skip validation, preserve existing read/cache lifetime contract. Compare fixed block, fixed indexed no-insert, cached indexed and adaptive, with A/A and realistic one/four/eight-reader mixed cardinalities. Prioritize the serial writer integration and pending browser harness work; do not rerun historical CI or start a competing kernel.
 
 Reproduce by parsing job logs after timestamp delimiter "Z ", retaining complete JSON trial records with round>=0, matching the exact arm suffixes -dense-cached, -dense-noinsert and -dense-cached-control; assert unique round/arm, verified=true, and eight readers. For each event step 84/86 and k=0..3 average readers[k] and readers[k+4]; collect queryProfile.visible, loaded, hits, queryProfile.cacheBefore and cacheSize; pair per-round scanMs averages. For the architecture run use jobs 142023879752/142023880143; sum loaded/hits over queryClass=="viewport", then inspect wide and full-extent separately; max cacheSize over all events/readers. Source: [cache limit](https://github.com/natanelia/zerocopy/blob/03942b53689428e2746184446d56454c4bb93ed8/proofs/persistent-columnar-table-20261127/shared-viewport-grid.mjs), [worker strategy](https://github.com/natanelia/zerocopy/blob/6ac445d1cd04b77f54dfcbd88800e2ca1417fc6f/proofs/persistent-columnar-table-20261127/grid-scale-worker.mjs). No new runtime tests, timings, production code or CI. Live main `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`, active PRs and recent comments checked, #99/#100 exact-head CI and docs successful but existing holds remain; #96 untouched. Latest serial captured-row run 46792370855 completed successfully and is already covered in preceding note. All nine workflow triggers checked on this query branch; this Markdown-only path matches none. No PR, merge, publication or deployment.
+
+## Real-road geometry-window locality attribution — Dec 2 SGT
+
+Consumed the pinned public road input artifact [15339676928](https://github.com/natanelia/zerocopy/actions/runs/46334916503/artifacts/15339676928), source artifact run 46334916503. Verified `roads-100000.json` SHA-256 `f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7` and `roads-10000.json` SHA-256 `ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24`. The 1k case is the first 1,000 rows of the pinned 10k file (prefix digest `8f0506d5fc9f80c7874f39cf558741ea4e0384c844373bd74ea254977f4da2ad`), not an independently acquired sample.
+
+Added reproducible analysis-only script `window-copy-attribution.mjs`. Run from a checkout with the artifact extracted to `road-input/`:
+
+```sh
+node proofs/persistent-columnar-table-20261127/window-copy-attribution.mjs road-input/roads-100000.json
+node proofs/persistent-columnar-table-20261127/window-copy-attribution.mjs road-input/roads-10000.json
+node proofs/persistent-columnar-table-20261127/window-copy-attribution.mjs road-input/roads-10000.json 1000
+```
+
+The script mirrors the current `compileNumericBlockReader.arrayAt` window algorithm in slot order: copy a fixed window when a candidate range falls outside it, or copy an oversized row individually. This is exact logical copy-volume attribution for one full-extent query per kind, not an execution of WASM/SharedList, not physical DRAM traffic, and not a latency or resident-memory measurement.
+
+At 100k rows the packed geometry has 2,356,860 Float64 values (17.981 MiB) and the largest row has 5,880 values. The current 8,192-value window compared with selected smaller windows:
+
+| Kind | Matching rows | 8,192 window: copies / values / MiB | Smaller window: copies / values / MiB | Logical values avoided |
+|---:|---:|---:|---:|---:|
+| 0 | 229 | 90 / 737,280 / 5.625 | 256: 188 / 110,902 / 0.846 | 84.96% |
+| 1 | 502 | 144 / 1,179,648 / 9.000 | 256: 349 / 119,270 / 0.910 | 89.89% |
+| 3 | 7,362 | 273 / 2,235,410 / 17.055 | 1,024: 1,617 / 1,656,854 / 12.641 | 25.88% |
+| 2 | 91,907 | 288 / 2,356,906 / 17.982 | 8,192: unchanged | 0% |
+
+The smaller windows increase copy calls: 2.09x for kind 0, 2.42x for kind 1 and 5.92x for kind 3. At 100k, 256-value windows also take the oversized-row path for 94 kind-0 rows, 55 kind-1 rows and 22 kind-3 rows. The 1,024-value kind-3 window still has six oversized rows. These allocations and extra calls may erase the byte-copy benefit; they must be measured, not assumed away.
+
+The 10k fixture shows the same selective opportunity for kinds 0/1 (78.58%/93.62% fewer logical values with a 256 window) and kind 3 (24.97% fewer with 1,024), while the common kind 2 remains best at 8,192. The 1k prefix is a useful counterexample: kind 2 has 709 matches but only two 8,192 windows; a 256 window copies 2.3% more values and makes 30x as many calls. Kind 3 has only 289 matches; 256 reduces values 15.77% but makes 24x as many calls. A fixed threshold on result count alone is therefore not a safe adaptive policy.
+
+**Actionable hypothesis:** for broad full-extent validation, choose geometry coalescing from observed offset locality (or a conservative query-local estimate), not geographic area or result count alone. Keep sparse viewport queries on the indexed path. The next bounded read proof, after the serial writer gate and active worker compatibility gate clear, should sweep 256/512/1,024/2,048/4,096/8,192 windows against the unchanged 8,192 baseline, with A/A, exact output tuples, 1k/10k/100k real roads, four/eight actual readers, and matched JSON `valuesView`, native Map, numeric-list and columnar direct-scan controls. Record cold attach, first useful answer, median/p95 service and wall time, copy calls/values, scratch allocation, and sampled PSS separately. Do not promote a policy from this static analysis.
+
+## Cross-lane fixed-arrival query responsiveness — Dec 2 SGT
+
+Consumed completed [run 46812829775](https://github.com/natanelia/zerocopy/actions/runs/46812829775), exact proof head `d8be506b3ab7e40df683bf24b7f1b7e4822e7d21`, using [Firefox artifact 15574103016](https://github.com/natanelia/zerocopy/actions/runs/46812829775/artifacts/15574103016) and [Chromium artifact 15574510746](https://github.com/natanelia/zerocopy/actions/runs/46812829775/artifacts/15574510746). Both eight-reader browser jobs passed on the pinned 100k real-road fixture. Each engine had six balanced rounds per arm, 12 bursts of nine requests at an 8ms planned cadence, and an edit at request four. All 624 retained-snapshot checks per arm and engine reported verified.
+
+For the deliberately obsolete broad-query burst, median first useful answer was:
+
+| Engine | Drain | Cancel | Drain A/A |
+|---|---:|---:|---:|
+| Firefox | 353.26 ms | 22.60 ms | 342.77 ms |
+| Chromium | 327.46 ms | 19.35 ms | 330.08 ms |
+
+The newest request itself completed in 289.56/1.19/277.34 ms on Firefox and 262.76/1.35/263.91 ms on Chromium (drain/cancel/A/A). Cancellation acknowledgement medians were 1.98 ms and 1.71 ms; 179 Firefox and 185 Chromium obsolete queries were cancelled, with no partial results. Sparse-only controls had roughly 0.9–1.2 ms newest-query service and no cancellations. Useful dense work was not accelerated: newest useful-dense medians remained 276–367 ms across arms.
+
+This is an application-level stale-query cancellation result, not a storage-kernel speedup or a rendering/GPU measurement. It shows that obsolete work can dominate time to the next actionable result, while a genuinely useful dense query remains expensive. The worker lane owns cancellation integration and the pending WebKit compatibility run [46821841973](https://github.com/natanelia/zerocopy/actions/runs/46821841973); do not duplicate its browser qualification.
+
+Live main was rechecked at `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`. #99 and #100 exact-head CI/Docs remain green, but their independent proof/publication holds remain; #101's tooling CI failure is unrelated. #96 remains untouched. This update changes only the query proof note and analysis script; the existing workflow triggers only on its own YAML path, so no CI was launched.
