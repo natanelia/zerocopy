@@ -37,7 +37,7 @@ function record(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
   return value;
 }
-export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,onEditPhase,denseBuild=false,splitValidation,singlePassRanges=false,capturedValidation=false}={}){
+export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,onEditPhase,denseBuild=false,splitValidation,singlePassRanges=false,capturedValidation=false,directCapture=false}={}){
   const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
   // Membership is private, weak, and assigned only after all descriptor,
   // shape, finite-value and Unicode checks have produced an owned row.
@@ -65,10 +65,19 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
   function row(input){
     record(input);
     if(Object.keys(input).length!==fields.length)throw TypeError('row shape');
-    return Object.fromEntries(fields.map(([name,type])=>{
+    if(!directCapture)return Object.fromEntries(fields.map(([name,type])=>{
       const v=ownValue(input,name);
       return [name,name==='id'?identity(v):value(type,v)];
     }));
+    // Proof-only alternative: retain the exact descriptor/value checks while
+    // avoiding per-field entry arrays. The null prototype prevents inherited
+    // setters; this object remains private to the storage boundary.
+    const out=Object.create(null);
+    for(const [name,type] of fields){
+      const v=ownValue(input,name);
+      out[name]=name==='id'?identity(v):value(type,v);
+    }
+    return out;
   }
   // Experimental owned column ingress. Capture each external property once
   // using the same descriptor, shape, Unicode and finite-value checks as row().
