@@ -3,9 +3,11 @@ on:
   push:
     branches:
       - proof/paged-columnar-table-20261202
+      - proof/paged-columnar-browser-20261203
     paths:
       - .github/workflows/paged-columnar-table-proof.yml
       - proofs/paged-columnar-table-20261202/**
+      - proofs/paged-columnar-browser-20261203/**
       - proofs/persistent-columnar-table-20261127/table-paged*.mjs
       - proofs/persistent-columnar-table-20261127/table-paged*.test.mjs
 permissions:
@@ -13,6 +15,7 @@ permissions:
   actions: read
 jobs:
   screen:
+    if: github.ref_name == 'proof/paged-columnar-table-20261202'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -30,9 +33,9 @@ jobs:
           git fetch --no-tags origin main
           test "$(git rev-parse origin/main)" = 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
           changed="$(git diff --name-only origin/main...HEAD)"
-          unexpected="$(printf '%s\n' "$changed" | grep -Ev '^(proofs/|\.github/workflows/)' || true)"
+          unexpected="$(printf '%s\\n' "$changed" | grep -Ev '^(proofs/|\\.github/workflows/)' || true)"
           if [ -n "$unexpected" ]; then
-            printf 'Unexpected non-proof files in benchmark branch:\n%s\n' "$unexpected"
+            printf 'Unexpected non-proof files in benchmark branch:\\n%s\\n' "$unexpected"
             exit 1
           fi
       - uses: actions/setup-node@v4
@@ -76,5 +79,72 @@ jobs:
           path: |
             paged-results-${{ matrix.size }}.json
             paged-results-${{ matrix.size }}-summary.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  browser:
+    if: github.ref_name == 'proof/paged-columnar-browser-20261203'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            readers: 4
+          - engine: chromium
+            readers: 8
+          - engine: firefox
+            readers: 4
+          - engine: firefox
+            readers: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin current main and reject runtime-source drift
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          test "$(git rev-parse origin/main)" = 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
+          changed="$(git diff --name-only origin/main...HEAD)"
+          unexpected="$(printf '%s\\n' "$changed" | grep -Ev '^(proofs/|\\.github/workflows/)' || true)"
+          if [ -n "$unexpected" ]; then
+            printf 'Unexpected non-proof files in browser proof branch:\\n%s\\n' "$unexpected"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: ./.github/actions/setup-rust
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned public road input
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          242425987631ce0edb0a41d447e73e6dca31432a9168f322fb55c1d00cf34871  tl_2025_06037_roads.zip
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-100000.json
+          HASHES
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Install bounded browser engines
+        run: bunx playwright install --with-deps chromium firefox
+      - name: Four/eight-reader browser qualification
+        run: node proofs/paged-columnar-browser-20261203/browser.mjs paged-browser-${{ matrix.engine }}-${{ matrix.readers }}.json ${{ matrix.engine }} ${{ matrix.readers }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paged-columnar-browser-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
+          path: paged-browser-${{ matrix.engine }}-${{ matrix.readers }}.json
           retention-days: 30
           if-no-files-found: warn
