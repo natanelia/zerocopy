@@ -10,7 +10,7 @@ import {bounds,mixedMatches,validateMixed,key} from './lane-fixture.mjs';
 
 const definition={id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'};
 const row=(id,xy,{active=true,kind=0,reviewed=false,speedLimit=30}={})=>({
-  id,kind,active,...bounds(xy),xy,roadName:'道路',speedLimit,reviewed,connections:[1,null===null?2:3],
+  id,kind,active,...bounds(xy),xy,roadName:'道路',speedLimit,reviewed,connections:[1,2],
 });
 const initial=[
   row(0,[0,0,5,5,10,10]),
@@ -52,7 +52,7 @@ for(const mode of ['json','columnar'])test('equivalent spatial refresh preserves
   const metadata={...oracle.get(0),reviewed:true,speedLimit:60};
   root=edit(root,{upsert:[[0,metadata]]});oracle.set(0,metadata);
   const metaStats=refresh([0]);
-  assert.deepEqual(metaStats,{...metaStats,equivalent:1,upserted:0,removed:0,invalidatedCached:1});
+  assert.equal(metaStats.equivalent,1);assert.equal(metaStats.upserted,0);assert.equal(metaStats.removed,0);assert.equal(metaStats.invalidatedCached,1);
   assert.equal(index.shadow.size,0);assert.equal(index.rows.size,0);assert.equal(index.cache.has(0),false);
   const reviewedQuery={...q0,reviewedOnly:true,minimumSpeed:50};
   assert.deepEqual(runQuery(reviewedQuery).map(r=>r[0]),[0]);
