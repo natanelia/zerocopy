@@ -48,9 +48,10 @@ test('grouped bounds preserve row shape, queries, retained roots and attachments
   assert.equal(get(next,4),undefined);
 });
 test('bounds input is strict and schema identity is isolated',async()=>{
+  const missingTop={...rows[0]};
+  delete missingTop.top;
   const invalid=[{...rows[0],left:NaN},{...rows[0],right:Infinity},{...rows[0],top:'1'},
-    {...rows[0],left:rows[0].left,bottom:rows[0].bottom,right:rows[0].right},
-    {...rows[0],extra:true}];
+    missingTop,{...rows[0],extra:true}];
   for(const row of invalid)assert.throws(()=>build([row]));
   assert.throws(()=>edit(build(rows),{remove:[],upsert:[[0,{...rows[0],bottom:NaN}]]}));
   assert.throws(()=>edit(build(rows),{remove:[],upsert:[[999,rows[0]]]}),/identity|invalid/);
