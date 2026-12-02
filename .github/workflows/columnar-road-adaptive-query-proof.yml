@@ -2,7 +2,15 @@ name: Adaptive columnar query routing qualification (proof only)
 on:
   push:
     branches: [proof/columnar-adaptive-query-route-20261202]
-    paths: ['.github/workflows/columnar-road-adaptive-query-proof.yml']
+    paths:
+      - .github/workflows/columnar-road-adaptive-query-proof.yml
+      - proofs/persistent-columnar-table-20261127/shared-viewport-grid.mjs
+      - proofs/persistent-columnar-table-20261127/shared-grid-typed-builder.mjs
+      - proofs/persistent-columnar-table-20261127/grid-scale-worker.mjs
+      - proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs
+      - proofs/persistent-columnar-table-20261127/adaptive-query-route.mjs
+      - proofs/persistent-columnar-table-20261127/adaptive-query-route.test.mjs
+      - proofs/persistent-columnar-table-20261127/ADAPTIVE-QUERY-ROUTE-20261202.md
 permissions:
   contents: read
   actions: read
