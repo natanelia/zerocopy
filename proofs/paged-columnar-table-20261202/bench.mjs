@@ -6,13 +6,31 @@ import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
-import { SharedMap, SharedList, getWorkerData, initWorker } from '../../dist/shared.js';
+import { SharedMap, SharedList, JsonView, getWorkerData, initWorker } from '../../dist/shared.js';
 import { ColumnTable, openPublisher, openReader } from '../persistent-columnar-table-20261127/table-paged-runs.mjs';
+// Proof-only copy of PR #100's valuesView() implementation at
+// 172839f20b24392d96ba21723fd300efa2e5ee8b. The runtime under test remains main.
+if (typeof SharedMap.prototype.valuesView !== 'function') {
+  Object.defineProperty(SharedMap.prototype, 'valuesView', {
+    configurable: true,
+    value: function* valuesView() {
+      if (this.valueType !== 'object') throw new TypeError('JSON views require an object map');
+      if (!this.root) return;
+      const a = this.arena, view = a.dv;
+      for (const leaf of a.leaves(this.root)) {
+        const start = leaf + 16 + view.getUint32(leaf + 8, true);
+        yield new JsonView(a, start, view.getUint32(leaf + 12, true));
+      }
+    },
+  });
+}
+
 
 const FIELDS = ['left', 'bottom', 'right', 'top', 'kind', 'active'];
 const SCHEMA = { left: 'float64', bottom: 'float64', right: 'float64', top: 'float64', kind: 'uint8', active: 'boolean' };
 const key = i => 'road/' + i;
 const isJSON = mode => mode.startsWith('json');
+const isJsonValues = mode => mode.startsWith('json-values');
 const isLists = mode => mode.startsWith('lists');
 const isPaged = mode => mode.startsWith('paged-');
 const isNative = mode => mode === 'native';
@@ -107,7 +125,11 @@ function scan(mode, state, query, n) {
     if (right < query.minX || left > query.maxX || top < query.minY || bottom > query.maxY) return;
     count++; total += kind;
   };
-  if (isJSON(mode)) {
+  if (isJsonValues(mode)) {
+    for (const v of state.map.valuesView()) {
+      test(v.get('left'), v.get('bottom'), v.get('right'), v.get('top'), v.get('kind'), v.get('active'));
+    }
+  } else if (isJSON(mode)) {
     for (const k of state.map.keys()) {
       const v = state.map.getView(k);
       test(v.get('left'), v.get('bottom'), v.get('right'), v.get('top'), v.get('kind'), v.get('active'));
@@ -315,12 +337,14 @@ async function runCase(mode, n) {
     const workerStartupMs = workerCreateMs + initial.workerWallMs;
     phases.push({
       name: 'first', ...initial, workerCreateMs, ownerInputMs: 0, ownerMutationMs: 0, payloadBuildMs,
+      ownerEndToEndMs: workerCreateMs + payloadBuildMs + initial.workerWallMs,
       footprint: footprint(mode, currentOwner, currentPayload.data || { arenas: [] }),
       peakRSSKiB: process.resourceUsage().maxRSS,
     });
     const warm = await queryWorkers(workers, mode, rows, queries, ids, 'query');
     phases.push({
       name: 'warm', ...warm, ownerInputMs: 0, ownerMutationMs: 0, payloadBuildMs: 0,
+      ownerEndToEndMs: warm.workerWallMs,
       footprint: footprint(mode, currentOwner, currentPayload.data || { arenas: [] }),
       peakRSSKiB: process.resourceUsage().maxRSS,
     });
@@ -342,6 +366,7 @@ async function runCase(mode, n) {
       retainedRows.push(rows.slice());
       phases.push({
         name, ...result, inputRows, ownerInputMs, ownerMutationMs, payloadBuildMs,
+        ownerEndToEndMs: ownerInputMs + ownerMutationMs + payloadBuildMs + result.workerWallMs,
         footprint: footprint(mode, currentOwner, updatePayload.data || { arenas: [] }),
         peakRSSKiB: process.resourceUsage().maxRSS,
       });
@@ -420,13 +445,13 @@ if (!isMainThread) {
 } else {
   const [output = 'paged-results.json', roundArg = '6', sizeArg = '100000'] = process.argv.slice(2);
   const rounds = Number(roundArg), sizes = sizeArg.split(',').map(Number);
-  const modes = ['json', 'json-aa', 'lists', 'lists-aa', 'native', 'paged-256', 'paged-1024', 'paged-4096'];
+  const modes = ['json', 'json-aa', 'json-values', 'json-values-aa', 'lists', 'lists-aa', 'native', 'paged-256', 'paged-1024', 'paged-4096'];
   const report = {
     node: process.version, cpu: cpus()[0]?.model, rounds, sizes, modes,
     base: '84ad23a76ee197f45cbc7316017f28b5bbe93d6c',
-    candidate: 'proof/persistent-columnar-table-20261127: table-paged-runs.mjs', candidateHead: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    candidate: 'paged table vs SharedList and pinned PR #100 valuesView JSON scan control', candidateHead: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     fixture: '2025 TIGER/Line Los Angeles County road centerlines; six scalar fields only',
-    note: 'Two real Node workers. Native Map clones immutable snapshots on every publication. JSON and SharedList use current main runtime and getWorkerData/initWorker. Paged table uses its separate shared memory and root-only revision publication. Arena used-prefix bytes are allocation prefixes, not live bytes or RSS. RSS is process high-water, not exact peak. Six measured rounds plus one excluded warmup; nearest-rank p95 with six samples is the maximum and is descriptive, not a stable tail estimate.',
+    note: 'Two real Node workers. json-values and json-values-aa install a proof-only SharedMap.prototype.valuesView shim copied from pinned PR #100 head 172839f20b24392d96ba21723fd300efa2e5ee8b; storage and point reads remain current-main JSON/getView. Native Map clones immutable snapshots on every publication. JSON and SharedList use current main runtime and getWorkerData/initWorker. Paged table uses its separate shared memory and root-only revision publication. ownerEndToEndMs includes owner input, mutation, payload construction and worker round trip (plus worker creation on first). Arena used-prefix bytes are allocation prefixes, not live bytes or RSS. RSS is process high-water, not exact peak. Six measured rounds plus one excluded warmup; nearest-rank p95 with six samples is the maximum and is descriptive, not a stable tail estimate.',
     rows: [],
   };
   for (const n of sizes) {
@@ -455,7 +480,7 @@ if (!isMainThread) {
     return a[Math.max(0, Math.ceil(a.length * 0.95) - 1)];
   };
   const phaseNames = ['first', 'warm', 'one-field', 'metadata-only', 'sparse-clustered', 'sparse-multi', 'one-percent', 'dense'];
-  const metricNames = ['workerWallMs', 'maxAttachMs', 'maxScanMs', 'maxPointMs', 'ownerInputMs', 'ownerMutationMs', 'payloadBuildMs', 'peakRSSKiB'];
+  const metricNames = ['workerWallMs', 'ownerEndToEndMs', 'maxAttachMs', 'maxScanMs', 'maxPointMs', 'ownerInputMs', 'ownerMutationMs', 'payloadBuildMs', 'peakRSSKiB'];
   const summary = { base: report.base, candidate: report.candidate, rounds, sizes, metrics: {} };
   for (const n of sizes) {
     summary.metrics[n] = {};
@@ -483,20 +508,31 @@ if (!isMainThread) {
       }
     }
     for (const mode of modes) {
-      const baseline = mode.startsWith('paged-') || mode === 'native' ? 'lists' : mode === 'lists-aa' ? 'lists' : mode === 'json-aa' ? 'json' : null;
-      if (!baseline) continue;
-      for (const phaseName of phaseNames) {
-        const pairs = [];
-        for (let round = 0; round < rounds; round++) {
-          const candidate = report.rows.find(r => r.n === n && r.mode === mode && r.round === round);
-          const control = report.rows.find(r => r.n === n && r.mode === baseline && r.round === round);
-          const a = candidate?.phases.find(p => p.name === phaseName)?.workerWallMs;
-          const b = control?.phases.find(p => p.name === phaseName)?.workerWallMs;
-          if (Number.isFinite(a) && Number.isFinite(b) && b > 0) pairs.push(a / b);
+      const baselines = mode.startsWith('paged-') || mode === 'native' || mode === 'lists-aa' ? ['lists']
+        : mode === 'json-aa' ? ['json']
+        : mode === 'json-values' ? ['json', 'lists']
+        : mode === 'json-values-aa' ? ['json-values']
+        : [];
+      for (const baseline of baselines) {
+        const suffix = baseline === 'json-values' ? 'ValuesView' : baseline[0].toUpperCase() + baseline.slice(1);
+        for (const phaseName of phaseNames) {
+          for (const metric of ['workerWallMs', 'ownerEndToEndMs']) {
+            const pairs = [];
+            for (let round = 0; round < rounds; round++) {
+              const candidate = report.rows.find(r => r.n === n && r.mode === mode && r.round === round);
+              const control = report.rows.find(r => r.n === n && r.mode === baseline && r.round === round);
+              const a = candidate?.phases.find(p => p.name === phaseName)?.[metric];
+              const b = control?.phases.find(p => p.name === phaseName)?.[metric];
+              if (Number.isFinite(a) && Number.isFinite(b) && b > 0) pairs.push(a / b);
+            }
+            if (pairs.length) {
+              const prefix = metric === 'workerWallMs' ? 'pairedWorkerWallRatioTo' : 'pairedOwnerEndToEndRatioTo';
+              summary.metrics[n][mode].phases[phaseName][prefix + suffix] = {
+                median: median(pairs), p95: p95(pairs), wins: pairs.filter(v => v < 1).length, pairs: pairs.length,
+              };
+            }
+          }
         }
-        if (pairs.length) summary.metrics[n][mode].phases[phaseName].pairedWorkerWallRatioToControl = {
-          median: median(pairs), p95: p95(pairs), wins: pairs.filter(v => v < 1).length, pairs: pairs.length,
-        };
       }
     }
   }
