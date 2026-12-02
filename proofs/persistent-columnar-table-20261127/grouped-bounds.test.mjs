@@ -23,7 +23,7 @@ test('grouped bounds preserve row shape, queries, retained roots and attachments
   const nextReader=await attach(clone(wire(next)),oldReader);
   assert.deepEqual(get(nextReader,3),moved);
   assert.deepEqual(get(oldReader,3),rows[3]);
-  assert.throws(()=>edit(nextReader,{remove:[],upsert:[]}),/read-only/);
+  assert.throws(()=>edit(nextReader,{remove:[],upsert:[[3,{...moved,reviewed:!moved.reviewed}]]}),/read-only/);
   const copied=await attach(wire(next,{copy:true}));
   assert.deepEqual(get(copied,100),fresh);
   assert.deepEqual(get(oldReader,4),rows[4]);
@@ -53,6 +53,7 @@ test('bounds input is strict and schema identity is isolated',async()=>{
     {...rows[0],extra:true}];
   for(const row of invalid)assert.throws(()=>build([row]));
   assert.throws(()=>edit(build(rows),{remove:[],upsert:[[0,{...rows[0],bottom:NaN}]]}));
+  assert.throws(()=>edit(build(rows),{remove:[],upsert:[[999,rows[0]]]}),/identity|invalid/);
   const good=build(rows);
   const bad=clone(wire(good));bad.signature='different-layout';
   await assert.rejects(attach(bad),/schema mismatch/);
