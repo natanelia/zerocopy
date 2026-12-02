@@ -36,6 +36,7 @@ self.onmessage=async ({data:m})=>{
       current=await attach(m.mode,m.wire,current,attachProfile);revision=m.revision;
     }else if(!current||revision!==m.revision)throw Error('stale reader');
     const attached=performance.now();
+    const cacheInvalidationsBefore=index?.cacheInvalidations??0;
     if(m.indexed){
       if(!index){
         if(m.sharedGrid!==undefined){
@@ -51,6 +52,7 @@ self.onmessage=async ({data:m})=>{
       }
       else if(m.wire){for(const id of m.changedIds){const row=get(m.mode,current,id);if(row===undefined)index.remove(id);else index.upsert(Object.fromEntries(spatialFields.map(f=>[f,row[f]])));}}
     }
+    const cacheInvalidationsAfter=index?.cacheInvalidations??0;
     const indexed=performance.now();
     if(m.hold)held.set(m.step,current);
     const points=m.ids.map(id=>pointMetadata(m.mode,current,id,'selective'));
@@ -59,14 +61,16 @@ self.onmessage=async ({data:m})=>{
     let result=null,visible=null,queryProfile=null;
     if(m.query){
       if(m.denseStrategy!==undefined){
-        if(!index||!['cached','noinsert','columnscan','blockscan'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
-        queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size};
+        if(!index||!['cached','noinsert','columnscan','blockscan','adaptive'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
+        queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size,cacheInvalidationsBefore:cacheInvalidationsAfter};
         if(m.denseStrategy==='columnscan'||m.denseStrategy==='blockscan'){
           const t=performance.now();visible=m.denseStrategy==='blockscan'?scanMixedBlocks(m.mode,current,m.query,queryProfile):scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
         }else{
-          result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:m.denseStrategy==='cached',profile:queryProfile});visible=result.visible;
+          result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:m.denseStrategy==='adaptive'?'if-fits':m.denseStrategy==='cached',profile:queryProfile});visible=result.visible;
         }
         queryProfile.cacheAfter=index.cache.size;queryProfile.visible=visible.length;
+        queryProfile.cacheInvalidationsAfter=index.cacheInvalidations;
+        queryProfile.cacheInvalidationsStep=cacheInvalidationsAfter-cacheInvalidationsBefore;
       }else{
         result=index?index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed):null;
         visible=result?result.visible:scan(m.mode,current,m.query);
@@ -75,7 +79,7 @@ self.onmessage=async ({data:m})=>{
     const scanEnd=performance.now();
     request=m.step;
     const reply={step:request,revision,points,selected,visible,size:size(m.mode,current),
-      attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rowCount??0,indexCells:index?.cellCount??0,cacheSize:index?.cache.size??0,shadowSize:index?.shadow?.size??0,overlayRows:index instanceof SharedBaseViewportIndex?index.rows.size:null,loaded:result?.loaded??null,hits:result?.hits??null,queryProfile};
+      attachProfile,attachMs:attached-a,indexMs:indexed-attached,pointMs:pointEnd-indexed,scanMs:scanEnd-pointEnd,indexRows:index?.rowCount??0,indexCells:index?.cellCount??0,cacheSize:index?.cache.size??0,cacheInvalidations:index?.cacheInvalidations??0,cacheInvalidationsStep:cacheInvalidationsAfter-cacheInvalidationsBefore,shadowSize:index?.shadow?.size??0,overlayRows:index instanceof SharedBaseViewportIndex?index.rows.size:null,loaded:result?.loaded??null,hits:result?.hits??null,queryProfile};
     if(m.denseWire===true){
       if(m.denseStrategy!=='blockscan'||!Array.isArray(visible))throw Error('invalid dense result wire request');
       const t=performance.now(),wire=packValidationRows(visible);
