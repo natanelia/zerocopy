@@ -256,3 +256,40 @@ Read behavior also exposes the layout tradeoff: one-column scans were 2.90× slo
 A narrower future hypothesis is to group only fields whose updates are strongly correlated, while keeping frequently selected or independently edited columns separate. Do not start that experiment here: it is the same grouping mechanism and should be selected by the serial maintainer only after deriving field co-mutation and query-projection frequencies from the real road trace. If selected, require exact schema semantics, per-field read controls, sparse/clustered/dense edits, retained/forked/attached roots, real 4/8-worker Node and browser qualification, and both arena accounting and sampled process memory. No production integration is justified by this screen.
 
 No runtime code, workflow, PR, release, merge, deployment or publication changed in this lane.
+
+
+## Packed Boolean integration handoff — Dec 1 SGT
+
+Consumed the serial owner's existing [integrated inventory run 46558657950](https://github.com/natanelia/zerocopy/actions/runs/46558657950), exact head `b3555f35dcdbee4a3f680428fb9db1b586f3d7ba`. All four Node/Bun × 10k/100k jobs succeeded. The Node 10k job ran 29/29 schema/boundary contract tests; each configuration produced four balanced fresh-process rounds, two actual worker threads, eight edits and full retained-root checks (64 records, 512 edits, 576 publications, 384 full-root checks). Synthetic structured inventory, not road data or a customer trace. Raw artifacts: [Node 10k](https://github.com/natanelia/zerocopy/actions/runs/46558657950/artifacts/15445250381), [Bun 10k](https://github.com/natanelia/zerocopy/actions/runs/46558657950/artifacts/15445075643), [Node 100k](https://github.com/natanelia/zerocopy/actions/runs/46558657950/artifacts/15445525117), [Bun 100k](https://github.com/natanelia/zerocopy/actions/runs/46558657950/artifacts/15443334661).
+
+The packed arm isolates the 3-flag representation inside the same hardened snapshot boundary. Relative to the un-packed boundary, it lowers final arena used prefix by about 10% in all four configurations (2.765 → 2.481 MiB at 10k; 25.635 → 23.105 MiB at 100k) and lowers the eight-command sum by 1.4–8.5%. This confirms the component screen transfers into the full schema, but only as a modest within-schema improvement.
+
+It still does **not** make the schema a general win over the pinned JSON `getView` control. Paired packed/JSON ratios (Node 10k, Bun 10k, Node 100k, Bun 100k): cold attach-to-first-answer 1.55× / 1.70× / 2.45× / 2.02×; eight-command sum 0.874× / 1.206× / 0.872× / 1.409×; final arena prefix 1.193× / 1.193× / 1.142× / 1.142×; sampled RSS 1.075× / 1.083× / 1.199× / 0.999×. JSON A/A cold and command ratios stayed near 1.0. Four rounds are insufficient for a useful p95 claim. The 100k Node command sum improves 13%, but cold startup is 2.45× and sampled RSS is 20% higher; 100k Bun's command sum is 41% slower. The isolated 100k flag component had reduced its own 1% edit allocation 76.3% and dense allocation 96.7%, but that local saving is not representative of total schema storage.
+
+**Decision:** retain packed flags only as an opt-in experimental format with a distinct schema identity. Do not promote the whole schema or packed flags as a default based on this evidence; do not repeat the component screen or this inventory matrix. The remaining storage overhead and cold construction dominate the short-record workload. Real-road/geometry qualification remains a separate workload and must not be inferred from synthetic inventory.
+
+## Arena-generation and retained-reader copy budget — Dec 2 SGT
+
+Resumed the existing proof-only [arena generation workflow](https://github.com/natanelia/zerocopy/actions/runs/46888596629), exact tested head `000284e80108590d96e7b2b255d495cf8396aa10`. The workflow verified the runtime diff against main was empty, pinned the 100k real Los Angeles County road input, built WASM/browser artifacts, passed existing schema/worker transport contracts, ran 21 fresh-process trials, audited all result rows and uploaded [raw results artifact 15608269879](https://github.com/natanelia/zerocopy/actions/runs/46888596629/artifacts/15608269879). All steps passed. Four readers used four rounds per mode; eight readers used three rounds per mode. Modes were shared, copied and copied-then-transferred. Each trial retained the owner plus four roots (initial + three revisions) in every reader, exercised sparse same-length geometry edits, variable-length geometry with delete/append, and dense metadata changes, and deliberately held the first acknowledgement while two revisions queued. The final audit verified 84 owner roots and 480 reader roots, all digests, no session errors, exact copy-byte reconciliation and bounded in-flight accounting.
+
+Median total unique backing capacity (owner plus independent reader backings where applicable):
+- Four readers: shared 42.44 MiB; copy and transfer 684.69 MiB (16.13× shared).
+- Eight readers: shared 42.44 MiB; copy and transfer 1,326.94 MiB (31.27× shared).
+
+Copy/transfer generated 641.09 MiB of wire copies at four readers and 1,282.17 MiB at eight; all remained retained because the four roots were intentionally held. With the first acknowledgement held, aggregate in-flight copy payload reached 169.26 MiB / 338.52 MiB. Shared mode generated zero wire copies. For shared mode, aggregate reader-referenced capacity is reported separately (170 MiB / 339 MiB); it is **not** additional physical backing because those readers reference the same owner memories.
+
+Median of each trial's 10 ms sampled process-memory maxima (MiB; not exact peak):
+| Readers | Mode | Sampled PSS | Sampled RSS |
+|---:|---|---:|---:|
+| 4 | shared | 619.17 | 651.09 |
+| 4 | copy | 1,545.39 | 1,582.29 |
+| 4 | transfer | 1,541.95 | 1,603.86 |
+| 8 | shared | 856.18 | 893.09 |
+| 8 | copy | 2,749.65 | 2,777.30 |
+| 8 | transfer | 2,731.96 | 2,753.55 |
+
+Shared mode reduced sampled PSS by about 60% with four readers and 69% with eight versus both copy paths; sampled RSS fell about 59% and 68%. These are process-wide Node worker-thread measurements including the owner and verification workload, not per-worker or browser process-tree measurements. Arena capacity/used-prefix, sampled PSS and sampled RSS remain separate metrics.
+
+Transfer avoids structured-clone copying after the owner has created the copy, but it does not avoid that copy or reduce retained backing capacity: transfer and copy have identical wire-copy bytes and retained capacity. It improved median connect time by ~31% with four readers and ~32% with eight; the held-ack second-drain median was ~50% faster in both configurations. These timing medians use only three/four rounds and are not p95 evidence. Transfer is therefore a possible CPU/latency improvement for the copy fallback, not a memory solution.
+
+**Decision and handoff:** keep shared immutable arena generations as the preferred multi-reader path. If a copy fallback is unavoidable, transfer the copied buffers to avoid an extra structured-clone copy, but budget for the full retained copies and bounded in-flight queue. The proof deliberately retains four historical roots; applications that release older roots may use less memory, but must not release a generation while a reader can still reference it. This is Node worker-thread evidence; browser DedicatedWorker qualification remains the separate Chromium/Firefox run 46874677865. No runtime changes, production PR, merge, release or deployment were made by this lane.
