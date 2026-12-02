@@ -256,8 +256,8 @@ async function runScenario({ readers, arm, n }) {
     kind: row.kind, reviewedOnly: false, minimumSpeed: 0
   });
 
+  const firstStart = workerStart;
   const firstPrepared = preparePublication(owner);
-  const firstStart = performance.now();
   const firstRaw = await Promise.all(workers.map((worker, index) => ask(worker, {
     mode, step: 0, revision: 0, wire: firstPrepared.wires[index],
     query: narrowQuery(anchor), ids: idsFor(index), geometryId: target,
@@ -285,9 +285,9 @@ async function runScenario({ readers, arm, n }) {
   const ownerEditMs = performance.now() - editStart;
   if (size(mode, owner) !== n) throw Error('edit changed row count');
 
-  const secondPrepared = preparePublication(owner);
   const changedAnchor = upsert[0][1];
   const secondStart = performance.now();
+  const secondPrepared = preparePublication(owner);
   const secondRaw = await Promise.all(workers.map((worker, index) => ask(worker, {
     mode, step: 1, revision: 1, wire: secondPrepared.wires[index],
     query: narrowQuery(changedAnchor), ids: idsFor(index), geometryId: changedIds[0],
@@ -552,6 +552,7 @@ report.summary = arms.map(arm => {
     activePeakSampledPssMedianKiB: median(pss),
     arenaUsedBytes: median(rows.map(row => row.arenaUsedBytes)),
     copyBytesPerWorker: median(rows.map(row => row.initialCopyBytesPerWorker)),
+    updateCopyBytesPerWorker: median(rows.map(row => row.updateCopyBytesPerWorker)),
     totalCopiedBytesPerTrial: median(rows.map(row => row.totalCopiedBytes))
   };
 });
