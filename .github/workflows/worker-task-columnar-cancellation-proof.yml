@@ -20,12 +20,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: worker-task-columnar-cancel-${ github.ref }-${ github.run_id }
+  group: worker-task-columnar-cancel-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   qualify:
-    name: ${ matrix.engine } / ${ matrix.readers } readers
+    name: ${{ matrix.engine }} / ${{ matrix.readers }} readers
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -56,12 +56,12 @@ jobs:
       - name: Install Chromium and Firefox
         run: bunx playwright install --with-deps chromium firefox
       - name: Run real columnar DedicatedWorker replay
-        run: node proofs/worker-task-columnar-cancellation/browser.mjs worker-task-columnar-cancel-${ matrix.engine }-${ matrix.readers }.json ${ matrix.engine } ${ matrix.readers }
+        run: node proofs/worker-task-columnar-cancellation/browser.mjs worker-task-columnar-cancel-${{ matrix.engine }}-${{ matrix.readers }}.json ${{ matrix.engine }} ${{ matrix.readers }}
       - name: Retain raw paired browser evidence
-        if: ${ always() }
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: worker-task-columnar-cancel-${ matrix.engine }-${ matrix.readers }
-          path: worker-task-columnar-cancel-${ matrix.engine }-${ matrix.readers }.json
+          name: worker-task-columnar-cancel-${{ matrix.engine }}-${{ matrix.readers }}
+          path: worker-task-columnar-cancel-${{ matrix.engine }}-${{ matrix.readers }}.json
           retention-days: 14
           if-no-files-found: ignore
