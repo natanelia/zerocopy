@@ -86,3 +86,21 @@ At 100k, cumulative used arena prefix was 33.63 MiB columnar vs 69.34 MiB JSON. 
 - The strongest verified read result here is the existing columnar block path versus the pinned #100 JSON `valuesView` control for repeated full-extent queries. This is a Node 22 four-worker result, not a browser, eight-reader, cold-start or universal workload claim.
 
 The separate grouped-bounds browser run [46848585731](https://github.com/natanelia/zerocopy/actions/runs/46848585731) is still in progress on `proof/columnar-packed-schema-20261201`; this lane did not launch an overlapping run. No production files, public API, PR, merge, publication or release were changed.
+
+
+## Cross-lane browser read check: grouped bounds — Dec 2 SGT
+
+Consumed the completed serial storage-layout proof [run 46848585731](https://github.com/natanelia/zerocopy/actions/runs/46848585731), candidate head `d0a3dff9622d8ac7a083142ff0a0b9b62c2741be`, pinned baseline `6508e2a759923ded158389aa032e20bbf256c64a`. Raw browser artifacts: [Chromium 15588720717](https://github.com/natanelia/zerocopy/actions/runs/46848585731/artifacts/15588720717) and [Firefox 15587563740](https://github.com/natanelia/zerocopy/actions/runs/46848585731/artifacts/15587563740). Both jobs passed WASM/browser builds, Playwright, and 40/40 Node contract tests. Six measured rounds per arm, four actual browser workers, 100k real roads, 88-command edit/viewport trace, 48 churn commands, retained roots and late-reader replay (89 requests, three snapshots, two mismatches rejected). This is a simulated editor replay, not a customer trace.
+
+The candidate packs four adjacent bounds fields into one persistent numeric root. It does not improve the no-change full-extent query consistently:
+
+| Engine | Baseline median | Grouped median | Paired candidate/baseline ratio | Wins |
+|---|---:|---:|---:|---:|
+| Chromium full-extent query-only event | 185.89 ms | 188.14 ms | 1.003 | 3/6 |
+| Firefox full-extent query-only event | 283.16 ms | 285.82 ms | 1.010 | 2/6 |
+| Chromium 88-command sum | 705.05 ms | 703.85 ms | 0.982 | 4/6 |
+| Firefox 88-command sum | 913.61 ms | 907.98 ms | 0.997 | 3/6 |
+
+Median per-trial viewport-command p95 was 8.40 → 8.69 ms Chromium and 11.40 → 11.30 ms Firefox; paired ratios were 1.070 (2/6 wins) and 0.991 (3/6). Active-edit sampled process-tree PSS medians were 465,663 → 458,312.5 KiB Chromium (-1.6%) and 1,037,878 → 1,036,824 KiB Firefox (-0.1%). Initial/final arena used prefixes were unchanged for baseline and candidate (40,596,392 / 41,707,476 bytes). These small, inconsistent changes do not establish a query or memory benefit; six rounds also make tail estimates descriptive only.
+
+**Read-lane decision:** grouped bounds does not displace the separate-bounds baseline on query evidence. It slightly improves the full-extent-after-churn median in both engines, but the no-change full-extent query and whole 88-command trace do not improve beyond the A/A variation. Leave the storage-layout decision with the serial maintainer; no additional browser run or runtime change from this lane.
