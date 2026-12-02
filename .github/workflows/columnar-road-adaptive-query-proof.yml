@@ -8,7 +8,7 @@ permissions:
   actions: read
 concurrency:
   group: columnar-adaptive-query-route-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   browser:
     strategy:
