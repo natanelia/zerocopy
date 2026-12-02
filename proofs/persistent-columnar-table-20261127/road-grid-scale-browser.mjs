@@ -50,7 +50,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck}){
   configureMemory({maximumBytes:512*1024*1024});
   const json=arm.startsWith('json-'),groupedBounds=arm.includes('-grouped-bounds-'),mode=json?'json-mixed-direct':groupedBounds?'schema-mixed-packed-column-bulk-direct-row-occupancy32-grouped-bounds-fieldwise-proof':'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const inputStarted=performance.now();
-  const binary=arm.startsWith('schema-binary-'),sharedIndex=arm.includes('-shared-'),denseScreen=arm.includes('-dense-');
+  const binary=arm.startsWith('schema-binary-'),sharedIndex=arm.includes('-shared-'),denseScreen=arm.includes('-dense-'),adaptiveScreen=arm.includes('-dense-adaptive');
   const denseStrategy=arm.includes('-dense-adaptive')?'adaptive':arm.includes('-dense-blockscan')?'blockscan':arm.includes('-dense-noinsert')?'noinsert':arm.includes('-dense-columnscan')?'columnscan':'cached';
   const denseWire=arm.includes('-dense-blockscan-wire');
   const fullStep=i=>denseScreen?i===84||i===86:i===commandCount;
