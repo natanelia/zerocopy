@@ -127,7 +127,7 @@ function editSharedLists(owner, edits) {
   return next;
 }
 
-function makeQueries(state, workerIndex, readerCount) {
+function getExtent(state) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (let i = 0; i < ROWS; i++) {
     minX = Math.min(minX, state.left[i]);
@@ -135,7 +135,11 @@ function makeQueries(state, workerIndex, readerCount) {
     maxX = Math.max(maxX, state.right[i]);
     maxY = Math.max(maxY, state.top[i]);
   }
-  minX -= 1; minY -= 1; maxX += 1; maxY += 1;
+  return { minX: minX - 1, minY: minY - 1, maxX: maxX + 1, maxY: maxY + 1 };
+}
+
+function makeQueries(state, workerIndex, readerCount, extent) {
+  const { minX, minY, maxX, maxY } = extent;
   const spanX = maxX - minX, spanY = maxY - minY;
   const anchor = Math.floor((workerIndex + 1) * ROWS / (readerCount + 1));
   const centerX = (state.left[anchor] + state.right[anchor]) / 2;
@@ -277,7 +281,8 @@ window.runTrial = async ({ arm, readerCount }) => {
   const publisher = arm === 'paged' ? openPublisher(owner) : null;
   let wire = arm === 'paged' ? publisher.initial() : getWorkerData(owner, { copy: false });
   const initialArena = arenaStats(arm, owner, wire);
-  const queries = Array.from({ length: readerCount }, (_, i) => makeQueries(state, i, readerCount));
+  const extent = getExtent(state);
+  const queries = Array.from({ length: readerCount }, (_, i) => makeQueries(state, i, readerCount, extent));
   const points = Array.from({ length: readerCount }, (_, i) => pointIndices(i));
 
   const workerStart = performance.now();
