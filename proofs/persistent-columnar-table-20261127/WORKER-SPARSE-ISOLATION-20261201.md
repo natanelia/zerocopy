@@ -604,3 +604,53 @@ The projected durations multiply the old per-engine median completion interval b
 Reproduction: for each log line with `{"round":`, parse JSON starting there and retain rows with `verified===true` and `bursts`. Parse the preceding ISO timestamp after trimming BOM/whitespace and reducing fractional seconds to three digits. Keep warmups for interval boundaries, exclude them from measured summaries. For each measured row i: interval=(timestamp[i]-timestamp[i-1])/1000; subtotal=(coldMs+sum(bursts.settledMs))/1000; residual=interval-subtotal. Take medians of per-row values and per-row residual/interval, rather than dividing separate medians. Measured interval arrays in completion order, seconds: Chromium [123.505,124.145,122.725,125.059,122.836,120.878,121.461,119.675,121.715,124.042,126.753,128.187]; Firefox [186.831,186.681,186.323,186.760,190.588,187.214,187.868]. No completed-job artifacts (both cancelled); source is the surviving job logs, not a completed qualification.
 
 Coordination: live main `84ad23a76ee197f45cbc7316017f28b5bbe93d6c` unchanged; latest serial mutation proof [46784069580](https://github.com/natanelia/zerocopy/actions/runs/46784069580) passed at `d630b446d817c2fb10989909dce4c9705383f85a` (job 143129388076; artifact 15558799070); the mutation/read lanes own those results. Bounded block eight-reader run 46442779083 succeeded; its completed artifacts and findings already consumed in this branch; do not duplicate. #99 and #100 exact-head CI/docs green (45941945962/45941945916 and 45965538073/45965538048), still gated drafts. #101 exact head `5e19feaa9b596f86e7e46351fbdacfa90a519387` has CI failure 46454583542 and successful docs 46454583383, separate tooling scope. Local git ls-remote failed DNS; no new browser or full repo test executed. All nine workflow trigger definitions on this exact branch inspected: main-only or PR, manual/tag, or proof YAML-only; this Markdown-only change on a non-PR branch triggers none. No production changes or merge.
+
+
+## Owner reference digest reuse (replacement-only eight-reader trace) — Dec 2 SGT
+
+A distinct harness improvement, not a worker/storage optimization. At pinned worker proof head b1c5282602ec6aedc23ebb150647702e822fee7e, viewport-sparse-isolation-browser.mjs hashes the entire independent reference dataset initially and after each of 16 single-row geometry edits. The existing lane-fixture.mjs digest already hashes 512-row chunks and then the ordered fixed-width chunk digests. The independent owner reference can maintain those exact chunk digests, updating only the chunk containing the edited row; **each of the eight actual workers must still independently read and hash every field of every row of every retained root**, including final full index checks, with the existing unmodified digest function. Never use worker/storage data to construct the reference hash, or cache worker hashes based on presumed unchanged storage blocks.
+
+The existing trace uses IDs 5+burst*1024 for burst 0..15, so none of these edits reaches the partial last chunk. For 100k contiguous IDs, owner-side serialization row visits fall from 1,700,000 to 108,192 per trial (93.64% fewer); the 13,600,000 independent worker retained row visits remain identical. Across those two phases alone this removes 10.40% of row visits, not a predicted wall-time reduction; query/index checking is additional. Chunk hash payload is 196*32 = 6,272 bytes, excluding Set/Map/object/runtime overhead. No process-memory savings claimed.
+
+Executed standalone Node v22.16.0 component replay using the exact pinned digest algorithm as control, 100k synthetic mixed records, 16 exact trace edit IDs, plus a 1,025-row fixture for block boundaries, partial final block, duplicate edits to one block, no-op, restoration and negative checks. Raw result:
+```json
+{"node":"v22.16.0","syntheticRows":100000,"matchedDigests":25,"negativeChecks":9,"distinctTraceRoots":17,"baselineOwnerRowReads":1700000,"candidateOwnerRowReads":108192,"workerRowReadsUnchanged":13600000}
+```
+Negative controls: noncontiguous initial IDs, negative/out-of-range/fractional or mismatched replacement ID, replacement during hash, overlapping hash, altered worker-side full digest for geometry/metadata at two IDs not touched by the edit trace. All passed. No real-road or browser execution in this component test, no measured latency claim. Reproduce by importing the pinned lane-fixture.mjs digest and comparing each candidate hash to the full digest over an independently updated control array; use the candidate below:
+
+```js
+function referenceDigest(rows){
+  const n=rows.length,block=512,blocks=Math.ceil(n/block),encoder=new TextEncoder();
+  const expected=new Map();
+  for(let i=0;i<n;i++){if(rows[i]?.id!==i)throw Error('noncontiguous reference');expected.set(i,rows[i]);}
+  const hashes=new Uint8Array(blocks*32),dirty=new Set(Array.from({length:blocks},(_,i)=>i));
+  let busy=false,reads=0;
+  return {
+    get:id=>expected.get(id),snapshot:()=>new Map(expected),
+    replace(id,row){
+      if(busy||!Number.isSafeInteger(id)||!expected.has(id)||row?.id!==id)throw Error('invalid reference replacement');
+      expected.set(id,row);dirty.add(Math.floor(id/block));
+    },
+    async hash(){
+      if(busy)throw Error('reference hash in progress');busy=true;
+      try{
+        for(const b of dirty){
+          const chunks=[];
+          for(let i=b*block;i<Math.min(n,(b+1)*block);i++){
+            const r=expected.get(i);reads++;
+            chunks.push(JSON.stringify([r.id,r.kind,r.active,r.left,r.bottom,r.right,r.top,r.xy,...(Object.hasOwn(r,'roadName')?[r.roadName,r.speedLimit,r.reviewed,r.connections]:[])]));
+          }
+          hashes.set(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(chunks.join('\n')))),b*32);
+        }
+        const result=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',hashes)),x=>x.toString(16).padStart(2,'0')).join('');
+        dirty.clear();return result;
+      }finally{busy=false;}
+    },
+    reads:()=>reads
+  };
+}
+```
+
+Integration guard: this is strictly for a private, replacement-only independent oracle with contiguous ordered IDs and immutable-by-replacement row/array ownership. It must not be used for arbitrary inserts/deletes, reordering, direct mutation of borrowed rows, or a different digest serialization. Keep the original full reference digest for other traces. In the existing browser runner replace expected.set with the single replace method, use snapshot() for the old oracle map, and give the grouped query oracle a current independent reference map after the burst. Verify exact original and incremental hashes on **every** root of the pinned real-road trace in a separate correctness preflight before adopting; then measure owner reference hash wall time independently from final per-worker full verification. Preserve all per-worker checks, cancellation checks, matched arms and final index checks. Do not parallelize final worker verification merely to meet a time limit. If a bounded pilot is authorized, apply the same reference change to all arms and keep diagnostics outside timed bursts; no new CI requested here.
+
+Live coordination: main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c unchanged, #99/#100 draft heads unchanged, #101 tooling only. Latest completed serial columnar run [46792370855](https://github.com/natanelia/zerocopy/actions/runs/46792370855) exact head d6ed5d6b1f030ecd2733ec236bd04b561c884530: inspected job 143157743948 logs; 36 verified measured Node two-reader trials, 43/43 contract tests, WASM/browser builds succeeded, [artifact 15561353916](https://github.com/natanelia/zerocopy/actions/runs/46792370855/artifacts/15561353916) uploaded. It is not the eight-reader browser qualification. Browser proof remains unqualified. No overlap with owner-write validation work. Local clone blocked by DNS; standalone Node component only, full repository checks not run here. All nine workflows at this branch inspected; this Markdown-only update on a non-PR branch matches none. No new CI, production changes, PR, merge or publication.
