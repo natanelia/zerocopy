@@ -209,3 +209,50 @@ Three separate persistent Boolean lists versus one numeric list holding ten rows
 **Bound on what this could fix:** the 100k flag component 1% delta of 333,952 exactly matches the three flag roots in the serial allocation attribution. Substituting its observed 79,232 delta would remove 254,720 bytes, only 21.1% of the original combined revision's 1,208,332-byte excess over JSON, assuming all other allocations unchanged. Remaining excess would be 953,612 bytes. Initial component difference 2,358,144 bytes is ~54% of the original initial schema/JSON gap (4,378,032 bytes), but standalone arena overhead/build layout may differ, so this is a screening estimate, not an integrated result. No additive speedup or resident-memory claim. Offset/count root overhead remains a separate bottleneck.
 
 **Handoff:** advance this candidate within the serial owner's planned integrated schema proof, not a competing production PR. Retain exact distinct format/schema identity; test partially filled final words (both screened sizes divisible by ten), append across word boundaries, delete/reuse, multiple edits to one word including reverting to original value, nullable values versus empty arrays, old/forked roots and late shared/copied readers, allocation failure before publication and compaction. Validate canonical 30-bit integers and expected word count on attachment; existing shape checks alone do not establish payload authenticity. Include real-road and synthetic inventory, same retention, Node/Bun and browser transport controls, initial/peak backing capacity and full revision latency; pay attention to sparse edits and the need to extract only one flag rather than three. Packed flags screen checks whole three-bit values; it does not establish benefits when only one flag is read. This positive component result justifies serial integration, not production readiness. No additional CI, competing experiment, PR, merge, release or deployment.
+
+
+## Grouped fixed-width layout screen — Dec 2 SGT
+
+Inspected live main `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`, open PRs #99/#100/#101, current proof branches, recent discussions and Actions before analyzing. Main is unchanged; #99/#100 remain gated drafts, #101 is a separate tooling draft, and retired #96 was not touched. No Actions runs were queued or in progress. The shared columnar proof branch was at `d718af697a73b32e698c490d94aa5e706872b329`; its latest run was [46824075125](https://github.com/natanelia/zerocopy/actions/runs/46824075125), exact head, workflow `.github/workflows/grouped-fixed-width-proof.yml`. Both Node and Bun jobs passed. Earlier attempt [46823763773](https://github.com/natanelia/zerocopy/actions/runs/46823763773) failed before the corrected public SharedList arena construction; it is retained, not pooled.
+
+Downloaded both artifacts and independently matched their SHA-256 digests to GitHub:
+- Node [artifact 15576577218](https://github.com/natanelia/zerocopy/actions/runs/46824075125/artifacts/15576577218): `d11fd36f593433d8cb13c8575b55e96e73566f38abc63472faf7c378973e71c8`.
+- Bun [artifact 15576758912](https://github.com/natanelia/zerocopy/actions/runs/46824075125/artifacts/15576758912): `1bac600e9bcd4501da03d1d85d87fe28ffc8c8b466723b720ff47845731f0055`.
+
+Each runtime produced 54 raw records: 1k/10k/100k rows, six balanced rounds, split/A-A/grouped modes. All 108 records verified; 20 full-root checks per record (2,160 total) passed. Node 22.23.5 and Bun 1.4.2. Source hashes matched across both artifacts. Important limitation: this is a same-process SharedList layout screen. It uses structured-cloned descriptors and `initWorker` attachment checks, but does not spawn actual worker threads, use real road rows, measure RSS/PSS, or exercise the application/browser.
+
+The candidate stores four Float64 fields in one interleaved SharedList instead of four independent column lists. This is array-of-structures (fields adjacent per row), not a production schema layout or a new persistent directory implementation.
+
+### 100k results
+
+| Metric | Split columns | Grouped | Paired result |
+|---|---:|---:|---:|
+| Initial arena used prefix | 3,318,272 B | 3,317,376 B | effectively equal |
+| Final arena used prefix after seven edits | 8,859,264 B | 7,094,720 B | 0.801×, 6/6 lower |
+| Build median, Node | 5.260 ms | 2.259 ms | 0.434×, 6/6 |
+| Build median, Bun | 5.575 ms | 2.533 ms | 0.468×, 6/6 |
+
+The final prefix is 1,764,544 bytes (19.9%) lower. This is cumulative append-only arena usage while the proof retains prior roots, not current live/reclaimable bytes, physical memory, or process RSS.
+
+Mutation tradeoffs are workload- and runtime-dependent:
+
+| 100k edit | Node grouped/split total | Bun grouped/split total | Grouped arena bytes vs split |
+|---|---:|---:|---:|
+| 32 rows, 3 coupled fields | 0.692× (6/6 wins) | 0.906× (3/6) | 10,112 vs 26,880 |
+| 1% dispersed, 3 coupled fields | 0.860× (5/6) | 1.162× (2/6) | 306,432 vs 806,784 |
+| 1% clustered, 3 coupled fields | 0.985× (3/6) | 1.591× (0/6) | 33,152 vs 26,112 |
+| 10% dispersed, all fields | 1.079× (0/6) | 1.146× (0/6) | 2,804,864 vs 3,596,544 |
+| 1% dispersed, one field | 1.209× (0/6) | 1.297× (0/6) | 306,432 vs 268,928 |
+| Repeat 1% dispersed, 3 coupled fields | 0.636× (6/6) | 0.879× (6/6) | 306,432 vs 806,784 |
+
+Ratios are medians of six same-round candidate/baseline pairs; lower is faster. The A/A control was generally stable for allocation, but timing drift exists on some small cases. Do not generalize these component timings to application latency.
+
+Read behavior also exposes the layout tradeoff: one-column scans were 2.90× slower in Node, while full scans were 1.43× slower in Node but 0.80× in Bun. Point-read timings were noisy against A/A in at least one runtime. The interleaved layout must copy/stride over unrelated fields for a selective column scan; a full scan can benefit from contiguous row payloads.
+
+### Decision and handoff
+
+**Reject grouping all fields into one list as a general storage layout.** It reduces retained-prefix growth and build time in this small fixed-width prototype, and helps some coupled edits, but it increases bytes for isolated one-field edits, regresses one-field mutation and dense 10% mutation latency, and has runtime-specific scan behavior. It is not real-road, multi-worker, or end-to-end evidence.
+
+A narrower future hypothesis is to group only fields whose updates are strongly correlated, while keeping frequently selected or independently edited columns separate. Do not start that experiment here: it is the same grouping mechanism and should be selected by the serial maintainer only after deriving field co-mutation and query-projection frequencies from the real road trace. If selected, require exact schema semantics, per-field read controls, sparse/clustered/dense edits, retained/forked/attached roots, real 4/8-worker Node and browser qualification, and both arena accounting and sampled process memory. No production integration is justified by this screen.
+
+No runtime code, workflow, PR, release, merge, deployment or publication changed in this lane.
