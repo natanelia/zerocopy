@@ -196,6 +196,7 @@ async function digestState(state) {
 
 function ask(worker, message, timeoutMs = 90000) {
   const id = ++nextRequestId;
+  const sent = performance.now();
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       clearTimeout(timer);
@@ -210,7 +211,7 @@ function ask(worker, message, timeoutMs = 90000) {
       if (event.data?.id !== id) return;
       cleanup();
       if (event.data.error) reject(new Error(event.data.error));
-      else resolve(event.data);
+      else resolve({ ...event.data, roundTripMs: performance.now() - sent });
     };
     const onError = event => {
       cleanup();
@@ -264,7 +265,6 @@ window.runTrial = async ({ arm, readerCount }) => {
   assert(response.ok, 'road fixture request failed');
   let rows = await response.json();
   assert(rows.length === ROWS, 'road fixture row count mismatch');
-  const stateBuildStart = performance.now();
   let state = stateFromRows(rows);
   const inputPreparationMs = performance.now() - fetchStart;
   const ownerBuildStart = performance.now();
@@ -283,6 +283,7 @@ window.runTrial = async ({ arm, readerCount }) => {
   const workerStart = performance.now();
   const workers = Array.from({ length: readerCount }, () => new Worker('/proofs/paged-columnar-browser-20261203/worker.mjs', { type: 'module' }));
   const workerCreateMs = performance.now() - workerStart;
+  const workerStartOffsetMs = workerStart - trialStart;
   let firstReaderActionableMs = null;
   const initialSent = performance.now();
   const initialPromises = workers.map((worker, i) => ask(worker, {
@@ -293,6 +294,8 @@ window.runTrial = async ({ arm, readerCount }) => {
   }));
   const initialResults = await Promise.all(initialPromises);
   const initialAllReadersMs = performance.now() - initialSent;
+  const firstAllReadersActionableMs = performance.now() - trialStart;
+  const workerReadyMs = performance.now() - workerStart;
   verifyWork(state, initialResults, queries, points, 0);
   const expectedDigests = [await digestState(state)];
 
@@ -359,8 +362,12 @@ window.runTrial = async ({ arm, readerCount }) => {
       ownerBuildMs,
       workerCreateMs,
       firstReaderActionableMs,
+      firstAllReadersActionableMs,
+      workerStartOffsetMs,
+      workerReadyMs,
       initialAllReadersMs,
-      firstAllReadersActionableMs: performance.now() - trialStart,
+      initialReaderRoundTripMs: initialResults.map(result => result.roundTripMs),
+      initialReaderServiceMs: initialResults.map(result => result.serviceMs),
       initialArena,
       finalArena,
       revisions,
