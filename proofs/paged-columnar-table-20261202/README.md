@@ -14,7 +14,7 @@ The table uses Float64 bounds, Uint8 road kind, and byte booleans. The SharedLis
 
 ## Workload and method
 
-- Node 22.23.5 Linux x64; six measured fresh-process rounds per arm and size, plus one excluded warmup. Arm order rotates and reverses on alternating rounds.
+- Pinned current-main runtime base `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`; the workflow rejects a moved main or any non-proof source diff. Node 22.23.5 Linux x64; six measured fresh-process rounds per arm and size, plus one excluded warmup. Arm order rotates and reverses on alternating rounds. The reported nearest-rank p95 with six samples equals the maximum and is descriptive only, not a stable tail estimate.
 - 1k, 10k, and 100k rows; two actual Node Worker threads per trial.
 - Five spatial queries per publication: one full-extent active-road scan and four bounded windows with kind filters. Every result is checked against an independent row oracle.
 - 1,024 deterministic point reads per publication (all rows at 1k), with a stable string-key index for list/table arms. Every point-read sum is checked.
