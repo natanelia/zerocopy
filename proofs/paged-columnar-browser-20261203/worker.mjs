@@ -1,5 +1,5 @@
 import { initWorker } from '/dist/shared.js';
-import { ColumnTable, openReader } from '/proofs/persistent-columnar-table-20261127/table-paged-runs.mjs';
+import { openReader } from '/proofs/persistent-columnar-table-20261127/table-paged-runs.mjs';
 
 let mode;
 let current;
