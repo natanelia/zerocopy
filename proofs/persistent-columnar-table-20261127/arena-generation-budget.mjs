@@ -584,12 +584,21 @@ async function runTrial(mode, readers, round, n) {
 
     const ownerRetained = backingSummary(ownerRoots.map(root => ({ arenas: memoryStats(ownerState(root)) })));
     const readerRetained = collected.map(result => result.retained);
-    const aggregateReaderCapacity = sum(readerRetained.map(result => result.retainedCapacityBytes));
-    const aggregateReaderUsed = sum(readerRetained.map(result => result.retainedUsedBytes));
+    const aggregateReaderReferencedCapacity = sum(readerRetained.map(result => result.retainedCapacityBytes));
+    const aggregateReaderReferencedUsed = sum(readerRetained.map(result => result.retainedUsedBytes));
     const totalRetainedBackingCapacity = ownerRetained.retainedCapacityBytes +
-      (mode === 'shared' ? 0 : aggregateReaderCapacity);
+      (mode === 'shared' ? 0 : aggregateReaderReferencedCapacity);
     const totalRetainedBackingUsed = ownerRetained.retainedUsedBytes +
-      (mode === 'shared' ? 0 : aggregateReaderUsed);
+      (mode === 'shared' ? 0 : aggregateReaderReferencedUsed);
+    if (mode === 'shared') {
+      assert.equal(readerRetained.length, readers);
+      for (const retained of readerRetained) {
+        assert.equal(retained.retainedCapacityBytes, ownerRetained.retainedCapacityBytes,
+          'each shared reader must reference the owner backing capacity');
+        assert.equal(retained.retainedUsedBytes, ownerRetained.retainedUsedBytes,
+          'each shared reader must reference the owner used prefix');
+      }
+    }
     const allSnapshotMessages = allMetrics.flatMap(metrics => metrics.snapshots);
     const totalWireCopyBytes = sum(allMetrics.map(metrics => metrics.totalCopyBytes));
     const totalTransferBytes = sum(allMetrics.map(metrics => metrics.totalTransferBytes));
@@ -647,8 +656,8 @@ async function runTrial(mode, readers, round, n) {
       ownerRetained,
       readerRetained,
       readerCurrentBacking,
-      aggregateReaderCapacityBytes: aggregateReaderCapacity,
-      aggregateReaderUsedBytes: aggregateReaderUsed,
+      aggregateReaderReferencedCapacityBytes: aggregateReaderReferencedCapacity,
+      aggregateReaderReferencedUsedBytes: aggregateReaderReferencedUsed,
       totalRetainedBackingCapacityBytes: totalRetainedBackingCapacity,
       totalRetainedBackingUsedBytes: totalRetainedBackingUsed,
       totalWireCopyBytes,
@@ -670,7 +679,8 @@ async function runTrial(mode, readers, round, n) {
       pssSampleIntervalMs: 10,
       pssMetric: 'Pss from /proc/self/smaps_rollup; sampled, not exact peak',
       rssMetric: 'process.memoryUsage().rss; process-wide for worker_threads',
-      backingMetric: 'unique WebAssembly.Memory objects reachable from retained Arena roots and transport dependency registries',
+      backingMetric: 'unique WebAssembly.Memory objects reachable from retained Arena roots and transport dependency registries, counted once per isolate',
+      readerBackingMetric: 'per-reader backing references; shared-mode readers must match owner capacity and are not added again to physical retained totals',
       usedMetric: 'maximum Arena.used per unique backing object',
       capacityMetric: 'WebAssembly.Memory.buffer.byteLength per unique backing object',
       verified: true,
@@ -762,7 +772,8 @@ async function orchestrate(output, n) {
       const metrics = [
         'buildMs', 'connectMs', 'secondDrainMs', 'thirdDrainMs',
         'totalRetainedBackingCapacityBytes', 'totalRetainedBackingUsedBytes',
-        'aggregateReaderCapacityBytes', 'totalWireCopyBytes', 'totalTransferBytes',
+        'aggregateReaderReferencedCapacityBytes', 'aggregateReaderReferencedUsedBytes',
+        'totalWireCopyBytes', 'totalTransferBytes',
         'retainedCopyBytes', 'discardedCopyBytes', 'discardedCopyCapacityBytes',
         'maxAggregateInflightWireBytes', 'peakSampledPssKiB', 'peakSampledRssKiB'
       ];
