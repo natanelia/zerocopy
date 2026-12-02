@@ -1,0 +1,103 @@
+name: Adaptive columnar query routing qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-adaptive-query-route-20261202]
+    paths: ['.github/workflows/columnar-road-adaptive-query-proof.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: columnar-adaptive-query-route-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+        rows: [1000, 10000, 100000]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Enforce isolated proof-only diff
+        run: |
+          set -euo pipefail
+          base=3c25151b5bfbe66d53b95a44d5f74acb191b868c
+          test "$(git merge-base "$base" HEAD)" = "$base"
+          git diff --check "$base...HEAD"
+          git diff --exit-code "$base...HEAD" -- shared.ts shared-map.ts shared-list.ts arena.ts rust
+          git diff --name-only "$base...HEAD" | while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/columnar-road-adaptive-query-proof.yml|\
+              proofs/persistent-columnar-table-20261127/shared-viewport-grid.mjs|\
+              proofs/persistent-columnar-table-20261127/shared-grid-typed-builder.mjs|\
+              proofs/persistent-columnar-table-20261127/grid-scale-worker.mjs|\
+              proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs|\
+              proofs/persistent-columnar-table-20261127/adaptive-query-route.mjs|\
+              proofs/persistent-columnar-table-20261127/adaptive-query-route.test.mjs|\
+              proofs/persistent-columnar-table-20261127/ADAPTIVE-QUERY-ROUTE-20261202.md) ;;
+              *) echo "unexpected file in isolated proof: $path"; exit 1 ;;
+            esac
+          done
+          git rev-parse HEAD | tee adaptive-proof-head.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Derive the 1k prefix from the pinned 10k public fixture
+        run: |
+          node --input-type=module -e "import{readFileSync,writeFileSync}from'node:fs';const rows=JSON.parse(readFileSync('road-input/roads-10000.json','utf8'));writeFileSync('road-input/roads-1000.json',JSON.stringify(rows.slice(0,1000)));"
+      - name: Verify pinned road inputs
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Install browser engines
+        run: bunx playwright install --with-deps chromium firefox
+      - name: Syntax and contract checks
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/adaptive-query-route.mjs"
+          node --check "$p/adaptive-query-route.test.mjs"
+          node --check "$p/shared-viewport-grid.mjs"
+          node --check "$p/shared-grid-typed-builder.mjs"
+          node --check "$p/grid-scale-worker.mjs"
+          node --check "$p/road-grid-scale-browser.mjs"
+          node --test "$p/adaptive-query-route.test.mjs" "$p/shared-viewport-grid.test.mjs" "$p/block-scan.test.mjs" "$p/spatial-projection.test.mjs" | tee adaptive-contracts.log
+      - name: Run matched four-worker browser replay
+        run: |
+          set -euo pipefail
+          mkdir -p adaptive-results
+          node --version | tee adaptive-results/versions.txt
+          bun --version | tee -a adaptive-results/versions.txt
+          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs adaptive-results/raw.jsonl "${{ matrix.engine }}" "${{ matrix.rows }}" 4 adaptive | tee -a adaptive-results/raw.jsonl
+          cp adaptive-proof-head.txt adaptive-results/
+          cp road-input/manifest.json adaptive-results/input-manifest.json
+          sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > adaptive-results/hashes.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: adaptive-query-${{ matrix.engine }}-${{ matrix.rows }}-${{ github.run_id }}
+          path: |
+            adaptive-results/
+            adaptive-contracts.log
+          retention-days: 30

@@ -12,7 +12,16 @@ export function packSharedGrid(seed,cell,profile){
   if(!Number.isInteger(count)||count>=2**32||!Number.isFinite(cell)||cell<=0)throw Error('invalid dense grid shape');
   const local=new ViewportIndex(cell);
   hydrateSpatialSeed(local,seed,count);
-  for(let i=0;i<count;i++)if(seed[i*stride]!==i)throw Error('dense seed identity required');
+  const kindCounts=[0,0,0,0];let supportedKinds=true;
+  for(let i=0;i<count;i++){
+    const at=i*stride;
+    if(seed[at]!==i)throw Error('dense seed identity required');
+    if(seed[at+5]===1){
+      const kind=seed[at+6];
+      if(Number.isSafeInteger(kind)&&kind>=0&&kind<kindCounts.length)kindCounts[kind]++;
+      else supportedKinds=false;
+    }
+  }
   mark('hydrateMs');
   const entries=[...local.cells].map(([key,ids])=>({xy:key.split(':').map(Number),ids}));
   entries.sort((a,b)=>a.xy[0]-b.xy[0]||a.xy[1]-b.xy[1]);
@@ -28,7 +37,8 @@ export function packSharedGrid(seed,cell,profile){
   }
   offsets[entries.length]=k;overflow.set([...local.overflow]);
   mark('packMs');
-  return {seed,cell,keys,offsets,members,overflow,activeCount:local.rows.size};
+  return {seed,cell,keys,offsets,members,overflow,activeCount:local.rows.size,
+    kindCounts:supportedKinds?kindCounts:null};
 }
 export function sharedGridBytes(g){
   return g.seed.byteLength+g.keys.byteLength+g.offsets.byteLength+g.members.byteLength+g.overflow.byteLength;

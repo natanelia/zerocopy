@@ -22,6 +22,7 @@ export function packTypedSharedGrid(seed,cell,profile){
   let capacity=1024, xs=new Float64Array(capacity),ys=new Float64Array(capacity);
   // During counting: zero is empty. After sorting: occupied slots store rank+1.
   let slots=new Uint32Array(capacity),occupied=0,total=0,activeCount=0,overflowCount=0;
+  const kindCounts=[0,0,0,0];let supportedKinds=true;
   function find(x,y){
     const mask=capacity-1;let k=hash(x,y)&mask;
     while(slots[k]&&(xs[k]!==x||ys[k]!==y))k=(k+1)&mask;
@@ -55,7 +56,11 @@ export function packTypedSharedGrid(seed,cell,profile){
           throw Error('invalid seed row');
       }
       if(active!==1)continue;
-      if(validate)activeCount++;
+      if(validate){
+        activeCount++;
+        if(Number.isSafeInteger(kind)&&kind>=0&&kind<kindCounts.length)kindCounts[kind]++;
+        else supportedKinds=false;
+      }
       const x0=Math.floor(left/cell),x1=Math.floor(right/cell),y0=Math.floor(bottom/cell),y1=Math.floor(top/cell);
       if(!Number.isSafeInteger(x0)||!Number.isSafeInteger(x1)||!Number.isSafeInteger(y0)||!Number.isSafeInteger(y1)||
         x1<x0||y1<y0||(x1-x0+1)*(y1-y0+1)>4096){onOverflow(id);continue;}
@@ -88,5 +93,6 @@ export function packTypedSharedGrid(seed,cell,profile){
   mark('fillMs');
   if(profile){profile.temporaryBytes=xs.byteLength+ys.byteLength+slots.byteLength+order.byteLength+cursors.byteLength;
     profile.hashCapacity=capacity;profile.cells=occupied;profile.memberships=total;}
-  return {seed,cell,keys,offsets,members,overflow,activeCount};
+  return {seed,cell,keys,offsets,members,overflow,activeCount,
+    kindCounts:supportedKinds?kindCounts:null};
 }

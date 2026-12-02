@@ -3,6 +3,7 @@ import {ViewportIndex,spatialFields,hydrateSpatialSeed} from './editor-viewport-
 import {SharedBaseViewportIndex} from './shared-viewport-grid.mjs';
 import {digest,mixedMatches,validateMixed} from './lane-fixture.mjs';
 import {packValidationRows} from './validation-result-wire.mjs';
+import {chooseAdaptiveQueryRoute,adaptiveThresholdForRows} from './adaptive-query-route.mjs';
 let current,revision=-1,request=-1;
 const held=new Map();
 let index;
@@ -59,12 +60,18 @@ self.onmessage=async ({data:m})=>{
     let result=null,visible=null,queryProfile=null;
     if(m.query){
       if(m.denseStrategy!==undefined){
-        if(!index||!['cached','noinsert','columnscan','blockscan'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
-        queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size};
-        if(m.denseStrategy==='columnscan'||m.denseStrategy==='blockscan'){
-          const t=performance.now();visible=m.denseStrategy==='blockscan'?scanMixedBlocks(m.mode,current,m.query,queryProfile):scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
+        if(!index||!['cached','noinsert','columnscan','blockscan','adaptive'].includes(m.denseStrategy))throw Error('invalid dense query strategy');
+        let selectedStrategy=m.denseStrategy;
+        if(m.denseStrategy==='adaptive'){
+          const estimateStarted=performance.now();
+          const route=chooseAdaptiveQueryRoute(index,m.query,m.adaptiveThreshold??adaptiveThresholdForRows(size(m.mode,current)));
+          queryProfile={strategy:'adaptive',...route,estimateMs:performance.now()-estimateStarted,cacheBefore:index.cache.size};
+          selectedStrategy=route.selectedStrategy;
+        }else queryProfile={strategy:m.denseStrategy,cacheBefore:index.cache.size};
+        if(selectedStrategy==='columnscan'||selectedStrategy==='blockscan'){
+          const t=performance.now();visible=selectedStrategy==='blockscan'?scanMixedBlocks(m.mode,current,m.query,queryProfile):scan(m.mode,current,m.query);queryProfile.columnScanMs=performance.now()-t;
         }else{
-          result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:m.denseStrategy==='cached',profile:queryProfile});visible=result.visible;
+          result=index.query(m.query,id=>get(m.mode,current,id),mixedMatches,validateMixed,{cacheMisses:selectedStrategy==='cached',profile:queryProfile});visible=result.visible;
         }
         queryProfile.cacheAfter=index.cache.size;queryProfile.visible=visible.length;
       }else{
