@@ -41,20 +41,39 @@ const server = createServer((req, res) => {
 await new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
 const origin = 'http://127.0.0.1:' + server.address().port;
 
-function maximum(values) {
-  return values.length ? Math.max(...values) : null;
-}
-function median(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
 async function runTrial(args) {
   const appStart = performance.now();
-  const mode = 'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const { readerCount, arm, token, directory } = args;
+  const n = args.fixtureRows;
+  if (!Number.isSafeInteger(n) || n <= 0) throw new Error('invalid fixture row count');
+
+  function assert(condition, message = 'assertion failed') {
+    if (!condition) throw new Error(message);
+  }
+  assert.equal = (actual, expected, message = 'values differ') => {
+    if (!Object.is(actual, expected)) throw new Error(message + ': expected ' + String(expected) + ', received ' + String(actual));
+  };
+  function equalValue(actual, expected) {
+    if (Object.is(actual, expected)) return true;
+    if (typeof actual !== 'object' || actual === null || typeof expected !== 'object' || expected === null) return false;
+    if (Array.isArray(actual) !== Array.isArray(expected)) return false;
+    const actualKeys = Object.keys(actual).sort();
+    const expectedKeys = Object.keys(expected).sort();
+    if (actualKeys.length !== expectedKeys.length) return false;
+    return actualKeys.every((key, index) => key === expectedKeys[index] && equalValue(actual[key], expected[key]));
+  }
+  assert.deepEqual = (actual, expected, message = 'values differ') => {
+    if (!equalValue(actual, expected)) throw new Error(message + ': structures differ');
+  };
+  function median(values) {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  }
+  function maximum(values) { return values.length ? Math.max(...values) : null; }
+
+  const mode = 'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
   const { configureMemory } = await import('/dist/shared.js');
   const { createSharedSession } = await import('/dist/worker.js');
   const { build, edit, patchScalars, arenaUsage } = await import(directory + '/schema-lane-runtime.mjs');
@@ -460,6 +479,7 @@ async function runTrial(args) {
     connectMs,
     firstAllReadersUsefulMs,
     timeToAllReadersActionableMs,
+    timingScope: 'from page.evaluate entry after navigation; includes fixture fetch, parse, validation, column build, SharedWorker creation/connection and the first all-reader query; excludes browser launch and navigation',
     sharedWorkerInstances: 1,
     readerPorts: readerCount,
     initialArenaCount: initialUsage.length,
@@ -540,6 +560,7 @@ try {
             arm,
             token: 'zc-copy-' + engine + '-' + readerCount + '-' + arm + '-warm',
             directory: dir,
+            fixtureRows: n,
             fixtureBytes: fixture.byteLength,
             fixtureSha256: fixtureHash,
           });
@@ -581,6 +602,7 @@ try {
               arm,
               token: 'zc-copy-' + engine + '-' + readerCount + '-' + arm + '-measured',
               directory: dir,
+            fixtureRows: n,
               fixtureBytes: fixture.byteLength,
               fixtureSha256: fixtureHash,
             });
@@ -622,6 +644,7 @@ try {
                 arm,
                 token: 'zc-copy-' + engine + '-' + readerCount + '-' + arm + '-round-' + round,
                 directory: dir,
+            fixtureRows: n,
                 fixtureBytes: fixture.byteLength,
                 fixtureSha256: fixtureHash,
               });
