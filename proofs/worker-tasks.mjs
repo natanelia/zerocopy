@@ -273,7 +273,7 @@ test('real Node workers execute pool calls over shared WASM memory', { timeout: 
   assert.deepEqual(await executor.map.get(Array(200).fill('lane')), Array(200).fill(91));
 });
 
-test('AbortSignal and timeout interrupt synchronous worker loops through a shared cancellation flag', { timeout: 10000 }, async t => {
+test('AbortSignal and timeout interrupt synchronous worker loops through a shared cancellation flag', { timeout: 15000 }, async t => {
   const state = model();
   const entry = new URL('../dist/worker.js', import.meta.url).href;
   let worker;
@@ -282,10 +282,16 @@ test('AbortSignal and timeout interrupt synchronous worker loops through a share
     import(${JSON.stringify(entry)}).then(({ serve, defineTasks }) => {
       let last = { iterations: 0, cancelled: false };
       const tasks = defineTasks()({
-        scan({ signal, isCancelled }, limit) {
-          parentPort.postMessage({ workerTask: 'started' });
+        scan({ signal, isCancelled }, input) {
+          const gate = new Int32Array(input.gate);
           let iterations = 0;
-          while (iterations < limit && !(isCancelled?.() ?? signal.aborted)) iterations++;
+          while (iterations < input.limit && !(isCancelled?.() ?? signal.aborted)) {
+            iterations++;
+            if (iterations === 1) {
+              parentPort.postMessage({ workerTask: 'first-iteration' });
+              Atomics.wait(gate, 0, 0);
+            }
+          }
           last = { iterations, cancelled: isCancelled?.() ?? signal.aborted };
           return last;
         },
@@ -299,29 +305,37 @@ test('AbortSignal and timeout interrupt synchronous worker loops through a share
   const started = [deferred(), deferred()];
   let startCount = 0;
   const receive = data => {
-    if (data?.workerTask === 'started') started[startCount++]?.resolve();
+    if (data?.workerTask === 'first-iteration') started[startCount++]?.resolve();
   };
   worker.on('message', receive);
   const limit = 1_000_000_000;
+  const gates = [new SharedArrayBuffer(4), new SharedArrayBuffer(4)];
+  const releaseGate = index => {
+    const gate = new Int32Array(gates[index]);
+    Atomics.store(gate, 0, 1);
+    Atomics.notify(gate, 0);
+  };
+
   const controller = new AbortController();
-  const aborted = executor.run.scan(limit, { signal: controller.signal });
+  const aborted = executor.run.scan({ limit, gate: gates[0] }, { signal: controller.signal });
   await started[0].promise;
   controller.abort(new Error('cancel synchronous scan'));
+  releaseGate(0);
   await assert.rejects(aborted, /cancel synchronous scan/);
   await aborted.settled;
   const first = await executor.run.stats();
   assert.equal(first.cancelled, true);
-  assert.ok(first.iterations > 0 && first.iterations < limit);
+  assert.equal(first.iterations, 1);
 
-  // The second handshake proves the timeout interrupted a running loop,
-  // rather than merely cancelling a call before it reached the worker.
-  const timed = executor.run.scan(limit, { timeoutMs: 100 });
+  // The second handshake pauses after one iteration until the timeout fires.
+  const timed = executor.run.scan({ limit, gate: gates[1] }, { timeoutMs: 2000 });
   await started[1].promise;
   await assert.rejects(timed, /timed out/);
+  releaseGate(1);
   await timed.settled;
   const second = await executor.run.stats();
   assert.equal(second.cancelled, true);
-  assert.ok(second.iterations > 0 && second.iterations < limit);
+  assert.equal(second.iterations, 1);
   worker.off('message', receive);
 });
 
