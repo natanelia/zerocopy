@@ -1,7 +1,7 @@
 name: Inventory revision allocation attribution (columnar proof only)
 on:
   push:
-    branches: [proof/persistent-columnar-table-20261127]
+    branches: [proof/persistent-columnar-table-20261127, proof/columnar-packed-schema-20261201]
     paths: ['.github/workflows/columnar-inventory-allocation-proof.yml']
 permissions:
   contents: read
@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
