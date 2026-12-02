@@ -188,7 +188,7 @@ async function runTrial(args) {
       if (!message || typeof message.type !== 'string') return;
       if (message.type === 'ready') {
         if (message.crossOriginIsolated !== true || message.sharedArrayBuffer !== true) {
-          fatalError = new Error('SharedWorker does not have the shared-WASM capability');
+          fatalError = new Error('SharedWorker lacks shared-WASM capability (crossOriginIsolated=' + message.crossOriginIsolated + ', SharedArrayBuffer=' + message.sharedArrayBuffer + ')');
           readyReject(fatalError);
           return;
         }
