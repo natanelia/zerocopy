@@ -437,9 +437,11 @@ To use one fixed input for a calculation, create an executor with a retained pla
 
 Each `run.task(input, options)` accepts `{ signal, timeoutMs }`. A zero-input task uses `run.task(undefined, options)`. A remote timeout or abort rejects the caller's Promise, but it does not prove the handler has stopped.
 
-Handlers receive `context.signal`. Long loops must check the signal and yield to the event loop so the worker can receive a cancel message. A repeated `await Promise.resolve()` only yields to microtasks; use an event-loop yield such as `await new Promise(resolve => setTimeout(resolve, 0))` between chunks of work.
+Handlers receive `context.signal`. For asynchronous work, keep checking the signal and yield to the event loop so the worker can receive the cancel message. A repeated `await Promise.resolve()` only yields to microtasks; use an event-loop yield such as `await new Promise(resolve => setTimeout(resolve, 0))` between chunks of work.
 
-Pools keep a worker slot occupied until the handler actually settles. Local handlers must observe their signal themselves; local timeout/disposal does not forcibly stop an active handler. Neither mode rolls back side effects or automatically retries failed tasks.
+For long synchronous scans, also check `context.isCancelled?.() ?? context.signal.aborted` between bounded units of work. When a call supplies a signal or timeout and `SharedArrayBuffer` is available, the client creates a four-byte shared flag and sets it before sending the cancel message. The handler can therefore stop CPU work without waiting for its event loop to process that message. If shared memory is unavailable, `isCancelled()` falls back to the signal and the handler must yield. The flag is allocated only for calls with a signal or timeout.
+
+Pools keep a worker slot occupied until the handler actually settles. Local handlers receive the same `isCancelled()` check, backed by their local signal; synchronous work on the calling thread still cannot be interrupted until it yields. Cancellation does not roll back side effects or automatically retry failed tasks.
 
 | Object | `dispose()` does |
 | --- | --- |
