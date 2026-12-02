@@ -18,7 +18,7 @@ const table=compileSchema(baseDefinition,key,{
   packedOccupancy:true,
   createArenas:()=>{lastArenas={index:new Arena(),list:new Arena()};return lastArenas;}
 });
-const projection=table.compileScalarProjection(pointFields);
+const metadataProjection=table.compileScalarProjection(pointFields);
 const openReader=table.compileNumericBlockReader(
   ['id','kind'],'xy',['active','reviewed','speedLimit','roadName','connections']
 );
@@ -74,14 +74,14 @@ export function build(rows){
 export function edit(s,batch,packedPayloads=true,profile,columnBulk=true,reuseDeletedSlots=false){
   if(reuseDeletedSlots)throw Error('grouped bounds proof does not enable slot reuse');
   if(!Array.isArray(batch?.remove)||!Array.isArray(batch?.upsert))throw TypeError('invalid edit batch');
-  const captured=batch.upsert.map(([id,row])=>({id,...capture(row)}));
-  const base=table.edit(s,{remove:batch.remove,upsert:captured.map(x=>[x.id,x.base])},
+  const captured=batch.upsert.map(([id,row])=>({tupleId:id,...capture(row)}));
+  const base=table.edit(s,{remove:batch.remove,upsert:captured.map(x=>[x.tupleId,x.base])},
     packedPayloads,profile,columnBulk,false);
   const patches=[],appended=[];
   for(const item of captured){
-    const slot=s.index.get(key(item.id));
+    const slot=s.index.get(key(item.tupleId));
     if(slot===undefined){appended.push(...item.bounds);continue;}
-    if(!table.isLive(s,slot)||table.readAt(s,slot,'id')!==item.id)throw Error('bounds slot identity mismatch');
+    if(!table.isLive(s,slot)||table.readAt(s,slot,'id')!==item.tupleId)throw Error('bounds slot identity mismatch');
     const offset=slot*4;
     for(let field=0;field<4;field++){
       if(!Object.is(s.bounds.get(offset+field),item.bounds[field]))patches.push([offset+field,item.bounds[field]]);
@@ -191,9 +191,8 @@ export function pointMetadata(s,id,projection){
     const out={};for(const name of pointFields)out[name]=row[name];return out;
   }
   if(projection!=='selective')throw Error('invalid point projection');
-  return projectionFn(s,id);
+  return metadataProjection(s,id);
 }
-const projectionFn=(s,id)=>projection(s,id);
 export function getScalar(s,id,name){return table.getScalar(s,id,name);}
 export function patchScalars(s,entries){
   const next=table.patchScalars(s,entries);
