@@ -1,5 +1,10 @@
 import {SharedBaseViewportIndex} from './shared-viewport-grid.mjs';
 
+export function adaptiveQueryFilters(query,readerIndex,enabled){
+  if(!query||!Number.isSafeInteger(readerIndex)||readerIndex<0||typeof enabled!=='boolean')throw new TypeError('invalid adaptive query filters');
+  return {...query,reviewedOnly:enabled&&(readerIndex===1||readerIndex===3),minimumSpeed:enabled&&readerIndex>=2?40:0};
+}
+
 export function adaptiveThresholdForRows(rowCount){
   if(!Number.isSafeInteger(rowCount)||rowCount<1)throw new RangeError('invalid row count');
   return Math.max(256,Math.ceil(rowCount*0.02));
