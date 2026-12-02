@@ -520,3 +520,60 @@ Actionable handoff: prioritize phase-separated grid construction and cold startu
 Important workload limitation: source hardened-road.mjs awaits both replies, runs independent oracle and periodically full digest verification synchronously before issuing the next command. In-loop verification sum alone is ~1.5 s in each projected arm versus ~80–90 ms for later measured commands, excluding final retained/fork validation. This is deliberately sequential correctness qualification, not continuously changing traffic or end-to-end interactive p95. Preserve exact checking but use separately recorded fixed-arrival schedules and report actual lateness, pending work, and first confirmed answer for the browser gate. Do not extrapolate two-worker cold timing to eight workers. No renderer, browser runtime, or new performance measurements in this analysis.
 
 Reproduce by parsing lines with verified JSON following the timestamp delimiter in job 143067914318; group by arm/round, sum events.slice(1).totalMs and all events.verifiedMs separately, compute coldMs+later per trial. Use spawnMs+events[0].roundTripMs and the residual definition above. Compute medians within each arm, then median of matched differences separately. All ten paired rounds present. Main 84ad23a76ee197f45cbc7316017f28b5bbe93d6c; #99/#100 exact-head CI/Docs green, draft publication/proof gates unchanged; #101 tooling scope; retired #96 untouched. Browser recovery exact head 0403bf7d4d69f007c640ed5fd9bd51df24a9482f remains green but does not cover later coordinator candidates. No competing run, no new CI, production changes, release or merge. All nine branch workflow triggers inspected; this Markdown-only update on a non-PR proof branch matches none.
+
+
+## Reduce verification overhead without skipping any worker output — Dec 2 SGT
+
+The eight-reader sparse qualification timed out in both engines (run [46620299542](https://github.com/natanelia/zerocopy/actions/runs/46620299542), original exact proof head cfebf32618cf376ebc32c259c052a2c6380cde72); do not rerun the same expensive harness. The original `viewport-sparse-isolation-browser.mjs` constructs a query for each lane with kind=(anchor.kind+w)%4; its bounds and other predicates are identical for that ordinal and revision, so lanes w and w+4 share an independent reference answer. It currently scans all 100k reference rows separately for every completed reply. Group only identical reference queries in each burst, compute the oracle once, and still compare every individual worker's entire ordered tuple result. This is harness work, not a production read optimization.
+
+Reparsed raw job logs (not artifact ZIPs), all completed measured trials including Firefox's unmatched partial round for operation counts only:
+
+| Engine | Completed measured trials | Noncancelled remote replies (current oracle scans) | Distinct burst/revision/ordinal/kind groups | Redundant scans |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium (job 142547967167) | 12 | 11,673 | 5,998 | 5,675 |
+| Firefox (job 142547966722) | 7 | 6,662 | 3,407 | 3,255 |
+| Total | 19 | 18,335 | 9,405 | 8,930 (48.7%) |
+
+All 18,335 full output comparisons remain mandatory. This would reduce full reference-row predicate visits from 1,833,500,000 to 940,500,000 for the completed cohort, assuming the pinned 100k rows per reference and existing query generator; it is a count derived from exact trace identity, NOT measured elapsed time, browser memory, or completed CI. No inference about p95 from incomplete cohorts. For reproduction parse each job's lines containing `Z {"round":`, retain round>=0 and verified===true, for each burst filter remoteLanes on !cancelled and count both rows and unique JSON.stringify([revision,ordinal,lane%4]); never pool across bursts. For productionizing the harness, group by all actual query fields as below rather than relying on lane arithmetic. This is valid only for the present finite, plain numeric/Boolean query shape, not a general cache for arbitrary queries. No result is shared with the tested worker.
+
+Proof-only candidate (use the existing independent lane-fixture.mjs mixedMatches, validateMixed, equal). Keep all original cancellation status/token/receipt checks, block counters, reply revision checks, final group/index/retained digest checks, and timing code; collect only completed remote queries after those checks. Do not retain full oracle results for all groups. Compare all replies in a group before moving to the next to bound diagnostic memory. Keep exact old/current reference maps.
+
+```js
+function checkCompleted(queries, oldRevision, revision, oldRows, expected) {
+  const groups = new Map();
+  for (const {m, reply} of queries) {
+    if (reply.revision !== m.revision) throw Error('remote revision');
+    if (m.revision !== oldRevision && m.revision !== revision)
+      throw Error('unknown revision');
+    if (reply.cancelled) continue; // original cancellation assertions run separately
+    const q = m.query;
+    const key = JSON.stringify([m.revision, m.proofOrdinal, q.left, q.bottom,
+      q.right, q.top, q.kind, q.reviewedOnly, q.minimumSpeed]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {m, replies: []};
+      groups.set(key, group);
+    }
+    group.replies.push(reply);
+  }
+  let comparisons = 0;
+  for (const {m, replies} of groups.values()) {
+    const rows = m.revision === oldRevision ? oldRows : expected;
+    const oracle = [];
+    for (const r of rows.values())
+      if (mixedMatches(r, m.query)) oracle.push(validateMixed(r));
+    oracle.sort((a, b) => a[0] - b[0]);
+    for (const reply of replies) {
+      equal(reply.visible, oracle, 'all visible tuples');
+      comparisons++;
+    }
+  }
+  return {scans: groups.size, comparisons};
+}
+```
+
+Executed an isolated deterministic JS component screen using the pinned fixture predicate, geometry validator and JSON equality semantics (no repo build or browser execution). Fixture: 1,024 synthetic records, IDs 0..1023; x=i%64, y=floor(i/64), xy=[x,y,x+1,y+1,x+1,y+1], kind=i%4, active=i%13!==0, roadName=i%5===0?null:'道路'+i, speedLimit=i%6===0?null:30+i%50, reviewed=i%3===0, connections=i%3===0?null:i%3===1?[]:[i+1]. Across 32 bursts b=0..31, copy reference map, modify id=b*7+5 first x by b+1, recompute bounds, roadName='changed', active=b%2===0; delete id=b*7+6 when b%5===0. For ordinal 0..8 and lane 0..7, revision=b for ordinal<3 else b+1; query left/right -100/200 for even ordinal else 10+b%12/20+b%12, bottom/top -100/200, kind=(ordinal+lane)%4, reviewedOnly=ordinal%3===0, minimumSpeed=ordinal%4===0?40:0. Cancel ordinal=0/lane=0 on even b. Build expected visible with original spread/filter/map/sort independently for each completed reply; invoke candidate above, then mutate a nonempty completed reply at index>=4 by removing first tuple and require rejection; restore, assign an unknown revision b+2 to both request/reply and require rejection. Actual result: {"syntheticBursts":32,"comparisons":2288,"scans":1152,"negativeChecks":64,"passed":true}. No weakening of output equality or cancellation controls authorized. This screen does not prove actual browser integration, memory, or runtime.
+
+Next gate: integrate the proof-only grouping in the existing sparse branch, verify exact baseline/candidate oracle equivalence on pinned real-road records, log per-burst oracle wall time and per-worker retained-root verification separately, and measure process PSS with diagnostic lifetime noted. Keep grouping outside timed burst; reduced inter-burst allocation/GC can still affect subsequent workload, so rerun all matched arms symmetrically before comparing. Do not reduce oracle to checksums or sample rows. The remaining retained digest cost can dominate: 17 roots x 100k rows x 8 workers = 13.6m row reads per completed trial, irrespective of oracle grouping. Compact contiguous-ID verification messages only after explicitly verifying fixture ID ordering and retained exact semantics; preserve general sparse/deleted-ID verification. Measure wall-time savings before determining whether a 35-minute job can accommodate full balanced rounds. No new job or PR initiated.
+
+Main remains 84ad23a76ee197f45cbc7316017f28b5bbe93d6c; #99 head 768d9f059648a83e54fe9851a9f962fb17d45baa CI/Docs 45941945962/45941945916 and #100 head 172839f20b24392d96ba21723fd300efa2e5ee8b CI/Docs 45965538073/45965538048 remain green drafts under separate gates (Bun and automated review evidence on #100 comment 7215920958 is already recorded). Latest existing columnar run 46766335803 succeeded; schema recovery 46578127834 succeeded at older exact head; no duplicate benchmark. All nine workflow triggers on this proof branch checked, Markdown-only change matches none. No production changes, merge, release, or publication.
