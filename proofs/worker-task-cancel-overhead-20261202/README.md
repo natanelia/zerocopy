@@ -5,7 +5,7 @@ This is an isolated, read-only performance qualification for PR #102. It does no
 Pinned comparison:
 - Baseline runtime: \`main\` at \`84ad23a76ee197f45cbc7316017f28b5bbe93d6c\`.
 - Candidate runtime: \`proof/worker-task-cancel-overhead-20261202\` at \`2112db30dedda5741d68f8cb8d1f2f0050ba79bc\`. The PR's later commits change only the browser demo/test and the deterministic Node test handshake; \`worker-tasks.ts\` is unchanged from this candidate runtime.
-- Node 22, Bun 1.4.2, repository Rust/WASM toolchain and browser-independent actual Node worker threads.
+- Node 22.23.5 on Linux x64 was measured using actual Node worker threads. Bun 1.4.2 was installed by the workflow but not used for a benchmark. The repository-pinned Rust/WASM toolchain was used for both builds.
 
 The benchmark uses the public \`connect\` / \`serve\` task API and real Worker threads sharing a read-only ZeroCopy state. It separates:
 1. Worker connect + first correct reply.
