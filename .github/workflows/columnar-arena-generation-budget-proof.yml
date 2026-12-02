@@ -85,15 +85,32 @@ jobs:
                 assert.equal(row.verified, true);
                 assert.equal(row.verifiedOwnerRoots, 4);
                 assert.equal(row.verifiedReaderRoots, readers * 4);
+                assert.equal(row.readerRetained.length, readers);
+                assert.equal(row.readerCurrentBacking.length, readers);
+                assert.equal(row.blocked.totalPendingFrames, readers * 2);
                 assert.deepEqual(row.sessionErrors, []);
                 assert(row.totalRetainedBackingCapacityBytes > 0);
                 assert(row.peakSampledRssKiB > 0);
                 assert(row.pssSampleCount > 0);
+                assert.equal(row.retainedCopyBytes + row.discardedCopyBytes, row.totalWireCopyBytes);
                 if (mode === 'shared') {
                   assert.equal(row.totalWireCopyBytes, 0);
                   assert.equal(row.totalTransferBytes, 0);
+                  assert.equal(row.totalRetainedBackingCapacityBytes, row.ownerRetained.retainedCapacityBytes);
+                  assert.equal(row.totalRetainedBackingUsedBytes, row.ownerRetained.retainedUsedBytes);
+                  assert.equal(row.aggregateReaderReferencedCapacityBytes, row.ownerRetained.retainedCapacityBytes * readers);
+                  assert.equal(row.aggregateReaderReferencedUsedBytes, row.ownerRetained.retainedUsedBytes * readers);
+                  for (const reader of row.readerRetained) {
+                    assert.equal(reader.retainedCapacityBytes, row.ownerRetained.retainedCapacityBytes);
+                    assert.equal(reader.retainedUsedBytes, row.ownerRetained.retainedUsedBytes);
+                  }
                 } else {
                   assert(row.totalWireCopyBytes > 0);
+                  assert.equal(row.totalRetainedBackingCapacityBytes,
+                    row.ownerRetained.retainedCapacityBytes + row.aggregateReaderReferencedCapacityBytes);
+                  assert.equal(row.totalRetainedBackingUsedBytes,
+                    row.ownerRetained.retainedUsedBytes + row.aggregateReaderReferencedUsedBytes);
+                  assert(row.maxAggregateInflightWireBytes > 0);
                   if (mode === 'copy') assert.equal(row.totalTransferBytes, 0);
                   if (mode === 'transfer') assert.equal(row.totalTransferBytes, row.totalWireCopyBytes);
                 }
