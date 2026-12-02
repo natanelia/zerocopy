@@ -627,7 +627,8 @@ async function runTrial(mode, readers, round, n) {
     if (mode === 'shared') {
       assert.equal(totalWireCopyBytes, 0);
       assert.equal(totalTransferBytes, 0);
-      assert.equal(aggregateReaderCapacity, 0, 'shared backing must be counted once at the owner');
+      assert.equal(aggregateReaderReferencedCapacity, ownerRetained.retainedCapacityBytes * readers, 'shared readers reference the same owner backing; count it once in unique retained capacity');
+      assert.equal(aggregateReaderReferencedUsed, ownerRetained.retainedUsedBytes * readers, 'shared readers reference the same owner used prefix');
     } else {
       assert(totalWireCopyBytes > 0);
       if (mode === 'transfer') assert.equal(totalTransferBytes, totalWireCopyBytes);
