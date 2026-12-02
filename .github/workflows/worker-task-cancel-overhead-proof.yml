@@ -1,0 +1,117 @@
+name: Worker task cancellation overhead proof
+
+on:
+  push:
+    branches:
+      - proof/worker-task-cancel-overhead-20261202
+    paths:
+      - .github/workflows/worker-task-cancel-overhead-proof.yml
+      - proofs/worker-task-cancel-overhead-20261202/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-task-cancel-overhead-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: natanelia/zerocopy
+          ref: 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
+          path: baseline
+
+      - uses: actions/checkout@v4
+        with:
+          repository: natanelia/zerocopy
+          ref: 2112db30dedda5741d68f8cb8d1f2f0050ba79bc
+          path: candidate
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+
+      - name: Install repository-pinned Rust WASM toolchain
+        uses: ./.github/actions/setup-rust
+
+      - name: Install and build pinned main
+        working-directory: baseline
+        run: |
+          bun install
+          bun run build:wasm
+          bun run build:browser
+          bun run build:types
+
+      - name: Install and build cancellation candidate
+        working-directory: candidate
+        run: |
+          bun install
+          bun run build:wasm
+          bun run build:browser
+          bun run build:types
+
+      - name: Copy the identical benchmark harness into both builds
+        run: |
+          mkdir -p baseline/proofs/worker-task-cancel-overhead-20261202
+          mkdir -p candidate/proofs/worker-task-cancel-overhead-20261202
+          cp proofs/worker-task-cancel-overhead-20261202/bench.mjs baseline/proofs/worker-task-cancel-overhead-20261202/bench.mjs
+          cp proofs/worker-task-cancel-overhead-20261202/bench.mjs candidate/proofs/worker-task-cancel-overhead-20261202/bench.mjs
+
+      - name: Run six alternating paired rounds and analyze A/A controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          echo "Proof head: $(git rev-parse HEAD)"
+          echo "Baseline: $(git -C baseline rev-parse HEAD)"
+          echo "Candidate runtime: $(git -C candidate rev-parse HEAD)"
+          for round in 0 1 2 3 4 5; do
+            if (( round % 2 == 0 )); then
+              sequence="baseline:0 candidate:0 candidate:1 baseline:1"
+            else
+              sequence="candidate:0 baseline:0 baseline:1 candidate:1"
+            fi
+            for item in $sequence; do
+              IFS=: read -r arm replica <<< "$item"
+              if [[ "$arm" == "baseline" ]]; then
+                workdir="$GITHUB_WORKSPACE/baseline"
+              else
+                workdir="$GITHUB_WORKSPACE/candidate"
+              fi
+              commit="$(git -C "$workdir" rev-parse HEAD)"
+              (
+                cd "$workdir"
+                BENCH_ARM="$arm" \
+                BENCH_ROUND="$round" \
+                BENCH_REPLICA="$replica" \
+                BENCH_COMMIT="$commit" \
+                  node proofs/worker-task-cancel-overhead-20261202/bench.mjs
+              ) | tee -a "$GITHUB_WORKSPACE/evidence/results.jsonl"
+            done
+          done
+          (
+            cd candidate
+            node proofs/worker-task-cancel-overhead-20261202/bench.mjs \
+              --analyze "$GITHUB_WORKSPACE/evidence/results.jsonl" \
+              "$GITHUB_WORKSPACE/evidence/summary.json"
+          )
+
+      - name: Retain paired raw evidence and summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-task-cancel-overhead-${{ github.sha }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
