@@ -76,3 +76,24 @@ test('does not borrow ordinary ArrayBuffer input or explicit independent-copy re
   const sharedTable = toGeoArrowTable(shared);
   assert.equal(borrowCanonicalBatch(sharedTable, { copy: true }), null);
 });
+
+test('documents that borrowed metadata follows source mutation while baseline metadata is detached', () => {
+  const packed = packLineStringsXY([path([1, 2, 3, 4]), path([5, 6])]);
+  const table = toGeoArrowTable(packed);
+  const baseline = fromGeoArrowTable(table).batches[0];
+  const borrowed = borrowCanonicalBatch(table);
+  assert.ok(borrowed);
+
+  packed.offsets[1] = 0;
+  assert.equal(borrowed.offsets[1], 0);
+  assert.equal(baseline.offsets[1], 2);
+
+  const nullable = packLineStringsXY([path([1, 2]), null, path([3, 4])]);
+  const nullableTable = toGeoArrowTable(nullable);
+  const nullableBaseline = fromGeoArrowTable(nullableTable).batches[0];
+  const nullableBorrowed = borrowCanonicalBatch(nullableTable);
+  assert.ok(nullableBorrowed?.validity);
+
+  nullable.validity[0] ^= 1;
+  assert.notEqual(nullableBorrowed.validity[0], nullableBaseline.validity[0]);
+});
