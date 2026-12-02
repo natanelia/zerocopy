@@ -1,15 +1,14 @@
 // Fixed-width storage feasibility only: same values and edits, two layouts.
 // No schema integration, new format, or application/worker latency claims.
 import assert from 'node:assert/strict';
-import {Arena,SharedList,getWorkerData,initWorker} from '../../dist/shared.js';
+import {SharedList,getWorkerData,initWorker} from '../../dist/shared.js';
 const [sizeArg,mode,roundArg]=process.argv.slice(2);
 const n=Number(sizeArg),round=Number(roundArg),width=4;
 assert([1000,10000,100000].includes(n));
 assert(['split','aa','grouped'].includes(mode));
 assert(Number.isInteger(round)&&round>=0);
 const grouped=mode==='grouped';
-const arena=new Arena();
-const list=()=>new SharedList('number',0,0,0,arena);
+const list=()=>new SharedList('number');
 const initial=new Float64Array(n*width);
 for(let i=0;i<n;i++)for(let f=0;f<width;f++)initial[i*width+f]=(i*97+f*113)%100003;
 const values=Float64Array.from(initial);
