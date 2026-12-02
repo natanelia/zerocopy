@@ -64,13 +64,14 @@ async function runGroup(readerCount, packed, revised) {
     async function runArm(arm, retain = false) {
       const started = performance.now();
       const results = await Promise.all(workers.map(worker => send(worker, {
-        type: 'run', arm, retain,
+        type: 'run', arm, retain, queryRow: Math.floor(rowCount / 2),
       }, 'result')));
       return {
         round: null,
         arm,
         groupWallMs: performance.now() - started,
         workerImportMs: results.map(result => result.importMs),
+        workerQueryMs: results.map(result => result.queryMs),
       };
     }
 
@@ -130,6 +131,8 @@ async function runGroup(readerCount, packed, revised) {
     const metric = arm => ({
       workerImportMedianMs: median(samples(arm)),
       workerImportP95Ms: percentile(samples(arm), 0.95),
+      workerQueryMedianMs: median(byArm(arm).flatMap(trial => trial.workerQueryMs)),
+      workerQueryP95Ms: percentile(byArm(arm).flatMap(trial => trial.workerQueryMs), 0.95),
       groupWallMedianMs: median(groupSamples(arm)),
       groupWallP95Ms: percentile(groupSamples(arm), 0.95),
       workerSamples: samples(arm).length,
@@ -142,6 +145,8 @@ async function runGroup(readerCount, packed, revised) {
       workerTableBuildMedianMs: median(ready.map(item => item.tableBuildMs)),
       coldFirstImportMedianMs: median(coldFirst.map(item => item.importMs)),
       coldSecondImportMedianMs: median(coldSecond.map(item => item.importMs)),
+      coldFirstQueryMedianMs: median(coldFirst.map(item => item.queryMs)),
+      coldSecondQueryMedianMs: median(coldSecond.map(item => item.queryMs)),
       metrics: {
         baseline: metric('baseline'),
         baselineAA: metric('baseline-aa'),
@@ -150,6 +155,7 @@ async function runGroup(readerCount, packed, revised) {
       },
       pairedRatios: {
         candidateOverBaselineWorkerMedian: paired('candidate', 'baseline', trial => median(trial.workerImportMs)),
+        candidateOverBaselineQueryMedian: paired('candidate', 'baseline', trial => median(trial.workerQueryMs)),
         baselineAAOverBaselineWorkerMedian: paired('baseline-aa', 'baseline', trial => median(trial.workerImportMs)),
         candidateAAOverCandidateWorkerMedian: paired('candidate-aa', 'candidate', trial => median(trial.workerImportMs)),
         candidateOverBaselineGroupWall: paired('candidate', 'baseline', trial => trial.groupWallMs),
@@ -222,6 +228,8 @@ async function main() {
   }
   assert(revised.coordinates[0] === newFirstCoordinate, 'revision coordinate');
   assert(packed.coordinates[0] === oldFirstCoordinate, 'original coordinate changed');
+  paths.length = 0;
+  revisedPaths.length = 0;
 
   const fixture = {
     rows: rowCount,
