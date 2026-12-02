@@ -296,13 +296,16 @@ test('AbortSignal and timeout interrupt synchronous worker loops through a share
   `, { eval: true });
   const executor = await spawn(factory, { state, memory: 'share' });
   t.after(() => { executor.dispose(); state.dispose(); });
-  const started = deferred();
-  const receive = data => { if (data?.workerTask === 'started') started.resolve(); };
+  const started = [deferred(), deferred()];
+  let startCount = 0;
+  const receive = data => {
+    if (data?.workerTask === 'started') started[startCount++]?.resolve();
+  };
   worker.on('message', receive);
   const limit = 1_000_000_000;
   const controller = new AbortController();
   const aborted = executor.run.scan(limit, { signal: controller.signal });
-  await started.promise;
+  await started[0].promise;
   controller.abort(new Error('cancel synchronous scan'));
   await assert.rejects(aborted, /cancel synchronous scan/);
   await aborted.settled;
@@ -310,12 +313,15 @@ test('AbortSignal and timeout interrupt synchronous worker loops through a share
   assert.equal(first.cancelled, true);
   assert.ok(first.iterations > 0 && first.iterations < limit);
 
-  const timed = executor.run.scan(limit, { timeoutMs: 10 });
+  // The second handshake proves the timeout interrupted a running loop,
+  // rather than merely cancelling a call before it reached the worker.
+  const timed = executor.run.scan(limit, { timeoutMs: 100 });
+  await started[1].promise;
   await assert.rejects(timed, /timed out/);
   await timed.settled;
   const second = await executor.run.stats();
   assert.equal(second.cancelled, true);
-  assert.ok(second.iterations < limit);
+  assert.ok(second.iterations > 0 && second.iterations < limit);
   worker.off('message', receive);
 });
 
