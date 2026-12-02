@@ -28,3 +28,26 @@ No production change, PR, merge, release, deployment or publication.
 ## Run launched — Dec 2 SGT
 
 [Workflow 46821841973](https://github.com/natanelia/zerocopy/actions/runs/46821841973), exact head `4109aa634cf86bd6a6eda410f55e656c2ee54e3a`. The pinned road artifact download and checksum verification passed; Node 22/Bun 1.4.2 setup, Rust/WASM/browser build, WebKit installation, script syntax checks and deterministic queue/cancellation tests all passed. The 100k-road, eight-reader browser replay is in progress. No WebKit result or performance claim yet.
+
+
+## Completed WebKit compatibility result — Dec 2 SGT
+
+[Read-only workflow 46827882891](https://github.com/natanelia/zerocopy/actions/runs/46827882891) completed successfully. The WebKit job passed every step, including the actual eight-reader browser replay. Tested head: `c453fecaf8faa454da3a66a63776109bf2d0d4dd`. Raw artifact: [15580266072](https://github.com/natanelia/zerocopy/actions/runs/46827882891/artifacts/15580266072), containing `results.json`, raw browser log, pinned input manifest, commit and source/build hashes.
+
+The artifact independently confirms WebKit 26.6, eight actual dedicated browser workers, 100,000 pinned 2025 TIGER/Line Los Angeles road parts (1,178,430 vertices), two measured rounds per arm plus warmup, and three arms: drain, identical-build drain A/A, and cooperative cancellation. Each measured trial has 12 bursts (four obsolete-dense, four sparse-only, four useful-dense), nine planned arrivals per burst, and one real edit/publication. All six measured trials reported `verified=true`; all 5,184 submitted requests, 576 publications and 624 retained-snapshot checks across the three arms passed. Per arm: 1,728 requests, 192 publications and 208 retained-snapshot checks. Every burst settled with no pending work.
+
+### Compatibility and latency diagnostics
+
+Median / nearest-rank p95 in milliseconds; eight bursts per arm and burst type across two rounds. p95 is descriptive at this sample size, not a population-tail estimate.
+
+| Burst | Drain first useful | A/A first useful | Cancel first useful | Drain settled | A/A settled | Cancel settled |
+|---|---:|---:|---:|---:|---:|---:|
+| Obsolete dense | 334.54 / 536.54 | 333.39 / 505.68 | **12.71 / 61.12** | 334.56 / 536.60 | 333.42 / 505.74 | **65.05 / 66.62** |
+| Sparse only | 1.87 / 19.96 | 3.48 / 6.66 | 2.71 / 4.04 | 64.70 / 65.38 | 64.31 / 64.88 | 64.59 / 64.84 |
+| Useful dense | 3.77 / 6.02 | 2.69 / 3.28 | 2.00 / 3.80 | 409.64 / 435.02 | 398.33 / 470.04 | 444.56 / 511.12 |
+
+Cancellation aborted 62 replies, exclusively in obsolete-dense bursts. No sparse-only or useful-dense reply was cancelled. All eight readers completed every useful-dense final query. Sparse-only settlement remained effectively unchanged. The useful-dense cancel arm had a higher median and p95 settlement than drain (444.56/511.12 ms vs 409.64/435.02 ms); preserve this as a regression guard. The obsolete-dense responsiveness signal is consistent with the Chromium/Firefox result, but two rounds are not enough to claim a WebKit performance win.
+
+Cold application-to-first-result medians were 777.19 ms (drain), 813.29 ms (A/A) and 772.02 ms (cancel); no material startup conclusion. The 100 ms sampled process-tree PSS maxima ranged from 2,362 to 3,045 MiB across runs. They include the browser, independent JSON oracle and retained diagnostics, and are neither exact peaks nor production-only memory. No renderer, frame-time or physical GPU measurement was performed.
+
+**Decision:** WebKit compatibility passed for the existing cross-origin-isolated, SharedArrayBuffer-backed schema worker path and its cooperative cancellation protocol. Do not interpret this as support for a non-`crossOriginIsolated` page or as general performance clearance. No runtime changes, PR, merge, release, deployment or publication.
