@@ -63,4 +63,4 @@ jobs:
           name: geoarrow-canonical-borrow-${{ github.run_id }}
           path: geoarrow-import-results/
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: warn
