@@ -72,24 +72,21 @@ function pointIds(n) {
   return Array.from({ length: count }, (_, i) => (i * step + 7) % n);
 }
 
-function valuesFor(mode, state, i) {
+function readRow(mode, state, i) {
   if (isJSON(mode)) {
     const view = state.map.getView(key(i));
     if (!view) throw new Error('missing JSON row ' + i);
-    return FIELDS.map(f => view.get(f));
+    return Object.freeze(Object.fromEntries(FIELDS.map(f => [f, view.get(f)])));
   }
   if (isNative(mode)) {
     const row = state.map.get(key(i));
     if (!row) throw new Error('missing native row ' + i);
-    return FIELDS.map(f => row[f]);
+    return row;
   }
   const slot = state.index.get(key(i));
   assert.equal(slot, i, 'key index mismatch at ' + i);
-  if (isPaged(mode)) {
-    const row = state.table.rowDirect(slot);
-    return FIELDS.map(f => row[f]);
-  }
-  return FIELDS.map(f => state.columns[f].get(slot));
+  if (isPaged(mode)) return state.table.rowDirect(slot);
+  return Object.freeze(Object.fromEntries(FIELDS.map(f => [f, state.columns[f].get(slot)])));
 }
 
 function scan(mode, state, query, n) {
@@ -127,15 +124,18 @@ function scan(mode, state, query, n) {
 function pointSum(mode, state, ids) {
   let total = 0;
   for (const id of ids) {
-    const v = valuesFor(mode, state, id);
-    total += v[0] + v[1] + v[2] + v[3] + v[4] + Number(v[5]);
+    const r = readRow(mode, state, id);
+    total += r.left + r.bottom + r.right + r.top + r.kind + Number(r.active);
   }
   return total;
 }
 
 function digestState(mode, state, n) {
   const hash = createHash('sha256');
-  for (let i = 0; i < n; i++) hash.update(JSON.stringify(valuesFor(mode, state, i)) + '\n');
+  for (let i = 0; i < n; i++) {
+    const row = readRow(mode, state, i);
+    hash.update(JSON.stringify(FIELDS.map(f => row[f])) + '\n');
+  }
   return hash.digest('hex');
 }
 
@@ -302,18 +302,19 @@ async function runCase(mode, n) {
   const owner = createState(mode, rows);
   const publisher = isPaged(mode) ? openPublisher(owner.table) : null;
   const buildMs = performance.now() - buildStart;
+  const workerCreateStart = performance.now();
   const workers = [0, 1].map(() => new Worker(fileURLToPath(import.meta.url), { workerData: { mode, n }, execArgv: [] }));
+  const workerCreateMs = performance.now() - workerCreateStart;
   const phases = [];
   let currentOwner = owner, currentPayload;
   try {
     let payloadStart = performance.now();
     currentPayload = payloadFor(mode, currentOwner, publisher, true);
     const payloadBuildMs = performance.now() - payloadStart;
-    const createStart = performance.now();
     const initial = await queryWorkers(workers, mode, rows, queries, ids, 'init', currentPayload);
-    const workerStartupMs = performance.now() - createStart;
+    const workerStartupMs = workerCreateMs + initial.workerWallMs;
     phases.push({
-      name: 'first', ...initial, ownerInputMs: 0, ownerMutationMs: 0, payloadBuildMs,
+      name: 'first', ...initial, workerCreateMs, ownerInputMs: 0, ownerMutationMs: 0, payloadBuildMs,
       footprint: footprint(mode, currentOwner, currentPayload.data || { arenas: [] }),
       peakRSSKiB: process.resourceUsage().maxRSS,
     });
@@ -422,9 +423,9 @@ if (!isMainThread) {
   const report = {
     node: process.version, cpu: cpus()[0]?.model, rounds, sizes, modes,
     base: '84ad23a76ee197f45cbc7316017f28b5bbe93d6c',
-    candidate: 'proof/persistent-columnar-table-20261127: table-paged-runs.mjs',
+    candidate: 'proof/persistent-columnar-table-20261127: table-paged-runs.mjs', candidateHead: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     fixture: '2025 TIGER/Line Los Angeles County road centerlines; six scalar fields only',
-    note: 'Two real Node workers. Native Map clones immutable snapshots on every publication. JSON and SharedList use current main runtime and getWorkerData/initWorker. Paged table uses its separate shared memory and root-only revision publication. Arena used-prefix bytes are allocation prefixes, not live bytes or RSS. RSS is process high-water, not exact peak. Six measured rounds plus one excluded warmup.',
+    note: 'Two real Node workers. Native Map clones immutable snapshots on every publication. JSON and SharedList use current main runtime and getWorkerData/initWorker. Paged table uses its separate shared memory and root-only revision publication. Arena used-prefix bytes are allocation prefixes, not live bytes or RSS. RSS is process high-water, not exact peak. Six measured rounds plus one excluded warmup; nearest-rank p95 with six samples is the maximum and is descriptive, not a stable tail estimate.',
     rows: [],
   };
   for (const n of sizes) {
@@ -492,7 +493,7 @@ if (!isMainThread) {
           const b = control?.phases.find(p => p.name === phaseName)?.workerWallMs;
           if (Number.isFinite(a) && Number.isFinite(b) && b > 0) pairs.push(a / b);
         }
-        if (pairs.length) summary.metrics[n][mode].phases[phaseName].pairedWorkerWallRatioToLists = {
+        if (pairs.length) summary.metrics[n][mode].phases[phaseName].pairedWorkerWallRatioToControl = {
           median: median(pairs), p95: p95(pairs), wins: pairs.filter(v => v < 1).length, pairs: pairs.length,
         };
       }
