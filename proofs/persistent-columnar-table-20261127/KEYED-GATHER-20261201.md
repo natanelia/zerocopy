@@ -536,3 +536,22 @@ The newest request itself completed in 289.56/1.19/277.34 ms on Firefox and 262.
 This is an application-level stale-query cancellation result, not a storage-kernel speedup or a rendering/GPU measurement. It shows that obsolete work can dominate time to the next actionable result, while a genuinely useful dense query remains expensive. The worker lane owns cancellation integration and the pending WebKit compatibility run [46821841973](https://github.com/natanelia/zerocopy/actions/runs/46821841973); do not duplicate its browser qualification.
 
 Live main was rechecked at `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`. #99 and #100 exact-head CI/Docs remain green, but their independent proof/publication holds remain; #101's tooling CI failure is unrelated. #96 remains untouched. This update changes only the query proof note and analysis script; the existing workflow triggers only on its own YAML path, so no CI was launched.
+## Newer serial layout evidence and WebKit gate correction — Dec 2 SGT
+
+Rechecked the serial proof branch after the previous note: `proof/columnar-packed-schema-20261201` advanced to `d718af697a73b32e698c490d94aa5e706872b329`. Its grouped fixed-width screen first failed at `51f8a63` because `Arena` is not exported from `dist/shared.js`; the owner corrected construction to use the public `SharedList` default arena and reran successfully at [46824075125](https://github.com/natanelia/zerocopy/actions/runs/46824075125), with six paired rounds in both Node 22 and Bun 1.4.2.
+
+This is a synthetic four-number fixed-width list layout, not the road schema or a worker/browser application. At 100k rows, grouped storage reduced final arena-used bytes from 8,859,264 to 7,094,720 (19.9%), and build median from 5.58 to 2.53 ms in Node and 5.26 to 2.26 ms in Bun. The read tradeoff is material:
+
+| 100k warm query | Node grouped / split | Bun grouped / split | Paired evidence |
+|---|---:|---:|---|
+| One-field scan | 2.02x slower | 2.44x slower | 0/6 wins in both runtimes |
+| Four-field scan | 0.80x | 0.91x by pooled medians | Node 6/6 wins (paired 0.797x); Bun only 2/6 wins (paired 1.43x) |
+| 2,048 point reads | 0.46x by pooled medians | 0.60x | Bun 5/6 wins (paired 0.577x, A/A 0.963x); Node A/A itself was noisy at 0.504x |
+
+The same single-field scan penalty appears at 1k and 10k. The grouped layout can suit point-heavy access, but it is not a general read layout: it forces a one-field scan to copy all four interleaved values. Full-scan results diverge between Node and Bun, and the Node point-read A/A noise weakens that result. Keep this as a layout tradeoff, not a production recommendation; the serial owner owns the experiment.
+
+The WebKit compatibility run [46821841973](https://github.com/natanelia/zerocopy/actions/runs/46821841973) has now completed **red**, but the artifact and job log identify a harness assertion mismatch rather than a demonstrated browser storage failure. Build, WebKit install and 41 deterministic queue/cancellation tests passed. The replay produced six measured runs (two rounds each for drain/cancel/A/A), all with `verified: true`; the final assertion at `viewport-webkit-compat-browser.mjs:212` incorrectly expects 18 runs even though `rounds=2`, the loop has three arms, and the warmup is excluded from `report.runs`. Actual measured count is 6. The worker lane should change the assertion to `rounds * 3` or increase the measured rounds to six, then rerun before calling the compatibility gate green. No edits were made to its branch.
+
+WebKit's two-round compatibility artifact still provides a useful but non-promotable cancellation signal: obsolete-dense first-use median was 322.10 ms drain, 12.35 ms cancel, 306.32 ms A/A; newest request was 257.56, 2.05, 242.87 ms respectively. The cancel arm cancelled 61 obsolete queries with 1,748 block visits and a 0.98 ms median acknowledgement. Sparse-only newest service stayed below 1.2 ms; useful-dense newest service was 335–383 ms, so useful dense work was not made faster. Two rounds are compatibility evidence only, not a performance claim.
+
+Coordination decision: do not launch the geometry-window sweep yet. The serial layout experiment has just completed and the WebKit compatibility gate needs its owner-side assertion fix/rerun. The static geometry-window attribution remains a hypothesis only; no read-kernel latency or memory win has been measured. No CI was launched by this query lane.
