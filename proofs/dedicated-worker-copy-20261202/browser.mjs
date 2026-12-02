@@ -93,7 +93,8 @@ async function runScenario({ readers, arm, n, dir, proofDir }) {
   const { configureMemory, getWorkerData } = await import('/dist/shared.js');
   const { buildRoadColumns, edit, payload, get, size } = await import(dir + '/schema-lane-runtime.mjs');
   const { bounds } = await import(dir + '/lane-fixture.mjs');
-  const { packTypedSharedGrid, sharedGridBytes } = await import(dir + '/shared-grid-typed-builder.mjs');
+  const { packTypedSharedGrid } = await import(dir + '/shared-grid-typed-builder.mjs');
+  const { sharedGridBytes } = await import(dir + '/shared-viewport-grid.mjs');
   const { decodeRoads } = await import(dir + '/road-binary-input.mjs');
   const { unpackValidationRows } = await import(dir + '/validation-result-wire.mjs');
   const { copyWireForWorker, copyTransferList } = await import(proofDir + '/copy-wire.mjs');
