@@ -103,7 +103,12 @@ function summarize(results) {
         median: median(trials.map(item => item.firstActionableMs)),
         p95: quantile(trials.map(item => item.firstActionableMs), 0.95),
       },
-      ownerBuildMs: metric('ownerEditMs'),
+      ownerBuildMs: { median: median(trials.map(item => item.ownerBuildMs)),
+        p95: quantile(trials.map(item => item.ownerBuildMs), 0.95) },
+      workerStartMs: { median: median(trials.map(item => item.workerStartMs)),
+        p95: quantile(trials.map(item => item.workerStartMs), 0.95) },
+      initialQueryMs: { median: median(trials.map(item => item.initialQueryMs)),
+        p95: quantile(trials.map(item => item.initialQueryMs), 0.95) },
       firstUsefulMs: metric('firstUsefulMs'),
       allUsefulMs: metric('allUsefulMs'),
       installMs: metric('installMs'),
@@ -128,6 +133,16 @@ function summarize(results) {
     }
     return { medianRatio: median(ratios), wins: ratios.filter(value => value < 1).length, rounds: ratios };
   }
+  function pairedTrial(numerator, denominator, key) {
+    const ratios = [];
+    for (let round = 0; round < rounds; round++) {
+      const a = results.find(item => item.arm === numerator && item.round === round);
+      const b = results.find(item => item.arm === denominator && item.round === round);
+      if (!a || !b) throw new Error('incomplete paired round');
+      ratios.push(a[key] / b[key]);
+    }
+    return { medianRatio: median(ratios), wins: ratios.filter(value => value < 1).length, rounds: ratios };
+  }
   for (const key of ['firstUsefulMs', 'allUsefulMs', 'settlementMs',
     'cancelToSettledMs', 'obsoleteRowsVisited']) {
     summary.paired['cancelVsDrain.' + key] = paired('cancel', 'drain', key);
@@ -137,7 +152,7 @@ function summarize(results) {
     summary.paired['pollVsDrain.' + key] = paired('poll', 'drain', key);
   }
   summary.paired['cancelVsDrain.firstActionableMs'] =
-    paired('cancel', 'drain', 'firstActionableMs');
+    pairedTrial('cancel', 'drain', 'firstActionableMs');
   return summary;
 }
 
