@@ -20,6 +20,24 @@ It then changes the first block address in the reused page through the exposed s
 
 The script asserts this exact divergence and prints a small JSON finding. A passing run means the behavior was reproduced; it does not mean arbitrary writes are supported.
 
+## Executed result
+
+A local reproduction using the implementation fetched from exact proof head `f49c76696f7ee43e53b31968df2028d0fe5022c3` passed **1/1 test** with Node `v22.16.0`:
+
+```text
+reuseFalseRejected: true
+reuseTrueAccepted: true
+retainedRootObservedWrite: true
+corruptedRow0X: 5.602069090616e-312
+originalRow0X: 0
+```
+
+This was a local correctness probe, not a GitHub Actions run. The committed proof test is reproducible with:
+
+```sh
+node --test proofs/paged-directory-page-reuse-guard-20261203/reused-page-contract.test.mjs
+```
+
 ## Decision required before promotion
 
 There are two coherent contracts:
@@ -32,6 +50,6 @@ Even full revalidation cannot restore a historical root after a caller has alrea
 ## Scope and limits
 
 - Reads the existing proof-only implementation; no runtime source is changed.
-- Node 22.23.5 only; no worker/browser or performance measurement.
+- Node 22.16.0 local execution only; no worker/browser or performance measurement.
 - No arena/RSS claim. The purpose is a correctness/ownership contract, not a speed benchmark.
 - Main is pinned to `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`.
