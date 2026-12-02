@@ -1,9 +1,8 @@
 import { connectSharedSession } from '/dist/worker.js';
-import { get, pointMetadata, scanMixedBlocks, size } from './schema-lane-runtime.mjs';
+import { get, pointMetadata, scanMixedBlocks } from './schema-lane-runtime.mjs';
 import { digest } from './lane-fixture.mjs';
 
 const mode = 'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof';
-const history = new Map();
 
 function rootOf(value) {
   const columns = Object.create(null);
@@ -21,6 +20,7 @@ async function hashText(value) {
 
 self.addEventListener('connect', event => {
   const port = event.ports[0];
+  const history = new Map();
   port.start();
 
   const sendError = (type, id, error) => {
