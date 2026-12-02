@@ -1,0 +1,98 @@
+name: Grouped road bounds browser qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-packed-schema-20261201]
+    paths:
+      - '.github/workflows/columnar-grouped-bounds-proof.yml'
+      - 'proofs/persistent-columnar-table-20261127/grouped-bounds.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/grouped-bounds-runtime.mjs'
+      - 'proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-lane-runtime.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+        readers: [4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify isolated proof diff and expose Arena for proof build
+        run: |
+          set -euo pipefail
+          base=6508e2a759923ded158389aa032e20bbf256c64a
+          git diff --exit-code "$base" HEAD -- shared.ts shared-map.ts shared-list.ts arena.ts rust
+          git diff --exit-code "$base" HEAD -- proofs/persistent-columnar-table-20261127/schema-runtime.mjs
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          mkdir -p columnar-results
+          git rev-parse HEAD | tee columnar-results/commit.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned real-road input
+        run: |
+          set -euo pipefail
+          test -f road-input/manifest.json
+          cd road-input
+          sha256sum -c <<'HASHES'
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - run: bunx playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify proof syntax and Node/Bun contracts
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          for file in grouped-bounds-runtime.mjs grouped-bounds.test.mjs schema-lane-runtime.mjs road-grid-scale-browser.mjs grid-scale-worker.mjs; do
+            node --check "$p/$file"
+          done
+          node --test \
+            "$p/schema.test.mjs" \
+            "$p/packed-schema.test.mjs" \
+            "$p/schema-snapshot-boundary.test.mjs" \
+            "$p/schema-input-contract.test.mjs" \
+            "$p/schema-arena-contract.test.mjs" \
+            "$p/shared-viewport-grid.test.mjs" \
+            "$p/block-scan.test.mjs" \
+            "$p/lookup-phase.test.mjs" \
+            "$p/spatial-projection.test.mjs" \
+            "$p/range-plan.test.mjs" \
+            "$p/grouped-bounds.test.mjs" | tee columnar-results/node-contracts.log
+          bun test "$p/grouped-bounds.test.mjs" | tee columnar-results/bun-grouped-bounds.log
+          node --version | tee columnar-results/versions.txt
+          bun --version | tee -a columnar-results/versions.txt
+          sha256sum shared-map.ts "$p"/*.mjs dist/*.js > columnar-results/hashes.txt
+      - name: Balanced four-reader real-road browser replay
+        run: |
+          set -euo pipefail
+          cp road-input/manifest.json columnar-results/input-manifest.json
+          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs \
+            columnar-results/results.json \
+            ${{ matrix.engine }} 100000 ${{ matrix.readers }} grouped-bounds \
+            | tee columnar-results/raw.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: grouped-bounds-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
+          path: columnar-results/
+          retention-days: 30
+          if-no-files-found: error

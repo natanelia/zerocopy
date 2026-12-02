@@ -1,0 +1,83 @@
+name: Road metadata index intent (proof only)
+on:
+  push:
+    branches: [proof/columnar-packed-schema-20261201]
+    paths: ['.github/workflows/columnar-road-index-intent-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
+          path: .pr100-control
+          persist-credentials: false
+      - name: Pin existing storage and strongest JSON projection control
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          git diff --exit-code 206fd081cbccb0b2133798ed4797e18c696d236b HEAD -- "$p/schema-runtime.mjs" shared.ts shared-map.ts shared-list.ts
+          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
+          cp .pr100-control/shared-map.ts shared-map.ts
+          rm -rf .pr100-control
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned road inputs
+        run: |
+          cd road-input
+          sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check proof module syntax before building
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/hardened-road.mjs"
+          node --check "$p/schema-snapshot-boundary.mjs"
+          node --check "$p/schema-runtime.mjs"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Existing contract regressions
+        run: |
+          set -euo pipefail
+          mkdir -p road-results
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/hardened-road.mjs"
+          node --check "$p/schema-snapshot-boundary.mjs"
+          node --test "$p/dense-ingress.test.mjs" "$p/packed-schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/schema-input-contract.test.mjs" "$p/schema.test.mjs" "$p/schema-arena-contract.test.mjs" "$p/shared-viewport-grid.test.mjs" "$p/block-scan.test.mjs" | tee road-results/contracts.log
+      - name: Balanced fresh process worker replay
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee road-results/commit.txt
+          cp road-input/manifest.json road-results/input-manifest.json
+          node --version | tee road-results/versions.txt
+          bun --version | tee -a road-results/versions.txt
+          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > road-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/hardened-road.mjs 100000 sparse index-intent | tee road-results/raw.jsonl
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: road-index-intent-100000-${{ github.run_id }}
+          path: road-results/
+          retention-days: 30

@@ -1,0 +1,68 @@
+name: Columnar physical locality attribution (proof only)
+on:
+  push:
+    branches: [proof/columnar-packed-schema-20261201]
+    paths: ['.github/workflows/columnar-locality-attribution-proof.yml']
+permissions:
+  contents: read
+jobs:
+  attribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [10000, 100000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: |
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          bun run build:wasm && bun run build:browser
+      - name: Compare identical logical edits across slot layouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p locality-results
+          git rev-parse HEAD | tee locality-results/commit.txt
+          node --version | tee locality-results/version.txt
+          p=proofs/persistent-columnar-table-20261127
+          sha256sum "$p/schema-runtime.mjs" "$p/inventory-locality.mjs" dist/*.js > locality-results/hashes.txt
+          node --check "$p/inventory-locality.mjs"
+          n=${{ matrix.size }}
+          for count in 32 $((n/100)); do
+            for layout in original clustered; do
+              node "$p/inventory-locality.mjs" "$n" "$count" "$layout" | tee -a locality-results/raw.jsonl
+            done
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const results=readFileSync('locality-results/raw.jsonl','utf8').trim().split('\n').map(JSON.parse);
+          assert.equal(results.length,4);
+          for(const a of results.filter(r=>r.layout==='original')){
+            const b=results.find(r=>r.layout==='clustered'&&r.count===a.count);
+            assert(a.verified&&b.verified);
+            for(const key of ['oldDigest','newDigest','appendedNumericValues','sameLengthChanged'])
+              assert.equal(a[key],b[key],key);
+            assert.equal(a.delta.json,b.delta.json);
+            console.log(JSON.stringify({n:a.n,count:a.count,original:a.delta.schema,clustered:b.delta.schema,
+              originalGroups:a.slots.groups32,clusteredGroups:b.slots.groups32,verified:true}));
+          }
+          JS
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: locality-${{ matrix.size }}-${{ github.run_id }}
+          path: locality-results/
+          retention-days: 30
+          if-no-files-found: warn

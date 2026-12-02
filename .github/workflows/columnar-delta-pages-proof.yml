@@ -1,0 +1,85 @@
+name: Bounded immutable delta pages worker screen (proof only)
+on:
+  push:
+    branches: [proof/columnar-packed-schema-20261201]
+    paths: ['.github/workflows/columnar-delta-pages-proof.yml']
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [10000, 100000]
+        runtime: [node, bun]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: |
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          bun run build:wasm && bun run build:browser
+      - name: Matched shared-worker delta page trials
+        shell: bash
+        env:
+          SIZE: ${{ matrix.size }}
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          set -euo pipefail
+          mkdir -p delta-results
+          git rev-parse HEAD | tee delta-results/commit.txt
+          "$RUNTIME" --version | tee delta-results/version.txt
+          p=proofs/persistent-columnar-table-20261127/delta-pages.mjs
+          sha256sum "$p" dist/*.js > delta-results/hashes.txt
+          node --check "$p"
+          for round in 0 1 2 3 4 5; do
+            case $round in
+              0) order="split aa delta";;
+              1) order="aa delta split";;
+              2) order="delta split aa";;
+              3) order="delta aa split";;
+              4) order="split delta aa";;
+              5) order="aa split delta";;
+            esac
+            for mode in $order; do
+              "$RUNTIME" "$p" "$SIZE" "$mode" "$round" | tee -a delta-results/raw.jsonl
+            done
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const rows=readFileSync('delta-results/raw.jsonl','utf8').trim().split('\n').map(JSON.parse);
+          assert.equal(rows.length,18);
+          for(const r of rows)assert(r.verified);
+          for(let i=0;i<6;i++){
+            const pair=rows.filter(r=>r.round===i);
+            assert.equal(new Set(pair.map(r=>r.arm)).size,3);
+            const a=pair.find(r=>r.arm==='split'),b=pair.find(r=>r.arm==='aa');
+            assert.equal(a.finalBytes,b.finalBytes);
+            assert.deepEqual(a.edits.map(e=>e.allocated),b.edits.map(e=>e.allocated));
+            assert.equal(a.drain.drainBytes,0);
+            assert.equal(b.drain.drainBytes,0);
+            const d=pair.find(r=>r.arm==='delta');
+            assert(d.edits.some(e=>e.kind==='append'));
+            assert(d.edits.some(e=>e.kind==='fold'));
+            assert(d.edits.every(e=>e.pages<=4));
+            assert(d.rootChecks>=20);
+          }
+          JS
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: delta-${{ matrix.runtime }}-${{ matrix.size }}-${{ github.run_id }}
+          path: delta-results/
+          retention-days: 30
+          if-no-files-found: warn

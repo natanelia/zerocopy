@@ -1,0 +1,51 @@
+name: Packed schema flags allocation screen (proof only)
+on:
+  push:
+    branches: [proof/persistent-columnar-table-20261127]
+    paths: ['.github/workflows/columnar-packed-flags-proof.yml']
+permissions:
+  contents: read
+jobs:
+  flags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [10000, 100000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: |
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          bun run build:wasm && bun run build:browser
+      - name: Balanced fresh process flag storage comparison
+        run: |
+          set -euo pipefail
+          mkdir -p flag-results
+          git rev-parse HEAD | tee flag-results/commit.txt
+          node --check proofs/persistent-columnar-table-20261127/packed-flags.mjs
+          sha256sum proofs/persistent-columnar-table-20261127/packed-flags.mjs dist/*.js > flag-results/hashes.txt
+          round=0
+          for order in 'plain packed aa' 'packed aa plain' 'aa plain packed' 'aa packed plain' 'packed plain aa' 'plain aa packed'; do
+            for arm in $order; do
+              node proofs/persistent-columnar-table-20261127/packed-flags.mjs ${{ matrix.size }} "$arm" "$round" | tee -a flag-results/raw.jsonl
+            done
+            round=$((round+1))
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: packed-flags-${{ matrix.size }}-${{ github.run_id }}
+          path: flag-results/
+          retention-days: 30
+          if-no-files-found: warn
