@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Arena, getWorkerData } from '../../dist/shared.js';
+import { Arena, configureMemory, getWorkerData } from '../../dist/shared.js';
 import { compileSchema } from '../persistent-columnar-table-20261127/schema-runtime.mjs';
 import { copyWireForWorker, copyTransferList } from './copy-wire.mjs';
+
+configureMemory({ maximumBytes: 64 * 1024 * 1024 });
 
 test('per-reader copy owns exact used prefixes and transferable buffers', () => {
   const table = compileSchema({ id: 'number', value: 'number', label: 'string?' }, undefined, {
