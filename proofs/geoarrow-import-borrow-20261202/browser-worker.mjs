@@ -53,11 +53,20 @@ self.onmessage = messageEvent => {
         if (output.coordinates[0] !== message.newFirstCoordinate) {
           throw new Error('new revision coordinate mismatch');
         }
+        const queryRow = Math.floor((offsets.length - 1) / 2);
+        const queryStarted = performance.now();
+        const path = lineStringViewXY(output, queryRow);
+        const queryMs = performance.now() - queryStarted;
+        if (!path || path.buffer !== coordinates.buffer ||
+            path[0] !== coordinates[offsets[queryRow] * 2]) {
+          throw new Error('new revision first-useful query mismatch');
+        }
         retained.push({ output, offsets, coordinates, sharedOffsets: true });
         current = { offsets, coordinates, table };
         reply(message, 'revised', {
           tableBuildMs,
           importMs,
+          queryMs,
           retainedRoots: retained.length,
           oldFirstCoordinate: previous.coordinates[0],
           newFirstCoordinate: output.coordinates[0],
