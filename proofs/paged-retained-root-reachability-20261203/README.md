@@ -47,7 +47,7 @@ With the pinned fixture in road-input/:
     bun run test -- proofs/paged-retained-root-reachability-20261203/accounting.test.mjs
     node proofs/paged-retained-root-reachability-20261203/accounting.mjs reachability-results.json 10000 100000
 
-The repository's existing PR CI discovers the Vitest accounting test. Local Node's built-in test runner also passed the equivalent focused assertions. The full real-road accounting script passed locally on Node 22.16.0. The repository's Bun/Vitest CI has not yet been observed for this draft PR.
+Run the accounting test through the repository's Bun/Vitest runner; Node's built-in test runner does not initialize Vitest. The separate real-road accounting script passed locally on Node 22.16.0.
 
 ## Interpretation and limits
 
