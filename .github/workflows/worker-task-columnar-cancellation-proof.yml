@@ -1,0 +1,67 @@
+name: Worker task columnar cancellation proof
+
+on:
+  push:
+    branches: [proof/worker-task-columnar-cancel-20261202]
+    paths:
+      - .github/workflows/worker-task-columnar-cancellation-proof.yml
+      - proofs/worker-task-columnar-cancellation/**
+      - worker-tasks.ts
+      - worker.ts
+      - shared-list.ts
+      - shared.ts
+      - package.json
+      - bun.lock
+      - scripts/build-wasm.mjs
+      - scripts/build-browser.ts
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: worker-task-columnar-cancel-${ github.ref }-${ github.run_id }
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: ${ matrix.engine } / ${ matrix.readers } readers
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+        readers: [4, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - name: Install pinned Rust compiler and WASM target
+        uses: ./.github/actions/setup-rust
+      - run: bun install
+      - run: bun run build:wasm
+      - name: Verify Rust WASM build rejection guards
+        run: node --test scripts/rust-wasm.node.mjs
+      - run: bun run build:browser && bun run build:types
+      - run: bun run typecheck
+      - name: Run repository unit and integration tests
+        run: bun run test
+      - name: Verify public worker task lifecycle and cancellation
+        run: node --test --test-concurrency=1 --test-timeout=15000 proofs/worker-tasks.mjs proofs/worker-task-lifecycle.node.mjs
+      - name: Install Chromium and Firefox
+        run: bunx playwright install --with-deps chromium firefox
+      - name: Run real columnar DedicatedWorker replay
+        run: node proofs/worker-task-columnar-cancellation/browser.mjs worker-task-columnar-cancel-${ matrix.engine }-${ matrix.readers }.json ${ matrix.engine } ${ matrix.readers }
+      - name: Retain raw paired browser evidence
+        if: ${ always() }
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-task-columnar-cancel-${ matrix.engine }-${ matrix.readers }
+          path: worker-task-columnar-cancel-${ matrix.engine }-${ matrix.readers }.json
+          retention-days: 14
+          if-no-files-found: ignore
