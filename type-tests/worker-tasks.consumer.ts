@@ -6,6 +6,7 @@ type Model = StateOf<typeof state>;
 const tasks = defineTasks<Model>()({
   get({ state }, key: string) { return state.map.get(key); },
   size({ state }) { return state.list.size; },
+  cancelled({ isCancelled, signal }) { return isCancelled?.() ?? signal.aborted; },
 });
 async function proof(worker: Worker, port: MessagePort) {
   const a = await spawn<typeof tasks>(() => worker, { state });
@@ -14,6 +15,7 @@ async function proof(worker: Worker, port: MessagePort) {
   const d = local(tasks, { state });
   const value: number | undefined = await a.run.get('lane');
   const count: number = await b.run.size();
+  const cancelled: boolean = await a.run.cancelled();
   const values: (number | undefined)[] = await c.map.get(['lane']);
   const stop = await serve(tasks, { endpoint: port });
   // @ts-expect-error Task state must match the task definition.
@@ -24,6 +26,6 @@ async function proof(worker: Worker, port: MessagePort) {
   b.run.noSuchTask();
   // @ts-expect-error A payload is required for get.
   d.run.get();
-  void value; void count; void values; stop(); a.dispose(); b.dispose(); c.dispose(); d.dispose();
+  void value; void count; void cancelled; void values; stop(); a.dispose(); b.dispose(); c.dispose(); d.dispose();
 }
 void proof;
