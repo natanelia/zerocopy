@@ -3,7 +3,17 @@ on:
   workflow_dispatch:
   push:
     branches: [proof/columnar-arena-generation-budget-20261202]
-    paths: ['.github/workflows/columnar-arena-generation-budget-proof.yml']
+    paths:
+      - '.github/workflows/columnar-arena-generation-budget-proof.yml'
+      - 'proofs/persistent-columnar-table-20261127/arena-generation-budget.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-lane-runtime.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-runtime.mjs'
+      - 'proofs/persistent-columnar-table-20261127/lane-fixture.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-snapshot-boundary.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-input-contract.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-arena-contract.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/writer-transport.test.mjs'
 permissions:
   contents: read
   actions: read
