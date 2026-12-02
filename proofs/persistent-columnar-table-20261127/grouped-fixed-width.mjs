@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {Arena,SharedList,getWorkerData,initWorker} from '../../dist/shared.js';
 const [sizeArg,mode,roundArg]=process.argv.slice(2);
 const n=Number(sizeArg),round=Number(roundArg),width=4;
-assert([10000,100000].includes(n));
+assert([1000,10000,100000].includes(n));
 assert(['split','aa','grouped'].includes(mode));
 assert(Number.isInteger(round)&&round>=0);
 const grouped=mode==='grouped';
@@ -53,7 +53,8 @@ function queries(s){
     out[name]=times;
   }
   let expected=0;
-  const ids=Array.from({length:2048},(_,j)=>(j*97+round*197)%n);
+  const ids=Array.from({length:Math.min(2048,n)},(_,j)=>(j*97+round*197)%n);
+  assert.equal(new Set(ids).size,ids.length);
   for(const i of ids)for(let f=0;f<width;f++)expected+=values[i*width+f];
   out.point=[];
   for(let j=0;j<5;j++){let sum=0;const t=now();for(const i of ids)for(let f=0;f<width;f++)sum+=get(s,i,f);out.point.push(now()-t);assert.equal(sum,expected);}
