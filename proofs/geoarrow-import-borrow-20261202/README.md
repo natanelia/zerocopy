@@ -35,6 +35,27 @@ The real road fixture has no null geometries, so the main memory comparison meas
 
 The bounded proof workflow is read-only (`contents: read`, `actions: read`), uses the existing pinned public-road artifact, and has no secrets, Pages preview, release, or deployment steps. It runs the focused GeoArrow contract tests plus the proof-specific guard/alias tests and worker qualification.
 
-## Decision
+## Completed qualification — Dec 2 SGT
 
-Pending exact-head CI. A useful result requires the candidate latency difference to exceed A/A drift, all retained roots and complete offset values to match, and the measured backing-byte reduction to justify the read-only aliasing constraint. If the latency result is within noise, treat this only as a precise allocation bound and do not propose a production change.
+[Read-only run 46859983011](https://github.com/natanelia/zerocopy/actions/runs/46859983011) passed at exact proof head `7c7e4bfaea0f9ba04b0ac138ce265671bd0be514`. It starts from the exact draft #99 runtime head `768d9f059648a83e54fe9851a9f962fb17d45baa`; the proof changes no runtime files. The workflow built WASM and browser bundles, ran the existing `geoarrow.test.ts` contract suite, ran the proof-specific guard/alias tests, then ran the 4/8-reader qualification. The raw artifact is [15592629523](https://github.com/natanelia/zerocopy/actions/runs/46859983011/artifacts/15592629523); its embedded commit file matches the tested head and its source hashes were retained.
+
+Pinned input: 100,000 Los Angeles County roads, 1,178,430 vertices, 67,003,317 JSON bytes, 400,004 offset bytes and 18,854,880 coordinate bytes. The fixture has no null rows, so the worker timing/memory comparison covers offsets only. Packing the roads once took 101.64 ms. Each of four/eight actual Node worker threads built its own Arrow table over the same shared input, then alternated the existing importer against the proof-only canonical borrower for 20 measured rounds with baseline/candidate A/A arms (80/160 worker samples per arm).
+
+| Readers | Worker import median, baseline → candidate | Worker import p95 | Paired candidate/baseline | Concurrent group wall median | Group wall p95 |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 1.107 → 0.728 ms | 1.144 → 0.746 ms | 0.652 (20/20 wins) | 1.610 → 1.233 ms | 1.809 → 1.766 ms |
+| 8 | 1.119 → 0.729 ms | 2.654 → 1.868 ms | 0.651 (20/20 wins) | 3.246 → 2.465 ms | 4.519 → 3.521 ms |
+
+The A/A paired ratios were 0.999 (baseline) and 1.002 (candidate) with four readers, and 0.998/0.998 with eight. The median worker-import improvement is well outside the observed A/A drift. The group-wall improvement is smaller but also won 18/20 and 20/20 paired rounds respectively. These are importer timings, not application first-query or frame latency. Worker startup/table construction was 169.82/352.35 ms group wall and 3.46/5.27 ms table-build median for four/eight readers; those common setup costs are not attributed to the candidate.
+
+**Exact retained backing-byte result:** each baseline import retains one detached 400,004-byte offsets buffer per worker. The candidate's offsets alias the canonical shared input and add zero offset backing bytes. With four/eight readers that is 1,600,016/3,200,032 bytes avoided across retained imports. The test retains both baseline and candidate roots per reader and verifies every offset; the extra bytes reported are the baseline copy only. The main road fixture has no validity bitmap. Separate proof tests exercise canonical nullable validity borrowing, and verify fallback for slices, hidden null child spans, ordinary ArrayBuffer inputs and explicit `copy:true`.
+
+No process-memory saving is inferred. The Node `memoryUsage()` before/after values are context only, not paired RSS/PSS or a peak measurement. This job used Node worker_threads, not browser DedicatedWorkers; the WASM/browser bundles built, but this was not a browser runtime test or full repository suite.
+
+## Decision and handoff
+
+**Promising, narrowly qualified opportunity; not production-ready.** Canonical offset borrowing removes one deterministic 400,004-byte metadata allocation per worker and improves this import micro-workflow with stable A/A controls. However, it changes observable aliasing: mutating the source offsets or validity bitmap after import changes the borrowed result, while the existing importer returns detached normalized metadata arrays. The proof explicitly demonstrates that difference. The current `copy:false` behavior should not silently acquire a broader aliasing contract.
+
+Do not port this as the default importer behavior. The serial maintainer can consider an explicit opt-in or a separately approved read-only source-lifetime contract, while preserving the existing normalization path for slices, IPC buffers, separated axes, hidden null spans and `copy:true`. Before production integration, require browser DedicatedWorker qualification, Node/Bun contract coverage, retained old/current roots, source-mutation rejection or documented immutability, IPC/sliced-input fallback checks, and end-to-end attach/first-useful-query plus process-tree memory measurement. No production PR or runtime change is proposed by this evidence lane.
+
+The proof workflow is read-only (`contents: read`, `actions: read`), has no secrets or publication/deployment steps, and this README-only handoff does not match its workflow's YAML-only push trigger. No new CI run is required for this documentation update.
