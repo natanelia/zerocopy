@@ -209,6 +209,12 @@ try{
       }finally{await browser.close();}
     }
   }
-  assert.equal(report.runs.length,18);
+  const arms=['drain','aa','cancel'];
+  assert.equal(report.runs.length,rounds*arms.length,'all measured arm/round combinations completed');
+  for(const arm of arms){
+    const measured=report.runs.filter(r=>r.arm===arm);
+    assert.equal(measured.length,rounds,arm+' round coverage');
+    assert.deepEqual(measured.map(r=>r.round).sort((a,b)=>a-b),Array.from({length:rounds},(_,i)=>i),arm+' measured rounds');
+  }
   assert(report.runs.some(r=>r.arm==='cancel'&&r.bursts.some(b=>b.cancelled>0)),'no cancellation observed in measured trials');
 }finally{server.close();}
