@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           mkdir -p columnar-copy-results
           git rev-parse HEAD | tee columnar-copy-results/commit.txt
-          git rev-parse HEAD^ | tee columnar-copy-results/parent.txt
+          git show -s --format=%P HEAD | tee columnar-copy-results/parent.txt
           cp road-input/manifest.json columnar-copy-results/input-manifest.json
           sha256sum shared-map.ts worker.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-copy-results/hashes.txt
           node proofs/persistent-columnar-table-20261127/schema-sharedworker-copy.mjs columnar-copy-results/results.json ${{ matrix.engine }} | tee columnar-copy-results/raw.log
