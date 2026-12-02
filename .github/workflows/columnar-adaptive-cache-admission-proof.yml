@@ -1,4 +1,4 @@
-name: Adaptive spatial cache admission qualification (proof only)
+name: Adaptive spatial cache admission qualification (proof only, corrected test)
 on:
   push:
     branches: [proof/columnar-adaptive-cache-admission-20261202]
