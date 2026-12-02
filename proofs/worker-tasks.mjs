@@ -328,3 +328,22 @@ test('server rejects malformed shared cancellation buffers and keeps the executo
   a.hook = undefined;
   assert.equal(await executor.run.get('lane'), 1);
 });
+
+test('cancellation that precedes call delivery does not start a future-revision task', { timeout: 2000 }, async t => {
+  let calls = 0;
+  const { a, executor } = await fixture(t, defineTasks()({
+    get() { calls++; return 1; },
+  }));
+  const controller = new AbortController();
+  const error = new Error('abort before worker dispatch');
+  a.hook = data => {
+    if (data.kind === 'call') controller.abort(error);
+    return data;
+  };
+  const pending = executor.run.get('lane', { signal: controller.signal });
+  await assert.rejects(pending, error);
+  await pending.settled;
+  assert.equal(calls, 0);
+  a.hook = undefined;
+  assert.equal(await executor.run.get('lane'), 1);
+});
