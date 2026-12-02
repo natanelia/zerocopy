@@ -117,13 +117,20 @@ const browser = await launcher.launch({ headless: true });
 try {
   const page = await browser.newPage();
   await page.goto(url);
-  const raw = await page.evaluate(async input => {
-    const module = await import(input.prefix + '/page.mjs');
-    return module.run(input.readers, 6);
-  }, { prefix, readers });
-  assert(raw.verified);
-  assert.equal(raw.results.length, 24);
-  const summary = summarize(raw.results);
+  let raw;
+  try {
+    raw = await page.evaluate(async input => {
+      const module = await import(input.prefix + '/page.mjs');
+      return module.run(input.readers, 6);
+    }, { prefix, readers });
+  } catch (error) {
+    writeFileSync(output, JSON.stringify({
+      engine, browserVersion: browser.version(), rows: 100000, readers,
+      verified: false, failure: { message: String(error), stack: error?.stack ?? null }
+    }, null, 2));
+    throw error;
+  }
+  const summary = raw.verified ? summarize(raw.results) : null;
   const report = {
     engine,
     browserVersion: browser.version(),
@@ -134,10 +141,15 @@ try {
     burstsPerRound: raw.burstsPerRound,
     armOrders: raw.armOrders,
     results: raw.results,
+    failure: raw.failure,
     summary,
-    verified: true,
+    verified: raw.verified,
   };
   writeFileSync(output, JSON.stringify(report, null, 2));
+  if (!raw.verified) {
+    throw new Error('columnar cancellation proof failed: ' + JSON.stringify(raw.failure));
+  }
+  assert.equal(raw.results.length, 24);
   console.log(JSON.stringify({
     engine,
     browserVersion: browser.version(),

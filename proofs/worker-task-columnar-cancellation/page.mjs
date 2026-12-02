@@ -96,6 +96,22 @@ function waitStarted(worker, id) {
   });
 }
 
+function waitProgress(worker, id) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      worker.removeEventListener('message', receive);
+      reject(new Error('worker did not reach scan barrier ' + id));
+    }, 10000);
+    function receive(event) {
+      if (event.data?.kind !== 'scan-progress' || event.data.id !== id) return;
+      clearTimeout(timer);
+      worker.removeEventListener('message', receive);
+      resolve(performance.now());
+    }
+    worker.addEventListener('message', receive);
+  });
+}
+
 function median(values) {
   const sorted = values.slice().sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -119,9 +135,11 @@ async function runArm(state, expected, readers, arm, round, bursts, version) {
       state.update('revision', current => current.set(0, oldRevision));
 
       const controllers = workers.map(() => new AbortController());
+      const gates = workers.map(() => new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)));
       const oldIds = workers.map((_, i) => arm + '-' + round + '-' + burst + '-' + i + '-old');
       const oldKinds = workers.map((_, i) => (i + 1) % 4);
       const oldStarted = workers.map((worker, i) => waitStarted(worker, oldIds[i]));
+      const oldProgress = workers.map((worker, i) => waitProgress(worker, oldIds[i]));
       const taskName = arm === 'poll' ? 'scanPoll' : arm === 'cancel' ? 'scanCooperative' : 'scanDrain';
       const oldCalls = executors.map((executor, i) => {
         const promise = executor.run[taskName]({
@@ -129,6 +147,7 @@ async function runArm(state, expected, readers, arm, round, bursts, version) {
           revision: oldRevision,
           generation: (round + 1) * 1000 + burst,
           ...query(oldKinds[i], false),
+          barrier: gates[i].buffer,
         }, { signal: controllers[i].signal });
         const outcome = promise.then(
           value => ({ ok: true, value }),
@@ -139,11 +158,18 @@ async function runArm(state, expected, readers, arm, round, bursts, version) {
       });
 
       const startedAt = await Promise.all(oldStarted);
+      await Promise.all(oldProgress);
       const abortAt = performance.now();
       if (arm !== 'poll') {
         for (const controller of controllers) {
           controller.abort(new Error('superseded by newer viewport'));
         }
+      }
+      // Every worker is paused after exactly one block. Set cancellation flags
+      // before releasing any worker, so all readers observe the same boundary.
+      for (const gate of gates) {
+        Atomics.store(gate, 0, 1);
+        Atomics.notify(gate, 0);
       }
 
       const newRevision = ++version.value;
@@ -169,8 +195,9 @@ async function runArm(state, expected, readers, arm, round, bursts, version) {
           throw new Error('obsolete task used the wrong revision or generation');
         }
         if (arm === 'cancel') {
-          if (!stat.cancelled || stat.visited >= ROWS || stat.ids !== undefined || oldOutcomes[i].ok) {
-            throw new Error('cooperative cancellation did not stop the obsolete scan');
+          if (!stat.cancelled || stat.visited !== BLOCK_ROWS || stat.ids !== undefined || oldOutcomes[i].ok) {
+            throw new Error('cooperative cancellation did not stop after the first bounded block: ' +
+              JSON.stringify({ visited: stat.visited, cancelled: stat.cancelled, returnedIds: stat.ids !== undefined, outcomeOk: oldOutcomes[i].ok }));
           }
         } else {
           if (stat.cancelled || stat.visited !== ROWS || stat.count !== expected.full[oldKinds[i]].length) {
@@ -235,19 +262,28 @@ export async function run(readers, rounds = ROUNDS) {
   const results = [];
   const armOrders = [];
 
-  for (let round = -1; round < rounds; round++) {
-    const offset = (round + 1) % ARMS.length;
-    let order = ARMS.slice(offset).concat(ARMS.slice(0, offset));
-    if (round % 2 === 1) order = order.reverse();
-    armOrders.push({ round, order });
-    const bursts = round < 0 ? 2 : BURSTS;
-    for (const arm of order) {
-      const result = await runArm(built.state, built.expected, readers, arm, round, bursts, version);
-      if (round >= 0) results.push(result);
+  let failure = null;
+  try {
+    for (let round = -1; round < rounds; round++) {
+      const offset = (round + 1) % ARMS.length;
+      let order = ARMS.slice(offset).concat(ARMS.slice(0, offset));
+      if (round % 2 === 1) order = order.reverse();
+      armOrders.push({ round, order });
+      const bursts = round < 0 ? 2 : BURSTS;
+      for (const arm of order) {
+        try {
+          const result = await runArm(built.state, built.expected, readers, arm, round, bursts, version);
+          if (round >= 0) results.push(result);
+        } catch (error) {
+          failure = { round, arm, message: String(error), stack: error?.stack ?? null };
+          break;
+        }
+      }
+      if (failure) break;
     }
+  } finally {
+    built.state.dispose();
   }
-
-  built.state.dispose();
   return {
     rows: ROWS,
     readers,
@@ -257,6 +293,7 @@ export async function run(readers, rounds = ROUNDS) {
     burstsPerRound: BURSTS,
     armOrders,
     results,
-    verified: true,
+    failure,
+    verified: failure === null && results.length === rounds * ARMS.length,
   };
 }

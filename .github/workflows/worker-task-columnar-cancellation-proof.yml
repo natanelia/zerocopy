@@ -64,4 +64,4 @@ jobs:
           name: worker-task-columnar-cancel-${{ matrix.engine }}-${{ matrix.readers }}
           path: worker-task-columnar-cancel-${{ matrix.engine }}-${{ matrix.readers }}.json
           retention-days: 14
-          if-no-files-found: ignore
+          if-no-files-found: warn

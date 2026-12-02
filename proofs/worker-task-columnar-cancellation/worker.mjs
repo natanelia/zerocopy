@@ -64,6 +64,17 @@ function scan(context, input, mode, retain) {
       }
       ids.push(i);
     }
+    if (block === 0 && input.barrier !== undefined) {
+      if (!(input.barrier instanceof SharedArrayBuffer) ||
+          input.barrier.byteLength !== Int32Array.BYTES_PER_ELEMENT) {
+        throw new TypeError('invalid scan progress barrier');
+      }
+      const gate = new Int32Array(input.barrier);
+      self.postMessage({ kind: 'scan-progress', id: input.id, visited });
+      if (Atomics.wait(gate, 0, 0, 10000) === 'timed-out') {
+        throw new Error('scan progress barrier timed out');
+      }
+    }
   }
 
   const record = {
