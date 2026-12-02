@@ -215,7 +215,7 @@ async function runBlock(state, values, pollRows, arm, round, replica) {
   const inputs = ranges.map(range => ({ ...range, pollRows }));
   try {
     const connectStart = performance.now();
-    for (const worker of workers) executors.push(await connect(worker, { state, memory: 'share' }));
+    executors.push(...await Promise.all(workers.map(worker => connect(worker, { state, memory: 'share' }))));
     const connectMs = performance.now() - connectStart;
 
     const firstStart = performance.now();
@@ -255,7 +255,7 @@ async function runTrial() {
   const replica = Number(process.env.BENCH_REPLICA);
   assert.ok(arm === 'baseline' || arm === 'candidate');
   assert.ok(Number.isInteger(round) && round >= 0 && round < ROUNDS);
-  assert.ok(replica === 0 || replica < REPLICAS);
+  assert.ok(Number.isInteger(replica) && replica >= 0 && replica < REPLICAS);
 
   const values = makeValues();
   const list = new SharedList('number').pushMany(values);
