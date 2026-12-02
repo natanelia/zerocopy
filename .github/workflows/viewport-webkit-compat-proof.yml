@@ -3,7 +3,7 @@ name: WebKit eight-reader worker compatibility (proof only)
 on:
   push:
     branches: [proof/viewport-webkit-compat-20261202]
-    paths: ['.github/workflows/viewport-webkit-compat-proof.yml']
+    paths: ['.github/workflows/viewport-webkit-compat-proof.yml','proofs/persistent-columnar-table-20261127/viewport-webkit-compat-browser.mjs']
 
 permissions:
   contents: read
