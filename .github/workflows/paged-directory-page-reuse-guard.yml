@@ -1,0 +1,45 @@
+name: Paged directory reuse contract probe (proof only)
+on:
+  push:
+    branches:
+      - proof/paged-directory-page-reuse-guard-20261203
+    paths:
+      - .github/workflows/paged-directory-page-reuse-guard.yml
+      - proofs/paged-directory-page-reuse-guard-20261203/**
+      - proofs/persistent-columnar-table-20261127/table-paged-runs.mjs
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin main and reject runtime-source changes
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          test "$(git rev-parse origin/main)" = 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
+          changed="$(git diff --name-only origin/main...HEAD)"
+          unexpected="$(printf '%s\n' "$changed" | grep -Ev '^(proofs/|\.github/workflows/)' || true)"
+          if [ -n "$unexpected" ]; then
+            printf 'Unexpected non-proof files in contract branch:\n%s\n' "$unexpected"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - name: Probe reused-page immutability assumption
+        run: |
+          set -euo pipefail
+          node --test proofs/paged-directory-page-reuse-guard-20261203/reused-page-contract.test.mjs 2>&1 | tee page-reuse-contract.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paged-directory-page-reuse-contract-${{ github.run_id }}
+          path: page-reuse-contract.log
+          retention-days: 30
+          if-no-files-found: warn
