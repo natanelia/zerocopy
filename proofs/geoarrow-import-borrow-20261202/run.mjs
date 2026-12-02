@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
+import { createHash } from 'node:crypto';
 import { configureMemory, SharedList } from '../../dist/shared.js';
 import { packLineStringsXY } from '../../dist/geoarrow.js';
 
 const output = process.argv[2] ?? 'geoarrow-import-results.json';
 const rowCount = 100000;
 const inputPath = 'road-input/roads-100000.json';
-const inputBytes = readFileSync(inputPath);
+let inputBytes = readFileSync(inputPath);
+const inputByteLength = inputBytes.byteLength;
 let rows = JSON.parse(inputBytes.toString('utf8'));
 assert.equal(rows.length, rowCount, 'pinned road row count');
 
@@ -40,6 +42,9 @@ for (let row = 0; row < rowCount; row++) {
 }
 assert.equal(packed.coordinates.length, vertexCount * 2);
 rows = null;
+inputBytes = null;
+const hashView = view => createHash('sha256')
+  .update(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)).digest('hex');
 
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -86,11 +91,16 @@ async function runGroup(readerCount) {
     offsetLength: packed.offsets.length,
     coordinateLength: packed.coordinates.length,
   };
-  const workers = Array.from({ length: readerCount }, () =>
-    new Worker(new URL('./worker.mjs', import.meta.url), { workerData }));
+  const workers = [];
+  const readyPromises = [];
+  for (let index = 0; index < readerCount; index++) {
+    const worker = new Worker(new URL('./worker.mjs', import.meta.url), { workerData });
+    workers.push(worker);
+    readyPromises.push(waitFor(worker, 'ready'));
+  }
   const started = performance.now();
   try {
-    const ready = await Promise.all(workers.map(worker => waitFor(worker, 'ready')));
+    const ready = await Promise.all(readyPromises);
     const startupWallMs = performance.now() - started;
 
     const coldFirst = await Promise.all(workers.map((worker, index) => {
@@ -202,11 +212,12 @@ const result = {
     path: inputPath,
     rows: rowCount,
     vertices: vertexCount,
-    inputBytes: inputBytes.byteLength,
+    inputBytes: inputByteLength,
     offsetsBytes: packed.offsets.byteLength,
     coordinatesBytes: packed.coordinates.byteLength,
     validityBytes: packed.validity?.byteLength ?? 0,
-    offsetsSha256: null,
+    offsetsSha256: hashView(packed.offsets),
+    coordinatesSha256: hashView(packed.coordinates),
   },
   packMs,
   runtime: process.version,
