@@ -91,7 +91,7 @@ jobs:
           mkdir -p adaptive-results
           node --version | tee adaptive-results/versions.txt
           bun --version | tee -a adaptive-results/versions.txt
-          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs adaptive-results/raw.jsonl "${{ matrix.engine }}" "${{ matrix.rows }}" 4 adaptive | tee -a adaptive-results/raw.jsonl
+          node proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs adaptive-results/report.json "${{ matrix.engine }}" "${{ matrix.rows }}" 4 adaptive | tee adaptive-results/trials.jsonl
           cp adaptive-proof-head.txt adaptive-results/
           cp road-input/manifest.json adaptive-results/input-manifest.json
           sha256sum proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > adaptive-results/hashes.txt
