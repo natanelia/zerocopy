@@ -47,8 +47,8 @@ jobs:
               proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs|\
               proofs/persistent-columnar-table-20261127/adaptive-query-route.mjs|\
               proofs/persistent-columnar-table-20261127/adaptive-query-route.test.mjs|\
-              proofs/persistent-columnar-table-20261127/ADAPTIVE-QUERY-ROUTE-20261202.md|\\
-              proofs/persistent-columnar-table-20261127/ADAPTIVE-QUERY-ROUTE-RESULTS-20261203.md|\\
+              proofs/persistent-columnar-table-20261127/ADAPTIVE-QUERY-ROUTE-20261202.md|\
+              proofs/persistent-columnar-table-20261127/ADAPTIVE-QUERY-ROUTE-RESULTS-20261203.md|\
               proofs/persistent-columnar-table-20261127/QUERY-LANE-20261130.md) ;;
               *) echo "unexpected file in isolated proof: $path"; exit 1 ;;
             esac
