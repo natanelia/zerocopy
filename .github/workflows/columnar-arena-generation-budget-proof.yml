@@ -42,7 +42,7 @@ jobs:
       - uses: ./.github/actions/setup-rust
       - run: bun install --frozen-lockfile
       - name: Expose internal Arena to proof contract tests
-        run: printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+        run: printf '\nexport { Arena, arenaOf } from "./arena";\n' >> shared.ts
       - run: bun run build:wasm && bun run build:browser
       - name: Check proof and contract test syntax
         run: |
