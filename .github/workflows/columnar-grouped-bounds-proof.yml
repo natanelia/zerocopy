@@ -2,7 +2,12 @@ name: Grouped road bounds browser qualification (proof only)
 on:
   push:
     branches: [proof/columnar-packed-schema-20261201]
-    paths: ['.github/workflows/columnar-grouped-bounds-proof.yml']
+    paths:
+      - '.github/workflows/columnar-grouped-bounds-proof.yml'
+      - 'proofs/persistent-columnar-table-20261127/grouped-bounds.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/grouped-bounds-runtime.mjs'
+      - 'proofs/persistent-columnar-table-20261127/road-grid-scale-browser.mjs'
+      - 'proofs/persistent-columnar-table-20261127/schema-lane-runtime.mjs'
 permissions:
   contents: read
   actions: read
