@@ -1,4 +1,5 @@
 import { fromGeoArrowTable, toGeoArrowTable } from '../../dist/geoarrow.js';
+import { lineStringViewXY } from '../../dist/geometry.js';
 import { borrowCanonicalBatch } from './borrow-canonical.mjs';
 
 let current;
@@ -76,6 +77,17 @@ self.onmessage = messageEvent => {
         ? borrowCanonicalBatch(current.table)
         : fromGeoArrowTable(current.table).batches[0];
       const importMs = performance.now() - started;
+      const queryStarted = performance.now();
+      const row = message.queryRow;
+      const path = lineStringViewXY(output, row);
+      const queryMs = performance.now() - queryStarted;
+      const firstCoordinate = current.offsets[row] * 2;
+      if (!path || path.buffer !== current.coordinates.buffer ||
+          path.byteOffset !== current.coordinates.byteOffset + firstCoordinate * 8 ||
+          path.length !== (current.offsets[row + 1] - current.offsets[row]) * 2 ||
+          path[0] !== current.coordinates[firstCoordinate]) {
+        throw new Error('first useful path query mismatch');
+      }
       verifyOutput(output, current.offsets, current.coordinates, candidate);
       if (message.retain) {
         retained.push({
@@ -88,6 +100,7 @@ self.onmessage = messageEvent => {
       reply(message, 'result', {
         arm: message.arm,
         importMs,
+        queryMs,
         copiedOffsetBytes: candidate ? 0 : output.offsets.byteLength,
       });
       return;
