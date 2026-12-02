@@ -50,7 +50,7 @@ async function runGroup(readerCount, packed, revised) {
   const startupStarted = performance.now();
   try {
     for (let i = 0; i < readerCount; i++) {
-      workers.push(new Worker(new URL('./browser-worker.mjs', import.meta.url), { type: 'module' }));
+      workers.push(new Worker(new URL('/proofs/geoarrow-import-borrow-20261202/browser-worker.mjs', location.origin), { type: 'module' }));
     }
     const ready = await Promise.all(workers.map(worker => send(worker, {
       type: 'init',
