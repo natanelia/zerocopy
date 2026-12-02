@@ -78,7 +78,7 @@ With the same metadata-only intent gate enabled, projecting the seven spatial fi
 | Reader round-trip sum | 104.780 ms | 94.435 ms | 0.8924, 10/10 |
 | Index-refresh sum | 26.135 ms | 14.723 ms | 0.5716, 10/10 |
 
-The full-row A/A ratios were 0.9931 / 0.9977 / 1.0072 for those three metrics. There was no projected A/A arm, so retain that limitation. JSON `getView` projection did not improve its index or round-trip phase (paired index ratio 1.1342, 2/10 wins). Cold time was unchanged; point/full phase was about 5.9% slower for the columnar projected arm. Warm pooled index p95 was 27.56 → 16.27 ms and reader round-trip p95 27.56 → 16.27 ms (120 warm commands; no browser p95 claim).
+The full-row A/A ratios were 0.9931 / 0.9977 / 1.0072 for those three metrics. There was no projected A/A arm, so retain that limitation. JSON `getView` projection did not improve its index or round-trip phase (paired index ratio 1.1342, 2/10 wins). Cold time was unchanged; point/full phase was about 5.9% slower for the columnar projected arm. Warm pooled index-phase p95 was 23.93 → 13.13 ms, reader round-trip p95 27.56 → 16.27 ms, and complete-command p95 56.77 → 45.79 ms (120 warm commands; no browser p95 claim). The full-row A/A p95s were 24.25 / 27.82 / 57.46 ms respectively; there was no projected A/A arm.
 
 ### Combined decision
 
