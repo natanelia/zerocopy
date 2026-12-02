@@ -1,0 +1,117 @@
+name: Arena generation and worker copy-budget qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-arena-generation-budget-20261202]
+    paths: ['.github/workflows/columnar-arena-generation-budget-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm runtime is unchanged from main
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee arena-head.txt
+          git diff --exit-code 84ad23a76ee197f45cbc7316017f28b5bbe93d6c HEAD -- shared.ts shared-map.ts shared-list.ts arena.ts worker.ts worker-tasks.ts rust
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned real-road input
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Check proof and contract test syntax
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/arena-generation-budget.mjs"
+          node --check "$p/schema-lane-runtime.mjs"
+          node --check "$p/schema-runtime.mjs"
+          node --check "$p/lane-fixture.mjs"
+      - name: Existing schema and worker transport contracts
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --test "$p/schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/schema-input-contract.test.mjs" "$p/schema-arena-contract.test.mjs" "$p/writer-transport.test.mjs" | tee arena-contracts.log
+      - name: Fresh-process shared, copied and transferred generation budget
+        run: |
+          set -euo pipefail
+          mkdir -p arena-results
+          cp arena-head.txt arena-results/commit.txt
+          cp road-input/manifest.json arena-results/input-manifest.json
+          node --version | tee arena-results/versions.txt
+          bun --version | tee -a arena-results/versions.txt
+          sha256sum proofs/persistent-columnar-table-20261127/arena-generation-budget.mjs proofs/persistent-columnar-table-20261127/schema-lane-runtime.mjs proofs/persistent-columnar-table-20261127/schema-runtime.mjs dist/*.js > arena-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/arena-generation-budget.mjs arena-results/results.json 100000 | tee arena-results/run.log
+      - name: Audit every trial and retained-root count
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('arena-results/results.json', 'utf8'));
+          assert.equal(report.datasetRows, 100000);
+          assert.equal(report.trials.length, 21);
+          for (const readers of [4, 8]) {
+            const expectedRounds = readers === 4 ? 4 : 3;
+            for (const mode of ['shared', 'copy', 'transfer']) {
+              const rows = report.trials.filter(row => row.readers === readers && row.mode === mode);
+              assert.equal(rows.length, expectedRounds);
+              for (const row of rows) {
+                assert.equal(row.verified, true);
+                assert.equal(row.verifiedOwnerRoots, 4);
+                assert.equal(row.verifiedReaderRoots, readers * 4);
+                assert.deepEqual(row.sessionErrors, []);
+                assert(row.totalRetainedBackingCapacityBytes > 0);
+                assert(row.peakSampledRssKiB > 0);
+                assert(row.pssSampleCount > 0);
+                if (mode === 'shared') {
+                  assert.equal(row.totalWireCopyBytes, 0);
+                  assert.equal(row.totalTransferBytes, 0);
+                } else {
+                  assert(row.totalWireCopyBytes > 0);
+                  if (mode === 'copy') assert.equal(row.totalTransferBytes, 0);
+                  if (mode === 'transfer') assert.equal(row.totalTransferBytes, row.totalWireCopyBytes);
+                }
+              }
+            }
+          }
+          console.log(JSON.stringify({
+            trials: report.trials.length,
+            retainedOwnerRoots: report.trials.length * 4,
+            retainedReaderRoots: report.trials.reduce((sum, row) => sum + row.verifiedReaderRoots, 0),
+            modes: report.modes,
+            configurations: report.configurations
+          }));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: arena-generation-budget-${{ github.run_id }}
+          path: |
+            arena-results/
+            arena-contracts.log
+          retention-days: 30
+          if-no-files-found: error
