@@ -62,7 +62,8 @@ jobs:
           node --check "$p/hardened-road.mjs"
           node --check "$p/selective-geometry-ranges.test.mjs"
           node --test "$p/schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/block-scan.test.mjs" "$p/lookup-phase.test.mjs" "$p/spatial-projection.test.mjs" "$p/range-plan.test.mjs" "$p/selective-geometry-ranges.test.mjs" | tee contracts.log
-      # The range replay uses four Node workers; no browser job is duplicated here.\n      - name: Balanced real-road four-worker replay
+      # The range replay uses four Node workers; no browser job is duplicated here.
+      - name: Balanced real-road four-worker replay
         run: |
           set -euo pipefail
           mkdir -p road-results
