@@ -172,11 +172,11 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
     },
     // Private trusted proof callback only. Numeric scratch is borrowed for
     // this synchronous visit; no raw snapshot or arena is exported.
-    numericBlocks(names,arrayName,scalarNames){
-      const open=storage.compileNumericBlockReader(names,arrayName,scalarNames);
-      return (handle,visit)=>{
+    numericBlocks(names,arrayName,scalarNames,options){
+      const open=storage.compileNumericBlockReader(names,arrayName,scalarNames,options);
+      return (handle,visit,profile)=>{
         const root=requireSnapshot(handle);
-        return visit({n:storage.slotCount(root),reader:open(root),occupancyWord:i=>storage.occupancyWord(root,i)});
+        return visit({n:storage.slotCount(root),reader:open(root,profile),occupancyWord:i=>storage.occupancyWord(root,i)},profile);
       };
     },
     wire(handle,options){return storage.wire(requireSnapshot(handle,true),options);},
