@@ -10,7 +10,12 @@ export interface ScanResult {
   readonly cancelled: boolean;
 }
 
+export interface ScanInput {
+  readonly limit: number;
+  readonly gate: SharedArrayBuffer;
+}
+
 export interface Tasks extends TaskSet<Model> {
-  scan: (context: TaskContext<Model>, limit: number) => ScanResult;
+  scan: (context: TaskContext<Model>, input: ScanInput) => ScanResult;
   stats: (context: TaskContext<Model>) => ScanResult;
 }
