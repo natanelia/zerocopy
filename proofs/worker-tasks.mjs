@@ -272,3 +272,49 @@ test('real Node workers execute pool calls over shared WASM memory', { timeout: 
   state.update('map', map => map.set('lane', 91));
   assert.deepEqual(await executor.map.get(Array(200).fill('lane')), Array(200).fill(91));
 });
+
+test('AbortSignal and timeout interrupt synchronous worker loops through a shared cancellation flag', { timeout: 10000 }, async t => {
+  const state = model();
+  const entry = new URL('../dist/worker.js', import.meta.url).href;
+  let worker;
+  const factory = () => worker = new Worker(`
+    const { parentPort } = require('node:worker_threads');
+    import(${JSON.stringify(entry)}).then(({ serve, defineTasks }) => {
+      let last = { iterations: 0, cancelled: false };
+      const tasks = defineTasks()({
+        scan({ signal, isCancelled }, limit) {
+          parentPort.postMessage({ workerTask: 'started' });
+          let iterations = 0;
+          while (iterations < limit && !(isCancelled?.() ?? signal.aborted)) iterations++;
+          last = { iterations, cancelled: isCancelled?.() ?? signal.aborted };
+          return last;
+        },
+        stats() { return last; },
+      });
+      return serve(tasks, { endpoint: parentPort });
+    }).catch(error => { throw error; });
+  `, { eval: true });
+  const executor = await spawn(factory, { state, memory: 'share' });
+  t.after(() => { executor.dispose(); state.dispose(); });
+  const started = deferred();
+  const receive = data => { if (data?.workerTask === 'started') started.resolve(); };
+  worker.on('message', receive);
+  const limit = 1_000_000_000;
+  const controller = new AbortController();
+  const aborted = executor.run.scan(limit, { signal: controller.signal });
+  await started.promise;
+  controller.abort(new Error('cancel synchronous scan'));
+  await assert.rejects(aborted, /cancel synchronous scan/);
+  await aborted.settled;
+  const first = await executor.run.stats();
+  assert.equal(first.cancelled, true);
+  assert.ok(first.iterations > 0 && first.iterations < limit);
+
+  const timed = executor.run.scan(limit, { timeoutMs: 10 });
+  await assert.rejects(timed, /timed out/);
+  await timed.settled;
+  const second = await executor.run.stats();
+  assert.equal(second.cancelled, true);
+  assert.ok(second.iterations < limit);
+  worker.off('message', receive);
+});
