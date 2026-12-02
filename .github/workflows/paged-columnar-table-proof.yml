@@ -33,9 +33,9 @@ jobs:
           git fetch --no-tags origin main
           test "$(git rev-parse origin/main)" = 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
           changed="$(git diff --name-only origin/main...HEAD)"
-          unexpected="$(printf '%s\\n' "$changed" | grep -Ev '^(proofs/|\\.github/workflows/)' || true)"
+          unexpected="$(printf '%s\n' "$changed" | grep -Ev '^(proofs/|\.github/workflows/)' || true)"
           if [ -n "$unexpected" ]; then
-            printf 'Unexpected non-proof files in benchmark branch:\\n%s\\n' "$unexpected"
+            printf 'Unexpected non-proof files in benchmark branch:\n%s\n' "$unexpected"
             exit 1
           fi
       - uses: actions/setup-node@v4
@@ -109,9 +109,9 @@ jobs:
           git fetch --no-tags origin main
           test "$(git rev-parse origin/main)" = 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
           changed="$(git diff --name-only origin/main...HEAD)"
-          unexpected="$(printf '%s\\n' "$changed" | grep -Ev '^(proofs/|\\.github/workflows/)' || true)"
+          unexpected="$(printf '%s\n' "$changed" | grep -Ev '^(proofs/|\.github/workflows/)' || true)"
           if [ -n "$unexpected" ]; then
-            printf 'Unexpected non-proof files in browser proof branch:\\n%s\\n' "$unexpected"
+            printf 'Unexpected non-proof files in browser proof branch:\n%s\n' "$unexpected"
             exit 1
           fi
       - uses: actions/setup-node@v4
