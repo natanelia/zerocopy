@@ -86,3 +86,46 @@ The comparison keeps current-main key-based JSON scan, its A/A control, the valu
 
 - The separate adaptive-query-routing proof [46919930751](https://github.com/natanelia/zerocopy/actions/runs/46919930751) passed but rejected its universal threshold: fixed block scan already beat fixed indexed no-insert, while adaptive routing was tied or slower across most browser/size cells. Its next distinct hypothesis is to treat unbounded full-extent queries separately from finite-cell wide queries; this lane does not duplicate that routing work.
 - Worker cancellation PR [#102](https://github.com/natanelia/zerocopy/pull/102) remains a separate draft. The per-iteration overhead proof [46910093655](https://github.com/natanelia/zerocopy/actions/runs/46910093655) shows a 2.70× scan median without options and about 5.4× with signal/timeout options; the block-granularity overhead proof and the unresolved review thread are still outstanding. Do not promote from cancellation-settlement wins alone.
+
+
+## Completed selective-JSON comparison — 3 Dec 2026 SGT
+
+The bounded follow-up ran on exact proof head `c5b26d581ee190ff432401fb639eadd8a4b8d0d8` in [workflow 46932061344](https://github.com/natanelia/zerocopy/actions/runs/46932061344). All three jobs (1k, 10k and 100k) passed. Each artifact contains 70 records: ten arms × six measured rounds plus one excluded warm-up. All records report `verified: true`; both workers retained and checked all seven roots. The run uses Node 22.23.5/Linux x64, two real Node workers, the pinned 2025 TIGER/Line fixtures, and the same six scalar fields and edit/query sequence described above.
+
+Raw artifacts: [1k](https://github.com/natanelia/zerocopy/actions/runs/46932061344/artifacts/15633154470) · [10k](https://github.com/natanelia/zerocopy/actions/runs/46932061344/artifacts/15634523728) · [100k](https://github.com/natanelia/zerocopy/actions/runs/46932061344/artifacts/15633594955).
+
+### Selective JSON control
+
+The proof-only `valuesView()` shim is copied from held PR #100 at `172839f20b24392d96ba21723fd300efa2e5ee8b`; it changes no runtime source. Paired complete owner-to-worker phase ratios versus the key-based JSON scan were:
+
+| Rows | Median ratio range across phases | Paired wins |
+|---:|---:|---:|
+| 1k | 0.884–1.142 | mixed |
+| 10k | 0.803–0.875 | 6/6 in every phase |
+| 100k | 0.795–0.815 | 6/6 in every phase |
+
+At 10k and 100k, direct value iteration makes this JSON scan about 12–20% faster. At 1k the result is mixed and the JSON A/A warm control varied by 8.7%; do not generalize a small-map gain. Crucially, the valuesView JSON arm is still about 2.4–11.8× slower than SharedLists at 10k and 11.5–23.4× slower at 100k. This supports the narrow JSON iteration optimization in #100, not JSON as a competitive structured-column storage representation. Keep #100's existing draft/opt-in hold unchanged.
+
+A/A warm paired ratios (candidate/control) were 1.087 / 1.021 / 0.967 for JSON / valuesView / SharedLists at 1k, 1.002 / 1.006 / 0.983 at 10k, and 0.989 / 1.000 / 1.001 at 100k. The larger-size controls are stable; the 1k JSON cell is noisy.
+
+### Paged table versus the strongest existing control
+
+The table below gives the range across block sizes 256 / 1024 / 4096 of six paired median complete owner-to-worker ratios against SharedLists. Below 1 favors the table; above 1 is a regression.
+
+| Rows | First | Warm | One field | Metadata | Clustered sparse | Scattered sparse | 1% edit | Dense |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1k | 0.908–0.963 | 0.915–1.121 | 0.742–0.975 | 0.886–1.199 | 0.781–0.991 | 0.733–0.852 | 0.801–1.036 | 0.922–1.107 |
+| 10k | 1.035–1.062 | 1.369–1.748 | 1.210–1.290 | 1.319–1.457 | 1.395–1.628 | 0.644–0.896 | 0.684–1.211 | 0.920–0.966 |
+| 100k | 0.724–0.757 | 0.904–0.945 | 0.562–0.676 | 1.009–1.339 | 0.506–0.835 | 0.258–0.306 | 0.430–0.443 | 1.052–1.139 |
+
+At 100k the paged layout is consistently strong for one-field and sparse edits, but every block size regresses on metadata-only or dense end-to-end work. At 10k, first, warm, one-field, metadata and clustered-sparse phases regress for every block size. No block size dominates. The 1k results are close and mixed. The complete workload gate therefore **fails**: do not advance this table to a production PR or browser/Bun matrix.
+
+At the initial 100k root, paged used-prefix allocation is about 8.93–8.94 MB versus 10.48 MB for SharedLists (14.7% lower), and capacity is 9.76 versus 10.55 MB (7.5% lower). After the dense phase, the paged table uses 9.75–10.31 MB of prefix versus 12.29 MB for SharedLists, but its capacity has grown to 13.96 MB versus 12.39 MB. These are allocator prefix/capacity counters, not live memory, RSS/PSS, reclaimable bytes, or GC savings. The process high-water RSS varies by arm and round; there is no reliable resident-memory improvement claim.
+
+### Decision
+
+Keep the paged table proof-only and stop this general-purpose promotion path. The result does not justify another block-size screen: all three sizes show the same 10k regression pattern and the same 100k metadata/dense tradeoff. Do not rerun the completed Node matrix. Browser/Bun work was gated on a clean Node result and is not warranted now.
+
+There is also a separate correctness/ownership hold: [the directory-page reuse probe](https://github.com/natanelia/zerocopy/tree/proof/paged-directory-page-reuse-guard-20261203) demonstrates that writable shared memory can mutate a reused page and an older retained root. This is not a supported writer operation, but promotion would require an explicit immutable/read-only reader contract or a different ownership design. The current prototype does not establish that contract.
+
+No production source, public API, codec, wire format, PR, merge, publication, deployment or release changed in this run.
