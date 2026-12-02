@@ -49,11 +49,10 @@ describe('worker task cooperative cancellation', () => {
       expect(result.cancelled).toBe(true);
       expect(result.iterations).toBeGreaterThan(0);
       expect(result.iterations).toBeLessThan(limit);
-    }, 10000);
     } finally {
       removeStarted();
       executor?.dispose();
       state.dispose();
     }
-  });
+  }, 10000);
 });
