@@ -16,7 +16,7 @@ const WIDTHS = Object.freeze({
 const DIRECTORY_PAGE_SLOTS = 64;
 const PHASES = [
   'one-field', 'metadata-only', 'sparse-clustered',
-  'sparse-multi', 'one-percent', 'dense',
+  'sparse-multi', 'one-percent', 'dense', 'uniform-dense',
 ];
 
 function addRange(ranges, kind, start, bytes) {
@@ -119,6 +119,12 @@ export function measureHistory(tables) {
     }
   }
 
+  const retainedSorted = [...retained.values()].sort((a, b) => a.start - b.start);
+  for (let i = 1; i < retainedSorted.length; i++) {
+    assert(retainedSorted[i - 1].end <= retainedSorted[i].start,
+      'distinct retained allocations overlap across roots');
+  }
+
   const latest = perRoot[perRoot.length - 1];
   const usedPrefixBytes = Math.max(...descriptors.map(descriptor => descriptor.used));
   const capacityBytes = first.memory.buffer.byteLength;
@@ -159,9 +165,15 @@ function makeEdits(rows, phase) {
     case 'sparse-multi': count = Math.min(25, n); fields = ['right', 'top', 'active']; seed = 271; break;
     case 'one-percent': count = Math.max(1, Math.floor(n * 0.01)); fields = FIELDS; seed = 509; break;
     case 'dense': count = Math.max(1, Math.floor(n * 0.10)); fields = FIELDS; seed = 887; break;
+    case 'uniform-dense': count = Math.max(1, Math.floor(n * 0.10)); fields = FIELDS; seed = 12345; break;
     default: throw new Error('unknown edit phase ' + phase);
   }
-  const step = Math.floor(n / 2) + 1;
+  let step = Math.floor(n / 2) + 1;
+  if (phase === 'uniform-dense') {
+    const gcd = (a, b) => b ? gcd(b, a % b) : a;
+    step = Math.floor(n * 0.61803398875);
+    while (gcd(step, n) !== 1) step++;
+  }
   const changes = [];
   const delta = 0.00001;
   const start = clustered ? Math.floor(n * 0.37) : 0;
