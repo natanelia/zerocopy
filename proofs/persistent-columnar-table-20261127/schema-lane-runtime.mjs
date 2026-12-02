@@ -2,11 +2,13 @@
 import * as base from './dynamic-runtime.mjs';
 import {resetMap,resetSharedList} from '../../dist/shared.js';
 import {compileSchema} from './schema-runtime.mjs';
+import * as groupedBoundsRuntime from './grouped-bounds-runtime.mjs';
 import {key,matches,validate,mixedMode,mixedMatches,validateMixed} from './lane-fixture.mjs';
 const table=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]'},key);
 const mixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true});
 const typed=m=>m.startsWith('schema-');
 const packedOcc=m=>m.includes('-occupancy32-');
+const groupedBounds=m=>m.includes('-grouped-bounds-');
 const packedMixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true,packedOccupancy:true});
 const tableFor=m=>packedOcc(m)?packedMixedTable:mixedMode(m)?mixedTable:table;
 // Independent map/list arena pairs. Numeric fixture ids choose a stable
@@ -33,20 +35,22 @@ function stampFor(shard){
 // Direct validated ingestion for the same packed mixed layout only.
 export function buildRoadColumns(n,columns){return packedMixedTable.buildDenseColumns(n,columns);}
 export function build(m,rows){
+  if(groupedBounds(m))return groupedBoundsRuntime.build(rows);
   if(!sharded(m))return typed(m)?(m.includes('packed')?tableFor(m).buildPacked(rows,{fieldwise:m.includes('-fieldwise-')}):tableFor(m).build(rows)):base.build(m,rows);
   const groups=Array.from({length:shardCount(m)},()=>[]);
   for(const row of rows)groups[shardOf(m,row.id)].push(row);
   return {repacked:0,shards:groups.map(group=>{resetMap();resetSharedList();return build(shardMode(m),group);})};
 }
 export function edit(m,o,b,profile){
+  if(groupedBounds(m))return groupedBoundsRuntime.edit(o,b,m.includes('-bulk'),profile,m.includes('-column-bulk'),false);
   if(!sharded(m))return typed(m)?tableFor(m).edit(o,b,m.includes('-bulk'),profile,m.includes('-column-bulk'),m.includes('-slotreuse-')):base.edit(m,o,b);
   const groups=Array.from({length:shardCount(m)},()=>({remove:[],upsert:[]}));
   for(const id of b.remove)groups[shardOf(m,id)].remove.push(id);
   for(const entry of b.upsert)groups[shardOf(m,entry[0])].upsert.push(entry);
   return {...o,shards:o.shards.map((s,i)=>groups[i].remove.length||groups[i].upsert.length?edit(m.includes('-slotreuse-')?shardMode(m).replace('-repack48','-slotreuse-repack48'):shardMode(m),s,groups[i]):s)};
 }
-export const get=(m,s,id,profile)=>sharded(m)?get(shardMode(m),s.shards[shardOf(m,id)],id,profile):typed(m)?tableFor(m).get(s,id,profile,m.includes('-direct-row')):base.get(m,s,id);
-export const size=(m,s)=>sharded(m)?s.shards.reduce((n,x)=>n+size(shardMode(m),x),0):typed(m)?tableFor(m).size(s):base.size(m,s);
+export const get=(m,s,id,profile)=>groupedBounds(m)?groupedBoundsRuntime.get(s,id,profile):sharded(m)?get(shardMode(m),s.shards[shardOf(m,id)],id,profile):typed(m)?tableFor(m).get(s,id,profile,m.includes('-direct-row')):base.get(m,s,id);
+export const size=(m,s)=>groupedBounds(m)?groupedBoundsRuntime.size(s):sharded(m)?s.shards.reduce((n,x)=>n+size(shardMode(m),x),0):typed(m)?tableFor(m).size(s):base.size(m,s);
 // Matched fixed cadence is an experimental control, not a production policy.
 // A two-revision advance window, with a hard deadline even under load.
 // No future fixture knowledge and no work hidden from measured latency.
@@ -58,6 +62,7 @@ export function shouldRepack(m,rev,o,work){
   return stagger(m)?rev>0&&rev%cadence(m)===0:m.endsWith('-repack48')?rev>0&&rev%48===0:typed(m)?false:base.shouldRepack(m,rev,o);
 }
 export function repack(m,o,rev,work){
+  if(groupedBounds(m))return groupedBoundsRuntime.repack(o);
   if(!sharded(m))return typed(m)?tableFor(m).repack(o,m.includes('-range-')):base.repack(m,o);
   if(!shouldRepack(m,rev,o,work))throw Error('unexpected shard repack');
   const selected=o.repacked%shardCount(m);
@@ -69,9 +74,10 @@ export function repackSelected(m,o,selected){
   if(!m.includes('-half-')||!Number.isInteger(selected)||selected<0||selected>=shardCount(m))throw Error('invalid owner shard');
   return {...o,shards:o.shards.map((s,i)=>i===selected?repack(shardMode(m),s):s)};
 }
-export function profileRepack(m,o,profile){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).repack(o,m.includes('-range-'),profile);}
-export const arenaUsage=(o,m)=>sharded(m)?o.shards.flatMap(s=>arenaUsage(s,shardMode(m))):typed(m)?tableFor(m).arenaUsage(o):base.arenaUsage(o,m);
+export function profileRepack(m,o,profile){if(groupedBounds(m))return groupedBoundsRuntime.repack(o);if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).repack(o,m.includes('-range-'),profile);}
+export const arenaUsage=(o,m)=>groupedBounds(m)?groupedBoundsRuntime.arenaUsage(o):sharded(m)?o.shards.flatMap(s=>arenaUsage(s,shardMode(m))):typed(m)?tableFor(m).arenaUsage(o):base.arenaUsage(o,m);
 export function payload(m,o){
+  if(groupedBounds(m))return groupedBoundsRuntime.payload(o);
   if(sharded(m)){
     const parts=o.shards.map(s=>payload(shardMode(m),s));
     const sum=key=>parts.reduce((n,x)=>n+x.memory[key],0);
@@ -82,6 +88,7 @@ export function payload(m,o){
   return {wire,memory:{used:a.reduce((s,x)=>s+x.used,0),capacity:a.reduce((s,x)=>s+x.memory.buffer.byteLength,0),slots:table.slotCount(o),coordinateSlots:null,free:0}};
 }
 export async function attach(m,p,prev,profile){
+  if(groupedBounds(m))return groupedBoundsRuntime.attach(p,prev,profile);
   if(!sharded(m))return typed(m)?tableFor(m).attach(p,prev,profile):base.attach(m,p,prev,profile);
   if(!Array.isArray(p.shards)||p.shards.length!==shardCount(m))throw Error('invalid shard wire');
   const reuse=m.includes('-reuse-'),stamps=reuse?p.stamps:undefined;
@@ -95,6 +102,7 @@ export async function attach(m,p,prev,profile){
   return {shards,stamps,reusedShards};
 }
 export function scan(m,s,q){
+  if(groupedBounds(m))return groupedBoundsRuntime.scan(s,q);
   if(sharded(m))return s.shards.flatMap(x=>scan(shardMode(m),x,q)).sort((a,b)=>a[0]-b[0]);
   const mixed=mixedMode(m);
   if(!typed(m)){
@@ -135,6 +143,7 @@ export function scan(m,s,q){
 const openValidationBlocks=packedMixedTable.compileNumericBlockReader(
   ['id','kind','left','bottom','right','top'],'xy',['active','reviewed','speedLimit','roadName','connections']);
 export function scanMixedBlocks(m,s,q,profile){
+  if(groupedBounds(m))return groupedBoundsRuntime.scanMixedBlocks(s,q,profile);
   if(sharded(m)||!typed(m)||!packedOcc(m)||!mixedMode(m))throw Error('expected packed mixed schema');
   const table=packedMixedTable,n=table.slotCount(s),out=[],reader=openValidationBlocks(s,profile);
   let word=0,wordIndex=-1;
@@ -168,8 +177,8 @@ export function scanMixedBlocks(m,s,q,profile){
 }
 
 // Proof-only existing-row scalar operations, for the matched single-owner browser replay.
-export function getScalar(m,s,id,field){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).getScalar(s,id,field);}
-export function patchScalars(m,s,entries){if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).patchScalars(s,entries);}
+export function getScalar(m,s,id,field){if(groupedBounds(m))return groupedBoundsRuntime.getScalar(s,id,field);if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).getScalar(s,id,field);}
+export function patchScalars(m,s,entries){if(groupedBounds(m))return groupedBoundsRuntime.patchScalars(s,entries);if(!typed(m)||sharded(m))throw Error('expected single schema owner');return tableFor(m).patchScalars(s,entries);}
 
  
 // Proof-only metadata inspector: identical five scalar fields and miss
@@ -177,6 +186,7 @@ export function patchScalars(m,s,entries){if(!typed(m)||sharded(m))throw Error('
 export const pointFields=Object.freeze(['id','roadName','speedLimit','reviewed','kind']);
 const selectMetadata=packedMixedTable.compileScalarProjection(pointFields);
 export function pointMetadata(m,s,id,projection){
+  if(groupedBounds(m))return groupedBoundsRuntime.pointMetadata(s,id,projection);
   if(projection==='full'){
     const row=get(m,s,id);if(row===undefined)return undefined;
     const out={};for(const f of pointFields)out[f]=row[f];return out;
@@ -193,6 +203,7 @@ export function pointMetadata(m,s,id,projection){
 
 // Cold index construction reads only bounding-box projections, not geometry.
 export function* spatialRows(m,s){
+  if(groupedBounds(m)){yield* groupedBoundsRuntime.spatialRows(s);return;}
   const names=['id','left','bottom','right','top','active','kind'];
   if(!typed(m)){
     for(const v of s.map.valuesView()){const r={};for(const f of names)r[f]=v.get(f);yield r;}return;
