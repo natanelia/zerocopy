@@ -187,3 +187,29 @@ This exercised the actual schema snapshot table and browser workers with four/ei
 The mixed-query barrier produced one applied lane and superseded the other lanes; the consumer fence rejected that incomplete group. The injected browser worker failure rejected all queued callers, invalidated the old epoch once, terminated each old worker exactly once, and left no pending queue entries. A new pool recovered from the confirmed owner checkpoint. A late old-epoch error did not invalidate the replacement pool. In isolated cases cancellation acknowledgements were 3/7 for four/eight readers; non-isolated copied mode correctly used no atomic flag (0 acknowledgements). Each scenario reported 4/8 rejected stale requests, one epoch invalidation and two accepted commits.
 
 This is functional recovery evidence, not a latency or memory benchmark: only 1,024 rows, no full 100k-row recovery, no WebKit, and no physical GPU measurement. The failure is injected during a held query, not after one real WASM lane has acknowledged a partially completed publication. That partial-publication/reconnect case remains the next correctness gate. The separate 100k editor replay 46809873152 covers normal 1/4/8-reader operation but not this failure path. No production changes or new CI were triggered by this note update.
+
+
+## 100k real-road multi-reader application qualification — Dec 2 SGT
+
+Consumed the completed adaptive-cache browser replay rather than starting a duplicate 100k editor run. Exact head `45a240eccdc14725f4d21f7eefc331238381ddf4`; [workflow 46809873152](https://github.com/natanelia/zerocopy/actions/runs/46809873152) succeeded in all four jobs: Chromium 1/4/8 readers and Firefox 8 readers. Artifacts: [Chromium 1](https://github.com/natanelia/zerocopy/actions/runs/46809873152/artifacts/15570118127), [Chromium 4](https://github.com/natanelia/zerocopy/actions/runs/46809873152/artifacts/15571835232), [Chromium 8](https://github.com/natanelia/zerocopy/actions/runs/46809873152/artifacts/15571011989), [Firefox 8](https://github.com/natanelia/zerocopy/actions/runs/46809873152/artifacts/15570603220).
+
+This used 100,000 pinned 2025 TIGER/Line Los Angeles County roads, the schema-defined binary columnar owner and shared typed spatial grid, real dedicated browser workers, and the 88-command editor replay (open, drag/pan, vertex insert, delete/undo, rejected edit, lane insert/undo, metadata edit and restore). Six measured fresh-browser rounds per arm, plus one excluded warmup; six arms include cached, no-insert, bounded blockscan, adaptive admission and duplicate A/A controls. Every measured round verified the complete ordered worker results, final owner state and retained roots against an independent JSON oracle. Per arm, retained-snapshot checks were 18/72/144 for 1/4/8 readers. All four browser jobs passed.
+
+**Cached-arm worker scaling (median across six rounds):**
+
+| Browser / readers | Cold app to first answer | First open query after build | 88-command sum | Median of per-round command p95 | Full-extent query |
+|---|---:|---:|---:|---:|---:|
+| Chromium / 1 | 399 ms | 31.7 ms | 1,201 ms | 4.6 ms | 545 ms |
+| Chromium / 4 | 545 ms | 93.0 ms | 1,526 ms | 8.3 ms | 636 ms |
+| Chromium / 8 | 501 ms | 126.2 ms | 1,951 ms | 15.4 ms | 748 ms |
+| Firefox / 8 | 697 ms | 214.7 ms | 3,990 ms | 12.6 ms | 1,817 ms |
+
+The command p95 is the median of six per-round p95s over 87 commands; it is not a single pooled population p95. Cold app time includes fixture decode, owner/index build, worker creation and the first actionable answer. The separate first-query column starts after the owner is built.
+
+The bounded blockscan arm reduced the full-extent query median versus cached by 78.2%, 74.9%, 67.4% and 82.5% respectively (119/160/244/318 ms). This is a broad-query result only: at eight Chromium readers, post-dense viewport return p95 was 30.65 ms with blockscan versus 25.71 ms cached, and the overall command p95 did not improve. Preserve a return-to-local-viewport regression guard; do not replace the selective index path universally.
+
+The adaptive cache-admission arm did not show a repeatable whole-workload win over fixed no-insert. Paired command-sum ratios (adaptive/no-insert) were 0.967, 1.007, 1.003 and 1.002 for the four configurations; the duplicate A/A control drift was 0.975, 0.986, 0.999 and 1.000. Treat the small differences as noise, not a production opportunity. See the [adaptive-cache proof note](https://github.com/natanelia/zerocopy/blob/proof/columnar-adaptive-cache-admission-20261202/proofs/persistent-columnar-table-20261127/ADAPTIVE-CACHE-ADMISSION-20261202.md) for the query-policy experiment.
+
+Median sampled process-tree PSS during verification was 871 MiB (Chromium 1), 992 MiB (Chromium 4), 1,674 MiB (Chromium 8) and 2,009 MiB (Firefox 8). Verification loads the independent JSON oracle and retains diagnostic replies, so this is not production-only memory or an exact peak. The owner arena's final used prefix was 39.78 MiB in every configuration; do not equate that with process RSS/PSS or worker memory.
+
+This run has no cancellation/recovery injection, no WebKit and no physical GPU/frame measurement. The complementary four-reader mixed-arrival cancellation evidence is recorded in [WORKER-FIXED-ARRIVALS-20261201.md](https://github.com/natanelia/zerocopy/blob/proof/viewport-fixed-arrivals-20261201/proofs/persistent-columnar-table-20261127/WORKER-FIXED-ARRIVALS-20261201.md). An eight-reader Chromium/Firefox fixed-arrival cancellation follow-up is now running as [workflow 46812829775](https://github.com/natanelia/zerocopy/actions/runs/46812829775), on proof head `d8be506b3ab7e40df683bf24b7f1b7e4822e7d21`; no result is claimed yet.
