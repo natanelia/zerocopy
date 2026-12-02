@@ -189,14 +189,46 @@ For each trial, sum max reader pointMs per edit divided by sum commandMs; median
 **Decision/handoff:** this new larger selection trace justifies a scoped future keyed read attribution (unlike the prior 11-ID road trace) on Node shared; Bun copied end-to-end work is dominated by other phases, so defer point-only tuning there. Do not rerun the current inventory matrix. In the next independently justified read proof, compare disjoint/rotating and repeated revision query sets at matched hit/miss rates, and clustered real road keys separately; pre-resolve checked slots once per requested key, measure lookup versus per-column traversal and output allocation separately. Investigate batched column gather only if measured costs justify it; preserve requested ordering, duplicate independence, occupancy and identity validation, nullability, old roots, slot reuse, and never reuse values keyed only by ID across revisions. Include native Map and pinned JSON projection controls, ordinary full get, 1/8/32/128/1024 batches and first useful reply, plus enough independent paired trials for tails. No new API or optimization claim from this analysis. The serial lane owns the overall inventory architecture decision, integration and production validation. All seven workflows inspected: proof pushes are YAML-path-filtered, main CI/docs restricted to main/PRs, diagnostics manual, npm tags/manual. This query-lane notes-only update will not match any workflow. No production code, PR, merge or publication.
 
 
-## Selective geometry-range proof now running — Dec 2 SGT
+## Completed four-worker geometry-range replay — Dec 2 SGT
 
-Rechecked live main at `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`, open PRs, this query lane, and recent Actions before starting any work. The serial/adjacent proof branch `proof/columnar-selective-geometry-ranges-20261202` is already running [46832996690](https://github.com/natanelia/zerocopy/actions/runs/46832996690), exact head `547c572641eb722753aebca475ac77c911399c46`. It directly covers the previously identified geometry-read amplification hypothesis, so this lane must not start another range, block-scan, or browser query proof while it is pending.
+Consumed [run 46832996690](https://github.com/natanelia/zerocopy/actions/runs/46832996690), exact proof head `547c572641eb722753aebca475ac77c911399c46`, [raw artifact 15582460156](https://github.com/natanelia/zerocopy/actions/runs/46832996690/artifacts/15582460156). Re-parsed all JSONL records independently rather than relying on the summary table. Node 22.23.5 supplied the performance timings; Bun 1.4.2 was installed for the build/contract gate, not a Bun timing arm. All 33 selected contract tests passed. The artifact contains 150 complete trials (five arms × three sizes × ten fresh-process rounds); all 150 report `verified: true`, with 1,800 retained-root and 600 fork-root checks.
 
-The active workflow pins the existing storage parent and exact #100 JSON control `172839f20b24392d96ba21723fd300efa2e5ee8b`, verifies the public 10k/100k road fixture hashes, builds WASM and browser bundles, and runs the existing schema/snapshot/block/lookup/spatial/range contract suites. Its replay uses four actual Node workers at 1k (every tenth row from the pinned 10k fixture), 10k, and 100k records; five arms (JSON window control, hardened window, duplicate A/A, hardened exact, hardened adaptive); ten rotating/reversed rounds per size; full current/old/fork-root oracle checks. It is not a browser performance run. At inspection, the build and contract steps had passed, the four-worker replay was still in progress, and no result artifact had been uploaded. Partial log lines are not promoted into timing evidence.
+The 1k input is every tenth row of the pinned 10k public 2025 TIGER/Line Los Angeles County file, reindexed; it is not an independent source sample. The 10k and 100k inputs are the full pinned files. Four actual Node worker threads run per trial.
 
-The proof's own YAML is path-filtered to its dedicated branch/workflow file. This lane has not launched or duplicated CI. After completion, consume all three sizes and every arm, recompute matched per-round ratios and p95 from the raw records, check A/A noise and full correctness, and separate geometry values copied from values actually used, scratch/arena bytes, and sampled process RSS. A lower copy count alone is not a latency or resident-memory win. Do not recommend a dispatch threshold unless the candidate-selection cost and both sparse and dense workloads are measured end-to-end.
+### What the replay actually asks
 
-PR #100 remains open and draft at the pinned runtime head above. Its exact-head CI and Docs runs `45965538073` and `45965538048` succeeded, and the Bun proof is documented in the PR conversation. However, GitHub currently reports **zero submitted PR reviews and zero review threads**; the CodeRabbit conversation comment is not a formal independent approval. The PR's independent-review and separate Pages/publication gates therefore remain unresolved. Do not promote or publish it based on the automated comment or older approvals.
+Each trial has three broad full-extent validation queries (steps 4, 8 and 12) and eight local indexed viewport queries (steps 1–3, 5–7 and 9–10), plus initial publication and an edit step. At 100k, the local viewport events return only 4–41 candidate rows across all four readers (median 24.5); they stay on the existing indexed path and do not exercise the geometry-range policy. This is a deterministic editor replay, not a customer query trace, so it does not establish how often production users run broad validation.
 
-No runtime or workflow files changed in this query lane; this is a coordination/evidence note only. Its push does not match this branch's YAML-only proof triggers. Main, PRs, release state and the other lane's branch were not modified.
+### Three broad query events per trial
+
+The table sums the three broad-event worker round trips within each fresh process. Values are median / nearest-rank p95 across ten rounds, milliseconds. The p95 is descriptive only; ten rounds do not establish a population tail.
+
+| Rows | JSON `valuesView` | Existing columnar window | Exact per-row | Adaptive |
+|---:|---:|---:|---:|---:|
+| 1k* | 75.44 / 81.59 | 29.31 / 30.83 | 37.80 / 40.55 | 29.03 / 33.68 |
+| 10k | 418.06 / 435.86 | 153.05 / 181.08 | 168.93 / 182.32 | 158.23 / 161.32 |
+| 100k | 3,014.47 / 3,059.42 | 749.69 / 766.31 | 808.09 / 827.07 | 754.24 / 766.04 |
+
+*1k is the deterministic sample described above. Paired ratios use matching round numbers against the existing columnar window arm. At 100k, exact/window is 1.076 (0/10 faster pairs); adaptive/window is 1.007 (3/10 faster pairs); the duplicate window A/A control is 1.004 (5/10 faster pairs). At 10k, exact/window is 1.092 (2/10 wins) and adaptive/window is 1.020 (4/10); at 1k, exact/window is 1.292 (0/10) and adaptive/window is 0.992 (5/10). The small adaptive differences do not separate from A/A variation. Exact is consistently slower.
+
+### Copy reduction did not turn into a faster query
+
+Across the three 100k broad queries and all four readers, the existing window arm copied a median 19,544,362 geometry values while validation used 7,070,584 (2.76× copy amplification). Exact copied 7,070,584 (1.00×); adaptive copied 8,538,604 (1.21×). These are logical values copied into query scratch, not physical DRAM traffic or bytes retained. Despite this reduction, exact took 7.6% longer for the three-event workload and adaptive 0.7% longer by paired medians. The 10k and 1k results show the same tradeoff: less copying is not enough to pay for more individual copy operations.
+
+For the final unchanged full-extent query alone (`queryOnlyMs`), the existing columnar window median was 4.78 / 44.32 / 200.69 ms at 1k / 10k / 100k, versus JSON `valuesView` at 19.62 / 121.32 / 974.77 ms. That is a 4.10× / 2.74× / 4.86× columnar advantage for this repeated broad scan. It is the existing columnar path's win, not a win from exact or adaptive geometry reads.
+
+### Cold start and memory caveats
+
+`coldMs` includes table build, spatial seed, worker creation and the first worker round trip. Median JSON → columnar-window values were 155.60 → 163.04 ms (1k), 260.46 → 299.51 ms (10k), and 1,082.60 → 1,160.58 ms (100k). The columnar path is 4.8–15.0% slower to this first response in these trials; repeated scan speed does not imply a faster cold start.
+
+At 100k, the final cumulative arena-used prefix was 35.263 MB for columnar versus 72.705 MB for JSON, but sampled Node process RSS was 690.32 MiB versus 636.03 MiB. At 1k and 10k the RSS comparison moves in the other direction, so there is no consistent resident-memory win. RSS is sampled after events, not an exact peak; arena-used prefix is cumulative allocation, not live/reclaimable bytes.
+
+### Decision and handoff
+
+- Keep the existing 8,192-value window reader. It remains the strongest qualified broad-scan path against the pinned JSON control.
+- Reject exact-per-row as a default: it cuts logical copy volume but loses whole-query latency at all three sizes.
+- Do not promote the 12.5% adaptive policy: its 100k result is within A/A noise and it does not improve the repeated three-query workload.
+- Do not start another geometry/window or browser query run. The next useful input is a real editor query trace (or a faithful trace with observed query frequency and revision churn) to determine whether broad validation is common enough to optimize. Local viewport queries are already indexed and are not helped by this range-read policy.
+- Browser, Bun timing, and eight-reader behavior remain unqualified by this run. Do not generalize the four-Node-worker result to those environments.
+
+No runtime or production file changed in this lane, no new CI was launched, and no PR, merge, publication or release was created. PR #99 and #100 remain open drafts with no submitted formal reviews or review threads; #96 remains untouched.
