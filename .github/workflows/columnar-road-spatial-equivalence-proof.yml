@@ -1,0 +1,102 @@
+name: Columnar spatial-equivalence read qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-spatial-equivalence-20261202]
+    paths:
+      - '.github/workflows/columnar-road-spatial-equivalence-proof.yml'
+      - 'proofs/persistent-columnar-table-20261127/hardened-road.mjs'
+      - 'proofs/persistent-columnar-table-20261127/spatial-equivalence.mjs'
+      - 'proofs/persistent-columnar-table-20261127/spatial-equivalence.test.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: columnar-spatial-equivalence-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Enforce isolated proof-only diff
+        run: |
+          set -euo pipefail
+          base=066df55b9d5ed8a8b20d2d7fd63d8d2e62962085
+          test "$(git merge-base "$base" HEAD)" = "$base"
+          git diff --check "$base...HEAD"
+          git diff --exit-code "$base...HEAD" -- shared.ts shared-map.ts shared-list.ts arena.ts rust
+          git diff --name-only "$base...HEAD" | while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/columnar-road-spatial-equivalence-proof.yml|\
+              proofs/persistent-columnar-table-20261127/hardened-road.mjs|\
+              proofs/persistent-columnar-table-20261127/spatial-equivalence.mjs|\
+              proofs/persistent-columnar-table-20261127/spatial-equivalence.test.mjs|\
+              proofs/persistent-columnar-table-20261127/SPATIAL-EQUIVALENCE-20261202.md) ;;
+              *) echo "unexpected file in isolated proof: $path"; exit 1 ;;
+            esac
+          done
+          git rev-parse HEAD | tee proof-results-commit.txt
+      - uses: actions/checkout@v4
+        with:
+          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
+          path: .pr100-control
+          persist-credentials: false
+      - name: Pin JSON control
+        run: |
+          set -euo pipefail
+          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
+          cp .pr100-control/shared-map.ts shared-map.ts
+          rm -rf .pr100-control
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned road inputs
+        run: |
+          cd road-input
+          sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Focused contract regressions
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/hardened-road.mjs"
+          node --check "$p/spatial-equivalence.mjs"
+          node --check "$p/spatial-equivalence.test.mjs"
+          node --test "$p/spatial-equivalence.test.mjs" "$p/spatial-projection.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/schema-input-contract.test.mjs" "$p/schema.test.mjs" "$p/schema-arena-contract.test.mjs" "$p/shared-viewport-grid.test.mjs" "$p/block-scan.test.mjs" "$p/lookup-phase.test.mjs" | tee proof-contracts.log
+      - name: Balanced fresh-process two-reader qualification
+        run: |
+          set -euo pipefail
+          mkdir -p proof-results
+          cp road-input/manifest.json proof-results/input-manifest.json
+          node --version | tee proof-results/versions.txt
+          bun --version | tee -a proof-results/versions.txt
+          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > proof-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/hardened-road.mjs 100000 sparse spatial-equivalence | tee proof-results/raw.jsonl
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: columnar-spatial-equivalence-100000-${{ github.run_id }}
+          path: |
+            proof-results/
+            proof-contracts.log
+            proof-results-commit.txt
+          retention-days: 30
