@@ -304,7 +304,7 @@ if(!isMainThread){
         await assert.rejects(request(w,{step:12}),/AssertionError/);
         await assert.rejects(request(w,{step:14}),/AssertionError/);
       }
-      return {n,arm,scenario,inputSelection:n===1000?'every tenth row of pinned 10k source, reindexed':'full pinned source',rangeReadMode:arm.match(rangeReadSuffix)?.[1]??null,readerCount,buildMs,seedMs,spawnMs,coldMs,queryOnlyMs,gridBytes:sharedGridBytes(grid),events,usedBytes,sampledRssBytes:Math.max(...rss),rssSamples:rss,fullRootChecks:12,verified:true};
+      return {n,arm,scenario,inputSelection:n===1000?'every tenth row of pinned 10k source, reindexed':'full pinned source',rangeReadMode:arm.match(rangeReadSuffix)?.[1]??null,readerCount,buildMs,seedMs,spawnMs,coldMs,queryOnlyMs,gridBytes:sharedGridBytes(grid),events,arenaUsedPrefixBytes:usedBytes,usedBytes,sampledProcessRssMaxBytes:Math.max(...rss),sampledRssBytes:Math.max(...rss),rssSamples:rss,retainedRootChecks:readerCount*3,forkRootChecks:readerCount,verified:true};
     }finally{await Promise.all(workers.map(w=>w.terminate()));}
   }
   const args=process.argv.slice(2);
