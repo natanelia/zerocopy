@@ -96,3 +96,50 @@ The first matrix showed that full-extent queries (where `ViewportIndex.keys(quer
 - GitHub Actions qualification is **blocked / not run**: the proof workflow is push-only and its six-job matrix did not appear for this head; Actions run lookup and commit status both returned zero. The GitHub connector's ref update moved the branch but did not create a push run, and no workflow-dispatch action is available in this execution environment. Do not treat the candidate as browser-qualified or claim a performance gain.
 
 Next: run the existing six-cell browser matrix on the current branch head (code candidate `5d2a6a6`, followed only by documentation commits) when a supported push/dispatch or local browser runner is available. No PR, production integration, merge, release or publication.
+
+
+## Related persistent-columnar read comparison — Dec 3 SGT
+
+Consumed the completed paged-table/JSON comparison rather than starting another read matrix:
+
+- [Run 46932061344](https://github.com/natanelia/zerocopy/actions/runs/46932061344), measured source head `c5b26d581ee190ff432401fb639eadd8a4b8d0d8`.
+- [Run 46936060330](https://github.com/natanelia/zerocopy/actions/runs/46936060330), source head `bcdf450955aaba716b0f1dd40ec8de9c03c9b553`. Comparing the two heads shows exactly one intervening commit changing only the paged-proof README; benchmark source is unchanged. This is an independent repeat, not a new candidate.
+- Both runs passed all three Node jobs (1k/10k/100k). Each size artifact has 70 records: ten arms × six measured rounds plus one excluded warmup. Every record has `verified: true`; two actual Node workers retained and checked all seven roots. The pinned runtime base is main `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`. The fixture is 2025 TIGER/Line Los Angeles roads, six scalar fields, five spatial queries, 1,024 deterministic point reads and six sequential edit phases.
+- Raw artifacts: run 46932061344 [1k](https://github.com/natanelia/zerocopy/actions/runs/46932061344/artifacts/15633154470), [10k](https://github.com/natanelia/zerocopy/actions/runs/46932061344/artifacts/15634523728), [100k](https://github.com/natanelia/zerocopy/actions/runs/46932061344/artifacts/15633594955); repeat 46936060330 [1k](https://github.com/natanelia/zerocopy/actions/runs/46936060330/artifacts/15637198182), [10k](https://github.com/natanelia/zerocopy/actions/runs/46936060330/artifacts/15638870012), [100k](https://github.com/natanelia/zerocopy/actions/runs/46936060330/artifacts/15640140228).
+
+### Selective JSON versus key-based JSON
+
+The proof-only `valuesView()` shim is pinned to held PR #100 head `172839f20b24392d96ba21723fd300efa2e5ee8b`; no runtime file changed. Across eight complete owner-to-worker phases, paired median ratios for valuesView/key-based JSON were:
+
+- 10k: 0.795–0.868, with 6/6 paired wins in every phase.
+- 100k: 0.806–0.841, with 6/6 paired wins in every phase.
+- 1k: mixed; the JSON A/A warm control itself drifted to 0.867 in the repeat, so no small-map claim.
+
+The selective JSON iteration is a useful 13–20% improvement over key-based JSON at 10k/100k, but it remains far behind the strongest structured control: valuesView was 2.4–11.7× slower than SharedLists at 10k and 11.6–26.1× slower at 100k across these phases. This supports the narrow JSON iteration in #100; it does not make JSON a competitive persistent-column representation. Keep #100's existing hold unchanged.
+
+### Paged table versus SharedLists
+
+At 100k, paired complete owner-to-worker phase ratios across block sizes 256/1024/4096 were:
+
+| Phase | Ratio range | Paired result |
+|---|---:|---|
+| First answer | 0.688–0.699 | 6/6 wins at every size |
+| Warm query | 0.941–0.956 | 5–6/6 wins |
+| One-field edit | 0.578–0.677 | 5–6/6 wins |
+| Metadata-only | 0.814–1.030 | block-size dependent |
+| Clustered sparse | 0.619–0.706 | 6/6 wins |
+| Scattered sparse | 0.287–0.350 | 6/6 wins |
+| 1% edit | 0.442–0.495 | 6/6 wins |
+| Dense edit | 1.188–1.294 | 0/6 wins |
+
+The 10k dataset still regresses for first answer, one-field, metadata and clustered-sparse phases across all three block sizes; 1k is mixed. No block size dominates. The general-purpose promotion gate therefore fails even though the 100k sparse-update cases are compelling.
+
+Read attribution at 100k: first full-scan max-reader service was 33.5–35.7 ms for the paged table versus 72.8 ms for SharedLists; warm scan was 49.3–50.2 versus 52.4 ms. The 1,024 point-read batch moved the other way: first max-reader point phase was 11.2–11.5 ms versus 7.35 ms; warm was 2.32–3.40 versus 2.24 ms. The current point arm materializes all six fields, so this does not test a single-field projection.
+
+At 100k, initial used-prefix allocation was 8.93–8.94 MB for the table versus 10.48 MB for SharedLists; after dense edits it was 9.75–10.31 versus 12.29 MB. But table capacity grew to 13.96 MB versus 12.39 MB, and recorded process high-water RSS was essentially equal (about 365–367 MiB versus 366 MiB). Used-prefix is allocation accounting, not live memory or reclaimable bytes. No resident-memory win is established.
+
+**Decision:** retain the paged table as proof-only and stop this general-purpose promotion path. The repeated Node run confirms the same size/workload tradeoff; do not rerun the matrix or proceed to browser/Bun qualification for this candidate. The ownership/read-only contract issue in the separate directory-page reuse probe is an additional hold.
+
+A separate attempted browser job, [run 46947412101](https://github.com/natanelia/zerocopy/actions/runs/46947412101), failed in its preflight allowlist before installing browsers or measuring anything. Its diff included another lane's `.github/workflows/columnar-hardened-inventory-proof.yml`; the guard's escaped-dot pattern rejected the workflow path. There are no browser artifacts or performance results from that run. Do not modify that shared branch here; in any case, the paged-table Node gate did not clear.
+
+This is Node 22.23.5/Linux x64 evidence for a fixed six-scalar road fixture, not a browser/Bun, variable-length geometry, customer-trace or released-library qualification. No production files, API, codec, wire format, PR state, merge, publication or release changed.
