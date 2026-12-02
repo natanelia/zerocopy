@@ -187,8 +187,8 @@ async function runTrial(args) {
       const message = event.data;
       if (!message || typeof message.type !== 'string') return;
       if (message.type === 'ready') {
-        if (message.crossOriginIsolated !== true || message.sharedArrayBuffer !== true) {
-          fatalError = new Error('SharedWorker lacks shared-WASM capability (crossOriginIsolated=' + message.crossOriginIsolated + ', SharedArrayBuffer=' + message.sharedArrayBuffer + ')');
+        if (message.sharedMemoryAttached !== true) {
+          fatalError = new Error('SharedWorker did not attach its copied snapshot to shared WASM memory');
           readyReject(fatalError);
           return;
         }
@@ -272,10 +272,11 @@ async function runTrial(args) {
   for (let i = 0; i < readerCount; i++) ports.push(createPort(i));
   const workerCreateMs = performance.now() - workerCreateStarted;
   const connectStarted = performance.now();
-  await Promise.all([
+  const [connectResult, workerCapabilities] = await Promise.all([
     session.connect(ports.map(reader => reader.endpoint), { transferCopies: arm === 'transfer' }),
     Promise.all(ports.map(reader => reader.ready)),
   ]);
+  void connectResult;
   const connectMs = performance.now() - connectStarted;
 
   let oracleRows = rows;
@@ -482,6 +483,9 @@ async function runTrial(args) {
     timingScope: 'from page.evaluate entry after navigation; includes fixture fetch, parse, validation, column build, SharedWorker creation/connection and the first all-reader query; excludes browser launch and navigation',
     sharedWorkerInstances: 1,
     readerPorts: readerCount,
+    sharedWorkerCapabilities: workerCapabilities.map(({ crossOriginIsolated, sharedArrayBuffer, sharedMemoryAttached }) => ({
+      crossOriginIsolated, sharedArrayBuffer, sharedMemoryAttached,
+    })),
     initialArenaCount: initialUsage.length,
     initialUsedBytes: initialUsedBytes,
     initialCapacityBytes: initialCapacityBytes,
