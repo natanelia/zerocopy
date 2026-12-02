@@ -64,7 +64,7 @@ For the columnar arm, a narrowly checked patch containing only one boolean `revi
 | Membership updates per reader | 1,009 | 8 | 1,001 avoided |
 | Final shadow / overlay rows | 2,057 / 2,052 | 47 / 42 | — |
 
-The baseline A/A ratios were 1.0140 for full sequence, 1.0156 for reader round trips and 1.0308 for index time. Cold first answer was unchanged (paired ratio 1.0027). This is a proof-only intent for the exact `reviewed` patch shape, not a general trust flag. Its warm-command p95 is dominated by the 1,000-row metadata batch that the candidate removes; no browser or customer-trace result.
+The baseline A/A ratios were 1.0140 for full sequence, 1.0156 for reader round trips and 1.0308 for index time. Cold first answer was unchanged (paired ratio 1.0027). Across 120 warm command events, trace p95 fell from 20.64 to 0.16 ms for index refresh, 24.50 to 2.77 ms for reader round trip, and 31.58 to 9.20 ms for the complete command; this tail is dominated by the 1,000-row metadata batch that the candidate removes. This is a proof-only intent for the exact `reviewed` patch shape, not a general trust flag or customer-trace p95.
 
 ### Columnar spatial projection for changes that still need membership updates
 
