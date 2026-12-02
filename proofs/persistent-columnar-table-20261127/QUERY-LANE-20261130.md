@@ -249,3 +249,15 @@ Two estimator limitations explain the result: (1) after churn the overlay holds 
 A distinct follow-up hypothesis is to route queries whose cell enumeration is unbounded (`ViewportIndex.keys(query) === null`) directly to block scan, while retaining the threshold for finite-cell queries. This preserves no-insert for the initial sparse query and avoids treating full-extent and finite wide queries identically. It is proof-only and not yet measured.
 
 Full method, medians, paired ratios, selection distribution, memory limits and all six raw artifact links: [ADAPTIVE-QUERY-ROUTE-RESULTS-20261203.md](./ADAPTIVE-QUERY-ROUTE-RESULTS-20261203.md). The report and this note are outside the proof workflow's path filter; no duplicate CI was triggered. No production code, PR, merge, release or publication.
+
+
+## Follow-up candidate: unbounded cell enumeration — Dec 3 SGT
+
+The first matrix showed that full-extent queries (where `ViewportIndex.keys(query)` returns `null`) and finite-cell wide queries have different costs. The next proof-only candidate now routes unbounded/capped cell enumeration directly to block scan, while finite-cell queries continue to use the existing candidate threshold. The route result exposes `cellEnumerationCapped` for attribution.
+
+- Candidate commit: [`5d2a6a6`](https://github.com/natanelia/zerocopy/commit/5d2a6a63f3f43e9b8e39b8397115145156869aed).
+- Exact two-file diff from the prior proof head: `adaptive-query-route.mjs` and `adaptive-query-route.test.mjs`; no production files changed.
+- Local Node v22.16.0 checks passed: `node --check` on both changed files and `node --test adaptive-query-route.test.mjs` (6/6 tests). The focused test used the exact changed files and copied proof support modules; it is not a full WASM/browser build.
+- GitHub Actions qualification is **blocked / not run**: the proof workflow is push-only and its six-job matrix did not appear for this head; Actions run lookup and commit status both returned zero. The GitHub connector's ref update moved the branch but did not create a push run, and no workflow-dispatch action is available in this execution environment. Do not treat the candidate as browser-qualified or claim a performance gain.
+
+Next: run the existing six-cell browser matrix on exact head `5d2a6a6` when a supported push/dispatch or local browser runner is available. No PR, production integration, merge, release or publication.
