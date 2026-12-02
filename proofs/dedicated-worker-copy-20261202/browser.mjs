@@ -36,9 +36,16 @@ const fixtureInfo = {
 
 const arms = [
   { name: 'isolated-shared', isolated: true, copy: false },
-  { name: 'isolated-copy-transfer', isolated: true, copy: true },
-  { name: 'nonisolated-copy-transfer', isolated: false, copy: true }
+  { name: 'isolated-copy-transfer', isolated: true, copy: true }
 ];
+const compatibility = {
+  nonisolatedCopyTransfer: {
+    status: 'unsupported',
+    reason: 'The current Arena memory descriptor always requests shared WebAssembly memory, including when the snapshot bytes are copied. A non-isolated page has no SharedArrayBuffer and cannot attach this runtime.',
+    source: 'memory.ts: memoryDescriptor() returns { shared: true }',
+    observedRun: 46858658758
+  }
+};
 
 function makeServer(isolated) {
   const server = createServer((req, res) => {
@@ -464,6 +471,7 @@ function memorySummary(value) {
 
 const report = {
   engine, readers, rounds, fixture: fixtureInfo,
+  compatibility,
   cpu: cpus()[0]?.model, node: process.version, rows: []
 };
 const browser = await launcher.launch({ headless: true });
@@ -533,6 +541,10 @@ try {
 }
 
 const measured = report.rows.filter(row => !row.warmup);
+for (const arm of arms) {
+  assert.equal(measured.filter(row => row.arm === arm.name).length, rounds,
+    `incomplete measured trials for ${arm.name}`);
+}
 report.summary = arms.map(arm => {
   const rows = measured.filter(row => row.arm === arm.name);
   const requests = key => rows.flatMap(row => row[key].flatMap(reply => reply.timing.readyRoundTripMs));
