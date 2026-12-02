@@ -476,6 +476,10 @@ export async function serve<T extends TaskSet<any>, S extends SharedShape<S> = S
             return;
         }
         value.running.set(callId, controller);
+        // The cancel message can arrive before this call when a signal aborts
+        // during postMessage. Honor the shared flag before waiting for a revision.
+        if (cancelFlag !== undefined && Atomics.load(cancelFlag, 0) !== 0)
+            controller.abort(new Error('Task aborted'));
         const isCancelled = () => controller.signal.aborted || (cancelFlag !== undefined && Atomics.load(cancelFlag, 0) !== 0);
         value.reader!.then(reader => atRevision(reader, data.revision, controller.signal))
             .then(snapshot => { controller.signal.throwIfAborted(); return task({ state: snapshot, signal: controller.signal, isCancelled }, data.input); })
