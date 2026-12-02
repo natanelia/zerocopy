@@ -82,7 +82,7 @@ function makeServer(isolated) {
   });
 }
 
-async function runScenario({ readers, arm, n }) {
+async function runScenario({ readers, arm, n, dir, proofDir }) {
   const totalStart = performance.now();
   const isolated = arm === 'isolated-shared' || arm === 'isolated-copy-transfer';
   const copy = arm !== 'isolated-shared';
@@ -480,7 +480,7 @@ try {
         await page.goto(url);
         const stopActive = startTreeSampler(100);
         try {
-          metrics = await page.evaluate(runScenario, { readers, arm: arm.name, n });
+          metrics = await page.evaluate(runScenario, { readers, arm: arm.name, n, dir, proofDir });
         } finally {
           activeMemory = await stopActive();
         }
