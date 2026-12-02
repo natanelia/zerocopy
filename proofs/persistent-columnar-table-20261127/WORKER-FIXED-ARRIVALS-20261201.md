@@ -79,3 +79,25 @@ The paired cancel/drain ratios of per-round medians for newest latency were 0.00
 The earlier [four-reader run 46593612949](https://github.com/natanelia/zerocopy/actions/runs/46593612949) shows the same obsolete-dense effect. Separate [browser recovery run 46578127834](https://github.com/natanelia/zerocopy/actions/runs/46578127834) already covers four/eight readers, shared and copied attachments, isolated and non-isolated browser contexts, worker termination, partial publication, generation invalidation and checkpoint replay on 1,024 rows. It is correctness evidence, not a 100k copied-fallback performance test. The [output-lifetime run 46496934380](https://github.com/natanelia/zerocopy/actions/runs/46496934380) separately tested eight readers and 100k roads; compact digest capture was rejected because its capture cost outweighed later-phase PSS reductions.
 
 Remaining distinct qualification: WebKit feasibility, and 100k copied/non-isolated fallback latency and memory. Do not repeat Chromium/Firefox shared-memory cancellation or the output-lifetime experiment. No renderer/frame or physical GPU timing was measured. This proof branch changes no production runtime or public API; the workflow is read-only (`contents: read`, `actions: read`), uses no secrets, disables checkout credentials and has a 45-minute job bound. No PR, merge, release, deployment or publication.
+
+
+## WebKit eight-reader compatibility — Dec 2 SGT
+
+The first WebKit replay, [workflow 46821841973](https://github.com/natanelia/zerocopy/actions/runs/46821841973), ran on proof head `4109aa634cf86bd6a6eda410f55e656c2ee54e3a` with Playwright WebKit 26.6, eight real workers, 100,000 pinned 2025 TIGER/Line Los Angeles roads, two measured rounds plus one warmup, and drain / identical drain A/A / cooperative-cancel arms. The acquired road input and build/source hashes are retained in [artifact 15576317977](https://github.com/natanelia/zerocopy/actions/runs/46821841973/artifacts/15576317977), SHA-256 `552315c6c392c573c52a602b82ac2a7f4786808aec25ff80b554341209e1f2a9`.
+
+**All six measured browser trials completed and reported verified=true.** Each trial completed 864 submitted reader requests, 96 publications and 104 retained-root checks. Across the six trials: 5,184 requests, 576 publications and 624 retained-root checks. All 12 bursts per trial settled with no pending queue entries; all useful-dense queries completed on all eight readers. The cancel arm observed 61 cancellation replies across its eight obsolete-dense bursts, and none in sparse-only or useful-dense controls.
+
+Compatibility-only descriptive medians (8 bursts per kind/arm across two rounds; clustered, not independent performance samples):
+
+| WebKit arm | Obsolete-dense newest / settled (ms) | Sparse-only settled (ms) | Useful-dense settled (ms) |
+|---|---:|---:|---:|
+| Drain | 257.56 / 322.11 | 64.79 | 398.64 |
+| Drain A/A | 242.87 / 306.34 | 64.48 | 411.42 |
+| Cancel | 2.05 / 65.57 | 64.40 | 446.88 |
+
+Do not claim a WebKit speedup from two rounds. This run's job status is **failure only because the final harness assertion expected 18 measured runs, while the configured two rounds × three arms correctly produced six**; the failure occurred after all trial-level correctness checks and artifact upload. The assertion did not indicate a browser compatibility failure.
+
+Fixed the harness to assert `rounds * arms.length` and verify exact per-arm round coverage. Also made the workflow rerun when this harness changes. Corrected exact-head run [46827882891](https://github.com/natanelia/zerocopy/actions/runs/46827882891) is in progress on `c453fecaf8faa454da3a66a63776109bf2d0d4dd`; do not aggregate it until it completes and its artifact is independently checked.
+
+Sampled process-tree PSS peaks were 2.43–2.58 GiB across five processes, sampled at 100 ms with no missing samples. The browser, oracle and retained diagnostics are included; this is neither exact peak nor production-only memory. No renderer/frame or physical GPU measurement.
+
