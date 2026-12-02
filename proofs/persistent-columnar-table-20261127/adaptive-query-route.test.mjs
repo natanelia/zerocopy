@@ -4,10 +4,27 @@ import {mixedLane} from './lane-fixture.mjs';
 import {packSpatialSeed} from './editor-viewport-index.mjs';
 import {packSharedGrid,SharedBaseViewportIndex} from './shared-viewport-grid.mjs';
 import {packTypedSharedGrid} from './shared-grid-typed-builder.mjs';
-import {adaptiveThresholdForRows,chooseAdaptiveQueryRoute,estimateCandidateUpperBound} from './adaptive-query-route.mjs';
+import {adaptiveQueryFilters,adaptiveThresholdForRows,chooseAdaptiveQueryRoute,estimateCandidateUpperBound} from './adaptive-query-route.mjs';
 
 const extent=kind=>({left:-Infinity,bottom:-Infinity,right:Infinity,top:Infinity,kind});
 const local=(row,kind=row.kind)=>({left:row.left-20,bottom:row.bottom-20,right:row.right+20,top:row.top+20,kind});
+
+test('every adaptive arm receives the same selective query shape and fixed arms stay unfiltered',()=>{
+  const query={left:1,bottom:2,right:3,top:4,kind:2};
+  assert.deepEqual([0,1,2,3].map(i=>adaptiveQueryFilters(query,i,true)),[
+    {...query,reviewedOnly:false,minimumSpeed:0},
+    {...query,reviewedOnly:true,minimumSpeed:0},
+    {...query,reviewedOnly:false,minimumSpeed:40},
+    {...query,reviewedOnly:true,minimumSpeed:40},
+  ]);
+  assert.deepEqual([0,1,2,3].map(i=>adaptiveQueryFilters(query,i,false)),[
+    {...query,reviewedOnly:false,minimumSpeed:0},
+    {...query,reviewedOnly:false,minimumSpeed:0},
+    {...query,reviewedOnly:false,minimumSpeed:0},
+    {...query,reviewedOnly:false,minimumSpeed:0},
+  ]);
+  assert.throws(()=>adaptiveQueryFilters(query,-1,true),/adaptive query filters/);
+});
 
 test('row-count threshold has a bounded small-table floor',()=>{
   assert.equal(adaptiveThresholdForRows(1_000),256);
