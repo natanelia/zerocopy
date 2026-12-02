@@ -1,4 +1,4 @@
-name: SharedWorker copied-arena transport qualification (proof only)
+name: SharedWorker copied-arena transport qualification (capability diagnostics)
 on:
   push:
     branches: [proof/columnar-sharedworker-copy-20261202]
