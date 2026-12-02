@@ -44,7 +44,7 @@ jobs:
         with:
           name: public-road-input-46334916503
           run-id: 46334916503
-          github-token: ${{ github.token }
+          github-token: ${{ github.token }}
           path: road-input
       - name: Verify pinned 100k real-road fixture
         run: |
@@ -66,8 +66,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: dedicated-copy-playwright-${{ runner.os }-${{ matrix.engine }-v1
-      - run: bunx playwright install --with-deps ${{ matrix.engine }
+          key: dedicated-copy-playwright-${{ runner.os }}-${{ matrix.engine }}-v1
+      - run: bunx playwright install --with-deps ${{ matrix.engine }}
       - name: Verify proof modules and copy ownership contract
         run: |
           set -euo pipefail
@@ -92,13 +92,13 @@ jobs:
           set -euo pipefail
           cp road-input/manifest.json dedicated-copy-results/input-manifest.json
           node proofs/dedicated-worker-copy-20261202/browser.mjs \
-            ${{ matrix.engine } ${{ matrix.readers } 4 \
+            ${{ matrix.engine }} ${{ matrix.readers }} 4 \
             dedicated-copy-results/results.json \
             | tee dedicated-copy-results/raw.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dedicated-worker-copy-${{ matrix.engine }-${{ matrix.readers }-${{ github.run_id }
+          name: dedicated-worker-copy-${{ matrix.engine }}-${{ matrix.readers }}-${{ github.run_id }}
           path: dedicated-copy-results/
           retention-days: 30
           if-no-files-found: warn
