@@ -133,7 +133,7 @@ jobs:
           cd road-input
           sha256sum -c <<'HASHES'
           242425987631ce0edb0a41d447e73e6dca31432a9168f322fb55c1d00cf34871  tl_2025_06037_roads.zip
-          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-100000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
           HASHES
       - run: bun install --frozen-lockfile
       - run: bun run build:wasm && bun run build:browser
