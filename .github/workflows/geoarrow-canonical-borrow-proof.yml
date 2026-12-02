@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           cd road-input
-          printf '%s  %s\\n' 'f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7' 'roads-100000.json' | sha256sum -c -
+          printf '%s  %s\n' 'f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7' 'roads-100000.json' | sha256sum -c -
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
