@@ -97,6 +97,8 @@ self.addEventListener('connect', event => {
       version: reader.version,
       crossOriginIsolated: self.crossOriginIsolated === true,
       sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+      // connectSharedSession has already attached the copied bytes to this reader's WASM memory.
+      sharedMemoryAttached: true,
     });
   })().catch(error => sendError('reader-error', undefined, error));
 });
