@@ -34,7 +34,7 @@ Follow-up [direct-row-capture run 46812421298](https://github.com/natanelia/zero
 Consumed [bounded run 46817092697](https://github.com/natanelia/zerocopy/actions/runs/46817092697), exact tested head `e0b950ece92ced9349ae33a6b194e8b1edcd3244`. Both matrix jobs completed successfully: 10k rows (job 143241333903) and 100k rows (job 143241333480). The workflow checked out the exact #100 JSON control `172839f20b24392d96ba21723fd300efa2e5ee8b`, rebuilt WASM/browser, and ran all four independent revision-3 scenarios. It has `contents: read`, no secrets, and only triggers when its own workflow file changes.
 
 Raw artifacts were downloaded and their ZIP SHA-256 digests independently matched GitHub:
-- [10k artifact 15573986902](https://github.com/natanelia/zerocopy/actions/runs/46817092697/artifacts/15573986902): `63879bcdc15beb9a21fa676a2c8c97c6cfaaf4ff7ca40633bd009c4`.
+- [10k artifact 15573986902](https://github.com/natanelia/zerocopy/actions/runs/46817092697/artifacts/15573986902): `63879bcdc15beb9a21fa6769e5e1a0e5c2c8c97c6cfaaf4ff7ca40633bd009c4`.
 - [100k artifact 15573714767](https://github.com/natanelia/zerocopy/actions/runs/46817092697/artifacts/15573714767): `2fded570eb38954570aa8cbbe4e9ed7d262bdd3a970c3dc3f1411e0821f33cb6`.
 
 Each artifact contains the exact tested commit, source/build input hashes and four raw JSONL records. All eight records reported `verified: true` and eight full-root checks. Across the eight size/scenario cases, 64 old/new root digest checks passed, covering owner and attached readers for both schema and JSON snapshots.
