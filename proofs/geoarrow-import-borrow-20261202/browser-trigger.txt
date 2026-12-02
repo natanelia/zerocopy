@@ -1,0 +1,1 @@
+Explicit trigger for the read-only Chromium and Firefox DedicatedWorker qualification. Change this file only when a new browser proof run is intended.
