@@ -88,7 +88,9 @@ async function runArm(readers, fixtureRows, packedColumns, anchors, arm, round, 
     new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' }));
   const states = workers.map(() => new SharedMap('number'));
   let executors = [];
+  const ownerBuildStart = performance.now();
   let owner = buildRoadColumns(ROWS, packedColumns);
+  const ownerBuildMs = performance.now() - ownerBuildStart;
   let rows = fixtureRows.map(row => ({ ...row, xy: row.xy.slice(),
     connections: row.connections === null ? null : row.connections.slice() }));
   let revision = 0;
@@ -103,7 +105,30 @@ async function runArm(readers, fixtureRows, packedColumns, anchors, arm, round, 
       spawn(() => worker, { state: states[i], channel: CHANNEL, memory: 'share' })));
     await Promise.all(executors.map(executor =>
       executor.run.install({ mode: MODE, revision: 0, wire: initialPayload.wire })));
-    const setupMs = performance.now() - setupStart;
+    const workerStartMs = performance.now() - setupStart;
+    const initialQueries = workers.map((_, i) => queryForAnchor(anchors[i % 4]));
+    const initialExpected = await Promise.all(initialQueries.map(query => expectedDigest(rows, query)));
+    const initialIds = workers.map((_, i) => 'initial-' + arm + '-' + round + '-' + i);
+    const initialPromises = executors.map((executor, i) =>
+      executor.run.scan({
+        id: initialIds[i],
+        revision: 0,
+        generation: 0,
+        query: initialQueries[i],
+        cancelMode: 'none',
+      }).then(value => ({ value, at: performance.now() })));
+    const initialRecords = await Promise.all(initialPromises);
+    for (let i = 0; i < readers; i++) {
+      const value = initialRecords[i].value;
+      if (value.cancelled || value.visited !== ROWS ||
+          value.revision !== 0 || value.count !== initialExpected[i].count ||
+          value.digest !== initialExpected[i].digest) {
+        throw new Error('initial actionable query differs from independent JSON oracle');
+      }
+    }
+    const initialQueryMs = Math.max(...initialRecords.map(record => record.at)) -
+      (setupStart + workerStartMs);
+    const firstActionableMs = Math.max(...initialRecords.map(record => record.at)) - armStart;
     const samples = [];
 
     for (let burst = 0; burst < bursts; burst++) {
@@ -270,7 +295,7 @@ async function runArm(readers, fixtureRows, packedColumns, anchors, arm, round, 
       revision = nextRevision;
     }
 
-    return { arm, round, setupMs, firstActionableMs: setupMs,
+    return { arm, round, ownerBuildMs, workerStartMs, initialQueryMs, firstActionableMs,
       retainedRootChecks: readers * 2, bursts: samples };
   } finally {
     for (const executor of executors) executor.dispose();
@@ -290,6 +315,7 @@ export async function run(readers, rounds = 6, bursts = 4) {
 
   configureMemory({ maximumBytes: 512 * 1024 * 1024 });
   const appStart = performance.now();
+  const fixtureLoadStart = performance.now();
   const [jsonResponse, binaryResponse] = await Promise.all([
     fetch('/road-fixture.json'),
     fetch('/road-fixture.bin'),
@@ -297,7 +323,11 @@ export async function run(readers, rounds = 6, bursts = 4) {
   if (!jsonResponse.ok || !binaryResponse.ok) throw new Error('pinned road fixture unavailable');
   const fixtureRows = await jsonResponse.json();
   if (!Array.isArray(fixtureRows) || fixtureRows.length !== ROWS) throw new Error('road JSON row count');
-  const packed = decodeRoads(await binaryResponse.arrayBuffer(), ROWS);
+  const binary = await binaryResponse.arrayBuffer();
+  const decodeStart = performance.now();
+  const packed = decodeRoads(binary, ROWS);
+  const decodeMs = performance.now() - decodeStart;
+  const fixtureLoadMs = performance.now() - fixtureLoadStart;
   const anchors = [0, 1, 2, 3].map(kind => {
     const row = fixtureRows.find(value => value.kind === kind && value.active);
     if (!row) throw new Error('missing active road kind ' + kind);
@@ -323,6 +353,8 @@ export async function run(readers, rounds = 6, bursts = 4) {
     measuredRounds: rounds,
     burstsPerRound: bursts,
     initialLoadMs: performance.now() - appStart,
+    fixtureLoadMs,
+    decodeMs,
     armOrders,
     results,
     verified: results.length === rounds * ARMS.length,
