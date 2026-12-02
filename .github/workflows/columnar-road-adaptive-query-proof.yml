@@ -69,6 +69,8 @@ jobs:
           bun-version: '1.4.2'
       - uses: ./.github/actions/setup-rust
       - run: bun install --frozen-lockfile
+      - name: Export Arena for the proof-only grouped-bounds test dependency
+        run: printf '\\nexport { Arena } from \"./arena\";\\n' >> shared.ts
       - run: bun run build:wasm && bun run build:browser
       - name: Install browser engines
         run: bunx playwright install --with-deps chromium firefox

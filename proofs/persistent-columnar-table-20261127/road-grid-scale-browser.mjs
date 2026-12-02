@@ -13,7 +13,7 @@ assert([1000,10000,100000].includes(n));assert([1,2,4,8].includes(readerCount));
 assert(['crossover','builder','dense','blockscan','resultwire','architecture','grouped-bounds','adaptive'].includes(experiment));
 const builderScreen=experiment==='builder',blockScreen=experiment==='blockscan',wireScreen=experiment==='resultwire',architectureScreen=experiment==='architecture',groupedScreen=experiment==='grouped-bounds',adaptiveScreen=experiment==='adaptive',denseScreen=experiment==='dense'||blockScreen||wireScreen||architectureScreen||groupedScreen||adaptiveScreen;
 const commandCount=denseScreen?88:84;
-const launcher={chromium,firefox}[engine];assert(launcher);assert([10000,100000].includes(n));
+const launcher={chromium,firefox}[engine];assert(launcher);assert([1000,10000,100000].includes(n));
 const root=resolve('.'),dir='/proofs/persistent-columnar-table-20261127';
 const fixture=readFileSync(resolve(root,`road-input/roads-${n}.json`));
 const producer=(()=>{const t=performance.now(),rows=JSON.parse(fixture.toString('utf8')),parsed=performance.now(),wire=Buffer.from(encodeRoads(rows));return {wire,parseMs:parsed-t,encodeMs:performance.now()-parsed};})();
