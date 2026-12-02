@@ -75,11 +75,12 @@ async function runGroup(readerCount, packed, revised) {
       };
     }
 
+    const queryRow = Math.floor(rowCount / 2);
     const coldFirst = await Promise.all(workers.map((worker, index) => send(worker, {
-      type: 'run', arm: index % 2 === 0 ? 'baseline' : 'candidate',
+      type: 'run', arm: index % 2 === 0 ? 'baseline' : 'candidate', queryRow,
     }, 'result')));
     const coldSecond = await Promise.all(workers.map((worker, index) => send(worker, {
-      type: 'run', arm: index % 2 === 0 ? 'candidate' : 'baseline',
+      type: 'run', arm: index % 2 === 0 ? 'candidate' : 'baseline', queryRow,
     }, 'result')));
 
     await runArm('baseline');
@@ -96,10 +97,10 @@ async function runGroup(readerCount, packed, revised) {
     }
 
     await Promise.all(workers.map(worker => send(worker, {
-      type: 'run', arm: 'baseline-retained', retain: true,
+      type: 'run', arm: 'baseline-retained', retain: true, queryRow,
     }, 'result')));
     await Promise.all(workers.map(worker => send(worker, {
-      type: 'run', arm: 'candidate-retained', retain: true,
+      type: 'run', arm: 'candidate-retained', retain: true, queryRow,
     }, 'result')));
     const retainedBeforeRevision = await Promise.all(workers.map(worker =>
       send(worker, { type: 'verify' }, 'verified')));
