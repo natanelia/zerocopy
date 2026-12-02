@@ -84,3 +84,15 @@ All six artifacts are retained by GitHub Actions (30-day retention). Each contai
 | Firefox / 100k | [15629840885](https://github.com/natanelia/zerocopy/actions/runs/46919930751/artifacts/15629840885) |
 
 No runtime production files, public APIs, PRs, merges, releases or publications were changed. The report is separate from the path-filtered plan so recording results does not rerun the matrix.
+
+
+## Follow-up candidate: unbounded cell enumeration — Dec 3 SGT
+
+The first matrix showed that full-extent queries (where `ViewportIndex.keys(query)` returns `null`) and finite-cell wide queries have different costs. The next proof-only candidate now routes unbounded/capped cell enumeration directly to block scan, while finite-cell queries continue to use the existing candidate threshold. The route result exposes `cellEnumerationCapped` for attribution.
+
+- Candidate commit: [`5d2a6a6`](https://github.com/natanelia/zerocopy/commit/5d2a6a63f3f43e9b8e39b8397115145156869aed).
+- Exact two-file diff from the prior proof head: `adaptive-query-route.mjs` and `adaptive-query-route.test.mjs`; no production files changed.
+- Local Node v22.16.0 checks passed: `node --check` on both changed files and `node --test adaptive-query-route.test.mjs` (6/6 tests). The focused test used the exact changed files and copied proof support modules; it is not a full WASM/browser build.
+- GitHub Actions qualification is **blocked / not run**: the proof workflow is push-only and its six-job matrix did not appear for this head; Actions run lookup and commit status both returned zero. The GitHub connector's ref update moved the branch but did not create a push run, and no workflow-dispatch action is available in this execution environment. Do not treat the candidate as browser-qualified or claim a performance gain.
+
+Next: run the existing six-cell browser matrix on exact head `5d2a6a6` when a supported push/dispatch or local browser runner is available. No PR, production integration, merge, release or publication.
