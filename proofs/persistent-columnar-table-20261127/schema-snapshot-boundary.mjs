@@ -37,9 +37,13 @@ function record(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
   return value;
 }
-export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,onEditPhase,denseBuild=false,splitValidation,singlePassRanges=false}={}){
+export function compileSnapshotBoundary(definition,{createArenas,packedFlags=false,onBuildPhase,onEditPhase,denseBuild=false,splitValidation,singlePassRanges=false,capturedValidation=false}={}){
   const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
-  const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas,onBuildPhase,singlePassRanges});
+  // Membership is private, weak, and assigned only after all descriptor,
+  // shape, finite-value and Unicode checks have produced an owned row.
+  const captured=capturedValidation?new WeakSet():undefined;
+  const storage=compileSchema(schema,undefined,{packedOccupancy:true,packedFlags,createArenas,onBuildPhase,singlePassRanges,
+    isCapturedRow:captured?value=>captured.has(value):undefined});
   const fields=Object.entries(schema),snapshots=new WeakMap();
   const fieldType=new Map(fields);
   function identity(id){
@@ -147,7 +151,11 @@ export function compileSnapshotBoundary(definition,{createArenas,packedFlags=fal
       const root=requireSnapshot(handle,true);
       const start=onEditPhase?performance.now():0;
       const remove=indexed(ownValue(record(batch),'remove'),identity);
-      const upsert=indexed(ownValue(batch,'upsert'),e=>pair(e,row));
+      const upsert=indexed(ownValue(batch,'upsert'),e=>pair(e,input=>{
+        const owned=row(input);
+        captured?.add(owned);
+        return owned;
+      }));
       const profile=onEditPhase?{preserveBulk:true,splitValidation,captureMs:performance.now()-start}:undefined;
       const next=storage.edit(root,{remove,upsert},true,profile,true);
       const nextHandle=wrap(next,true);

@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas, onBuildPhase, singlePassRanges=false} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas, onBuildPhase, singlePassRanges=false, isCapturedRow} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -74,14 +74,19 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
   }
   const number=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw TypeError('finite number required');return v===0?0:v;};
   function checkRow(id,row){
-    if(!row||typeof row!=='object'||row.id!==id||Object.keys(row).length!==fields.length)throw TypeError('row shape or identity');
-    for(const f of fields){
-      if(!Object.hasOwn(row,f.name))throw TypeError('missing field');
-      const v=row[f.name];
-      if(v===null&&f.nullable)continue;
-      if(f.kind==='number')number(v);
-      else if(f.kind==='number[]'){if(!Array.isArray(v)&&!(allowFloat64Arrays&&v instanceof Float64Array))throw TypeError('numeric array required');for(let j=0;j<v.length;j++)number(v[j]);}
-      else if(typeof v!==f.kind)throw TypeError('invalid field type');
+    if(!row||typeof row!=='object'||row.id!==id)throw TypeError('row shape or identity');
+    // Only the private boundary can identify its own fully validated copies.
+    // Raw schema callers and all unrecognized rows still take the full check.
+    if(!isCapturedRow?.(row)){
+      if(Object.keys(row).length!==fields.length)throw TypeError('row shape or identity');
+      for(const f of fields){
+        if(!Object.hasOwn(row,f.name))throw TypeError('missing field');
+        const v=row[f.name];
+        if(v===null&&f.nullable)continue;
+        if(f.kind==='number')number(v);
+        else if(f.kind==='number[]'){if(!Array.isArray(v)&&!(allowFloat64Arrays&&v instanceof Float64Array))throw TypeError('numeric array required');for(let j=0;j<v.length;j++)number(v[j]);}
+        else if(typeof v!==f.kind)throw TypeError('invalid field type');
+      }
     }
     if(typeof id==='number'&&!Number.isSafeInteger(id))throw TypeError('invalid numeric identity');
     const key=keyOf(id);if(typeof key!=='string')throw TypeError('invalid key');return key;

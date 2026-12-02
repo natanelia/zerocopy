@@ -86,11 +86,11 @@ function adapter(arm){
     wire:s=>getWorkerData({map:s},{copy:false}),
     attach:async(w,previous)=>(await initWorker(w,{previous:previous===undefined?undefined:{map:previous}})).map,
   };
-  const singlePassRanges=arm.includes('-range');
-  arm=arm.replace('-range','');
+  const singlePassRanges=arm.includes('-range'),capturedValidation=arm.includes('-owned');
+  arm=arm.replace('-range','').replace('-owned','');
   assert(['hardened','hardened-patch','hardened-patch-aa','hardened-patch-profile','hardened-patch-warm'].includes(arm));
   let lastEditProfile;
-  const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true,singlePassRanges,
+  const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true,singlePassRanges,capturedValidation,
     onEditPhase:['hardened-patch-profile','hardened-patch-warm'].includes(arm)?p=>{lastEditProfile=p;}:undefined,
     splitValidation:process.env.ROAD_LOOKUP_PHASE==='1'?(arm==='hardened-patch-warm'?'warm':'split'):undefined});
   const blocks=t.numericBlocks(numeric,'xy',scalars);
@@ -287,8 +287,8 @@ if(!isMainThread){
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',rangePlanMode=args[2]==='range-plan';
-    const arms=rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',ownedMode=args[2]==='owned-validation',rangePlanMode=args[2]==='range-plan'||ownedMode;
+    const arms=ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||rangePlanMode)assert(n===100000&&scenario==='sparse');
     // Five cyclic orders and their reverses: each arm twice in each position.
