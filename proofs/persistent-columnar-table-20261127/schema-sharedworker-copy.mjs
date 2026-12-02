@@ -41,10 +41,8 @@ const server = createServer((req, res) => {
 await new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
 const origin = 'http://127.0.0.1:' + server.address().port;
 
-function percentile(values, p) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+function maximum(values) {
+  return values.length ? Math.max(...values) : null;
 }
 function median(values) {
   if (!values.length) return null;
@@ -59,7 +57,7 @@ async function runTrial(args) {
   const { readerCount, arm, token, directory } = args;
   const { configureMemory } = await import('/dist/shared.js');
   const { createSharedSession } = await import('/dist/worker.js');
-  const { build, edit, patchScalars, get, size, arenaUsage } = await import(directory + '/schema-lane-runtime.mjs');
+  const { build, edit, patchScalars, arenaUsage } = await import(directory + '/schema-lane-runtime.mjs');
   const { mixedMatches, validateMixed, bounds, digest } = await import(directory + '/lane-fixture.mjs');
 
   if (!crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
@@ -98,9 +96,7 @@ async function runTrial(args) {
 
   const ports = [];
   const sendMetrics = [];
-  const seenBuffers = new WeakSet();
-  const readerVersions = [];
-  const pendingRequests = [];
+  const seenBuffers = new Set();
   let nextRequest = 0;
   let fatalError;
 
@@ -113,7 +109,6 @@ async function runTrial(args) {
     port.start();
     const metrics = [];
     sendMetrics[index] = metrics;
-    const seen = new Set();
     const versionWaiters = new Map();
     const requests = new Map();
     let readyResolve, readyReject;
@@ -192,8 +187,9 @@ async function runTrial(args) {
         if (pending) {
           requests.delete(message.id);
           clearTimeout(pending.timer);
+          const roundTripMs = performance.now() - pending.startedAt;
           if (message.type === 'proof-error') pending.reject(new Error(message.message));
-          else pending.resolve(message);
+          else pending.resolve({ ...message, roundTripMs });
         }
       } else if (message.type === 'reader-error') {
         fatalError = new Error(message.message);
@@ -211,7 +207,11 @@ async function runTrial(args) {
       return new Promise((resolveVersion, rejectVersion) => {
         const timer = setTimeout(() => {
           const waiters = versionWaiters.get(version);
-          if (waiters) versionWaiters.set(version, waiters.filter(item => item !== finish));
+          if (waiters) {
+            const remaining = waiters.filter(item => item !== finish);
+            if (remaining.length) versionWaiters.set(version, remaining);
+            else versionWaiters.delete(version);
+          }
           rejectVersion(new Error('reader ' + index + ' missing version ' + version));
         }, 120000);
         const finish = value => {
@@ -227,15 +227,26 @@ async function runTrial(args) {
       if (fatalError) return Promise.reject(fatalError);
       const id = token + ':' + index + ':' + (++nextRequest);
       return new Promise((resolveRequest, rejectRequest) => {
+        const startedAt = performance.now();
         const timer = setTimeout(() => {
           requests.delete(id);
           rejectRequest(new Error('reader ' + index + ' timed out on ' + type));
         }, 120000);
-        requests.set(id, { resolve: resolveRequest, reject: rejectRequest, timer });
-        port.postMessage({ type, id, ...fields });
+        requests.set(id, { resolve: resolveRequest, reject: rejectRequest, timer, startedAt });
+        try {
+          port.postMessage({ type, id, ...fields });
+        } catch (error) {
+          clearTimeout(timer);
+          requests.delete(id);
+          rejectRequest(error);
+        }
       });
     };
-    return { shared, port, endpoint, ready, waitVersion, request, metrics, versions };
+    return {
+      shared, port, endpoint, ready, waitVersion, request, metrics, versions,
+      pendingRequestCount: () => requests.size,
+      pendingVersionWaiterCount: () => versionWaiters.size,
+    };
   }
 
   const workerCreateStarted = performance.now();
@@ -301,6 +312,8 @@ async function runTrial(args) {
       const selectedId = dense ? readerIndex * 9973 % n : (revision === 1 ? revisionOneIds[readerIndex % revisionOneIds.length] : (readerIndex * 9973 + 1234) % n);
       const ids = [selectedId, (selectedId + 1) % n, (selectedId + 17) % n, (selectedId + 31) % n];
       const response = await reader.request('query', { revision, query, ids, selectedId });
+      assert(Number.isFinite(response.roundTripMs) && response.roundTripMs >= 0, 'finite reader round-trip timing');
+      assert(Number.isFinite(response.serviceMs) && response.serviceMs >= 0, 'finite reader service timing');
       const expected = expectedVisible(oracleRows, query);
       const expectedHash = await hashText(JSON.stringify(expected));
       assert.equal(response.revision, revision, 'reader revision');
@@ -323,19 +336,18 @@ async function runTrial(args) {
       readerRoundTripMs: results.map(result => result.roundTripMs),
       readerServiceMs: results.map(result => result.serviceMs),
       medianReaderMs: median(results.map(result => result.roundTripMs)),
-      p95ReaderMs: percentile(results.map(result => result.roundTripMs), 0.95),
+      maxReaderMs: maximum(results.map(result => result.roundTripMs)),
       medianServiceMs: median(results.map(result => result.serviceMs)),
-      p95ServiceMs: percentile(results.map(result => result.serviceMs), 0.95),
+      maxServiceMs: maximum(results.map(result => result.serviceMs)),
       visibleCounts: results.map(result => result.visibleCount),
       blocksVisited: results.map(result => result.blocksVisited),
       scratchBytes: results.map(result => result.scratchBytes),
     };
   }
 
-  const readyAt = performance.now();
   const initialQuery = await queryAll(0, false);
-  const firstUsefulMs = performance.now() - queryStarted;
-  const timeToFirstActionableMs = performance.now() - appStart;
+  const firstAllReadersUsefulMs = performance.now() - queryStarted;
+  const timeToAllReadersActionableMs = performance.now() - appStart;
 
   const revisionOneIds = Array.from({ length: 25 }, (_, index) => (index * 3973 + 17) % n);
   const sparseBatch = {
@@ -399,6 +411,8 @@ async function runTrial(args) {
     assert.equal(response.readOnly, true, 'reader immutability');
   }
   const retainedVerificationMs = performance.now() - verifyStarted;
+  assert(ports.every(reader => reader.pendingRequestCount() === 0), 'no pending reader requests');
+  assert(ports.every(reader => reader.pendingVersionWaiterCount() === 0), 'no pending version waiters');
 
   const sendByVersion = new Map();
   for (const metrics of sendMetrics) for (const item of metrics) {
@@ -423,7 +437,7 @@ async function runTrial(args) {
       totalPeerBytes: bytes[0] * readerCount,
       postMessageMs: entries.map(entry => entry.postMessageMs),
       medianPostMessageMs: median(entries.map(entry => entry.postMessageMs)),
-      p95PostMessageMs: percentile(entries.map(entry => entry.postMessageMs), 0.95),
+      maxPostMessageMs: maximum(entries.map(entry => entry.postMessageMs)),
     });
   }
 
@@ -444,8 +458,10 @@ async function runTrial(args) {
     buildMs,
     workerCreateMs,
     connectMs,
-    firstUsefulMs,
-    timeToFirstActionableMs,
+    firstAllReadersUsefulMs,
+    timeToAllReadersActionableMs,
+    sharedWorkerInstances: 1,
+    readerPorts: readerCount,
     initialArenaCount: initialUsage.length,
     initialUsedBytes: initialUsedBytes,
     initialCapacityBytes: initialCapacityBytes,
@@ -493,7 +509,7 @@ const report = {
     source: 'pinned 2025 TIGER/Line Los Angeles County road centerlines',
   },
   sourceBase: '494b40b38110071c8e22d29f6ee4d317c76a50b5',
-  transport: 'createSharedSession(copy:true) to eight SharedWorker MessagePorts; copy vs transferCopies',
+  transport: 'one SharedWorker instance with multiple MessagePort reader connections; copy vs transferCopies',
   modes: [
     { readerCount: 4, arms: ['copy', 'transfer'], measuredRounds: 1, warmup: 'copy and transfer' },
     { readerCount: 8, arms: ['copy', 'aa', 'transfer'], measuredRounds: 2, warmup: 'each arm' },
@@ -634,12 +650,12 @@ try {
     readerCount: row.readerCount,
     arm: row.arm,
     round: row.round,
-    timeToFirstActionableMs: row.timeToFirstActionableMs,
-    initialQueryP95Ms: row.initialQuery.p95ReaderMs,
+    timeToAllReadersActionableMs: row.timeToAllReadersActionableMs,
+    initialQueryMaxReaderMs: row.initialQuery.maxReaderMs,
     sparseReadyMs: row.sparse.allReadersReadyMs,
-    sparseQueryP95Ms: row.sparse.query.p95ReaderMs,
+    sparseQueryMaxReaderMs: row.sparse.query.maxReaderMs,
     denseReadyMs: row.dense.allReadersReadyMs,
-    denseQueryP95Ms: row.dense.query.p95ReaderMs,
+    denseQueryMaxReaderMs: row.dense.query.maxReaderMs,
     copiedBytesPerPeer: row.copyByVersion.map(item => item.bytesPerPeer),
     peakSampledPssMiB: row.memory.peakSampledPssKiB / 1024,
     verified: row.verified,
