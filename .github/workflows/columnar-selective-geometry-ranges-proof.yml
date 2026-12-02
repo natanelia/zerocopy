@@ -1,0 +1,84 @@
+name: Road selective geometry range qualification (proof only)
+on:
+  push:
+    branches: [proof/columnar-selective-geometry-ranges-20261202]
+    paths: ['.github/workflows/columnar-selective-geometry-ranges-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: '172839f20b24392d96ba21723fd300efa2e5ee8b'
+          path: .pr100-control
+          persist-credentials: false
+      - name: Pin storage parent and strongest JSON control
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          git diff --exit-code 6508e2a759923ded158389aa032e20bbf256c64a HEAD -- shared.ts shared-map.ts shared-list.ts arena.ts rust
+          test "$(git -C .pr100-control rev-parse HEAD)" = 172839f20b24392d96ba21723fd300efa2e5ee8b
+          cp .pr100-control/shared-map.ts shared-map.ts
+          rm -rf .pr100-control
+          printf '\nexport { Arena } from "./arena";\n' >> shared.ts
+          git rev-parse HEAD > /tmp/proof-head.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned road inputs
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: ./.github/actions/setup-rust
+      - run: bun install --frozen-lockfile
+      - run: bun run build:wasm && bun run build:browser
+      - name: Check proof syntax and contracts
+        run: |
+          set -euo pipefail
+          p=proofs/persistent-columnar-table-20261127
+          node --check "$p/schema-runtime.mjs"
+          node --check "$p/schema-snapshot-boundary.mjs"
+          node --check "$p/hardened-road.mjs"
+          node --check "$p/selective-geometry-ranges.test.mjs"
+          node --test "$p/schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/block-scan.test.mjs" "$p/lookup-phase.test.mjs" "$p/spatial-projection.test.mjs" "$p/range-plan.test.mjs" "$p/selective-geometry-ranges.test.mjs" | tee contracts.log
+      - name: Balanced real-road four-worker replay
+        run: |
+          set -euo pipefail
+          mkdir -p road-results
+          cp road-input/manifest.json road-results/input-manifest.json
+          cat /tmp/proof-head.txt > road-results/commit.txt
+          node --version > road-results/versions.txt
+          bun --version >> road-results/versions.txt
+          sha256sum shared-map.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > road-results/hashes.txt
+          node proofs/persistent-columnar-table-20261127/hardened-road.mjs 1000 validation range-read | tee road-results/1000.jsonl
+          node proofs/persistent-columnar-table-20261127/hardened-road.mjs 10000 validation range-read | tee road-results/10000.jsonl
+          node proofs/persistent-columnar-table-20261127/hardened-road.mjs 100000 validation range-read | tee road-results/100000.jsonl
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: road-selective-geometry-ranges-${{ github.run_id }}
+          path: |
+            contracts.log
+            road-results/
+          retention-days: 30
