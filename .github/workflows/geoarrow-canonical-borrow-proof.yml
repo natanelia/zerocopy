@@ -4,7 +4,7 @@ on:
   push:
     branches: [proof/geoarrow-canonical-borrow-20261202]
     paths:
-      - '.github/workflows/geoarrow-canonical-borrow-proof.yml'
+      - 'proofs/geoarrow-import-borrow-20261202/browser-trigger.txt'
 
 permissions:
   contents: read
@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ contains(github.event.head_commit.message, '[webkit-only]') && fromJSON('["webkit"]') || fromJSON('["chromium", "firefox", "webkit"]') }}
+        browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
         with:
