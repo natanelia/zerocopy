@@ -1,5 +1,6 @@
 name: Arena generation and worker copy-budget qualification (proof only)
 on:
+  workflow_dispatch:
   push:
     branches: [proof/columnar-arena-generation-budget-20261202]
     paths: ['.github/workflows/columnar-arena-generation-budget-proof.yml']
