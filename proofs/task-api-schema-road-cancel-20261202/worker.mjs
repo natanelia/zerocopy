@@ -28,7 +28,7 @@ async function digestRows(rows) {
 }
 
 function waitAtFirstBlock(input) {
-  if (input.barrier === undefined) return;
+  if (input.barrier === undefined) return 0;
   if (!(input.barrier instanceof SharedArrayBuffer) ||
       input.barrier.byteLength !== Int32Array.BYTES_PER_ELEMENT) {
     throw new TypeError('invalid scan barrier');
@@ -39,8 +39,11 @@ function waitAtFirstBlock(input) {
     visited: 256,
     revision: input.revision,
   });
+  const started = performance.now();
   const result = Atomics.wait(new Int32Array(input.barrier), 0, 0, 10000);
+  const waitedMs = performance.now() - started;
   if (result === 'timed-out') throw new Error('scan barrier timed out');
+  return waitedMs;
 }
 
 const tasks = defineTasks()({
@@ -70,6 +73,7 @@ const tasks = defineTasks()({
         generation: input.generation,
       });
       const started = performance.now();
+      let barrierWaitMs = 0;
       const shouldCancel = input.cancelMode === 'signal'
         ? () => context.signal.aborted
         : input.cancelMode === 'flag'
@@ -82,10 +86,10 @@ const tasks = defineTasks()({
         shouldCancel,
         visited => {
           if (visited !== 256) throw new Error('unexpected first scan block');
-          waitAtFirstBlock(input);
+          barrierWaitMs += waitAtFirstBlock(input);
         },
       );
-      const scanMs = performance.now() - started;
+      const scanMs = performance.now() - started - barrierWaitMs;
       let digest = null;
       let hashMs = 0;
       if (!result.cancelled) {
@@ -102,6 +106,7 @@ const tasks = defineTasks()({
         count: result.rows.length,
         digest,
         scanMs,
+        barrierWaitMs,
         hashMs,
       };
       history.set(input.id, record);
