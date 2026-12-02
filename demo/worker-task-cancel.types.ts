@@ -1,4 +1,4 @@
-import type { SharedMap } from '../shared';
+import type { SharedMap } from './shared-browser';
 import type { TaskContext, TaskSet } from '../worker-tasks';
 
 export interface Model {
