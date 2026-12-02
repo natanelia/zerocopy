@@ -12,7 +12,7 @@ A proof-only candidate stages the same checked spatial projection, compares it w
 - No production runtime, public API, wire format or storage-schema changes.
 - Pinned 100k public Los Angeles County TIGER/Line road input, two actual Node workers, same 13-step sparse editor trace and full independent row/query oracle.
 - Four arms: projected columnar baseline, baseline A/A, equivalent-membership candidate, candidate A/A.
-- Ten balanced fresh-process rounds per arm. Existing JSON `getView`/projection and native controls remain in the prior read qualification; this screen isolates the index refresh decision.
+- Twelve balanced fresh-process rounds per arm (48 trials total), with each arm appearing three times in every order position. Existing JSON `getView`/projection and native controls remain in the prior read qualification; this screen isolates the index refresh decision.
 - Cold build, attach, owner write, index refresh, query, point reads, full-root digests, sampled RSS, overlay/shadow rows, cache invalidations and per-arm phase timings remain separately reported.
 - Contract tests cover metadata and geometry changes with unchanged bounds, cache invalidation, spatial changes, active transitions, insert/delete, identity mismatch and duplicate IDs.
 
