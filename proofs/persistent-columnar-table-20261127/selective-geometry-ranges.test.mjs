@@ -19,8 +19,7 @@ const queries=[
   {...extent,kind:3,reviewedOnly:true,minimumSpeed:30},
   {...extent,kind:99},
 ];
-function scan(handle,mode,q){
-  const t=compileSnapshotBoundary(definition,{denseBuild:true,packedFlags:true});
+function scan(t,handle,mode,q){
   const blocks=t.numericBlocks(numeric,'xy',scalars,{geometryMode:mode,exactThreshold:0.125,windowSize:8192});
   const profile={};
   const visible=blocks(handle,({n,reader,occupancyWord})=>{
@@ -82,7 +81,7 @@ test('window, exact and adaptive geometry copies preserve full query results acr
       {handle:fork,source:rows.map(r=>r.id===6?{...r,reviewed:!r.reviewed}:r)},
     ];
     for(const {handle,source} of sources)for(const q of queries){
-      const {visible,profile}=scan(handle,mode,q);
+      const {visible,profile}=scan(t,handle,mode,q);
       assert.deepEqual(visible,expected(source,q));
       assert.equal(profile.geometryMode,mode);
       assert.equal(profile.candidateRows,visible.length);
@@ -99,8 +98,8 @@ test('window, exact and adaptive geometry copies preserve full query results acr
 test('adaptive selection uses exact copies for sparse blocks and windows for dense blocks',()=>{
   const t=compileSnapshotBoundary(definition,{denseBuild:true,packedFlags:true});
   const root=t.build(rows);
-  const sparse=scan(root,'adaptive',queries[1]).profile;
-  const dense=scan(root,'adaptive',queries[0]).profile;
+  const sparse=scan(t,root,'adaptive',queries[1]).profile;
+  const dense=scan(t,root,'adaptive',queries[0]).profile;
   assert(sparse.adaptiveExactBlocks>0);
   assert.equal(sparse.adaptiveWindowBlocks,0);
   assert(dense.adaptiveWindowBlocks>0);
