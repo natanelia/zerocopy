@@ -64,14 +64,27 @@ test('overflow, deletions, moved rows and inserted overlays cannot undercount',(
   }
 });
 
-test('thresholded estimates cap safely and route to indexed or block scans',()=>{
+test('unbounded cell enumeration selects block scan while finite sparse queries stay indexed',()=>{
   const rows=Array.from({length:1_000},(_,id)=>mixedLane(id));
   const index=new SharedBaseViewportIndex(packTypedSharedGrid(packSpatialSeed(rows),256),rows.length,256);
-  const query=extent(0),full=estimateCandidateUpperBound(index,query);
+  const full=chooseAdaptiveQueryRoute(index,extent(0),251);
   assert.equal(full.count,250);
-  assert.equal(full.capped,false);
-  assert.equal(estimateCandidateUpperBound(index,query,1).count,1);
-  assert.equal(estimateCandidateUpperBound(index,query,1).capped,true);
+  assert.equal(full.cellEnumerationCapped,true);
+  assert.equal(full.selectedStrategy,'blockscan');
+
+  const sparse={left:1_000_000,bottom:1_000_000,right:1_000_001,top:1_000_001,kind:0};
+  const indexed=chooseAdaptiveQueryRoute(index,sparse,251);
+  assert.equal(indexed.count,0);
+  assert.equal(indexed.cellEnumerationCapped,false);
+  assert.equal(indexed.selectedStrategy,'noinsert');
+});
+
+test('finite-cell queries still use the row-count threshold',()=>{
+  const rows=Array.from({length:1_000},(_,id)=>({...mixedLane(id),left:0,bottom:0,right:10,top:10}));
+  const index=new SharedBaseViewportIndex(packTypedSharedGrid(packSpatialSeed(rows),256),rows.length,256);
+  const query={left:-1,bottom:-1,right:11,top:11,kind:0};
+  assert.notEqual(index.keys(query),null);
+  assert.equal(estimateCandidateUpperBound(index,query).count,250);
   assert.equal(chooseAdaptiveQueryRoute(index,query,251).selectedStrategy,'noinsert');
   assert.equal(chooseAdaptiveQueryRoute(index,query,250).selectedStrategy,'blockscan');
   assert.throws(()=>chooseAdaptiveQueryRoute(index,query,0),/threshold/);

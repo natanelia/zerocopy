@@ -10,23 +10,25 @@ export function adaptiveThresholdForRows(rowCount){
   return Math.max(256,Math.ceil(rowCount*0.02));
 }
 
+function validateEstimateInput(index,query,limit){
+  if(!(index instanceof SharedBaseViewportIndex))throw new TypeError('expected shared base viewport index');
+  if(!query||!Number.isSafeInteger(query.kind))throw new TypeError('invalid query kind');
+  if(!Number.isSafeInteger(limit)||limit<1)throw new RangeError('invalid estimate limit');
+}
+
 // Conservative upper bound: a base row that matches the query must either be
 // in an overlapping grid cell or in the overflow set. The per-kind histogram
 // tightens broad queries; active overlay rows are added without assuming that
 // edits preserve their original kind. Shadowed/deleted base rows are allowed
 // to overcount. No row payloads are decoded and no candidate IDs are allocated.
-export function estimateCandidateUpperBound(index,query,limit=Number.MAX_SAFE_INTEGER){
-  if(!(index instanceof SharedBaseViewportIndex))throw new TypeError('expected shared base viewport index');
-  if(!query||!Number.isSafeInteger(query.kind))throw new TypeError('invalid query kind');
-  if(!Number.isSafeInteger(limit)||limit<1)throw new RangeError('invalid estimate limit');
+function estimateWithKeys(index,query,limit,keys){
   const base=index.base,overlayCount=index.rows.size;
+  if(overlayCount>=limit)return {count:limit,capped:true};
   const counts=base.kindCounts;
   const kindCount=Array.isArray(counts)&&query.kind>=0&&query.kind<counts.length
     ?counts[query.kind]:base.activeCount;
-  if(overlayCount>=limit)return {count:limit,capped:true};
   const maxBase=Math.min(kindCount,limit-overlayCount);
   if(maxBase===0)return {count:overlayCount,capped:overlayCount>=limit};
-  const keys=index.keys(query);
   let baseBound;
   if(keys===null)baseBound=maxBase;
   else{
@@ -47,8 +49,21 @@ export function estimateCandidateUpperBound(index,query,limit=Number.MAX_SAFE_IN
   return {count:Math.min(total,limit),capped:total>=limit};
 }
 
+export function estimateCandidateUpperBound(index,query,limit=Number.MAX_SAFE_INTEGER){
+  validateEstimateInput(index,query,limit);
+  return estimateWithKeys(index,query,limit,index.keys(query));
+}
+
 export function chooseAdaptiveQueryRoute(index,query,threshold=8192){
   if(!Number.isSafeInteger(threshold)||threshold<1)throw new RangeError('invalid adaptive threshold');
-  const estimate=estimateCandidateUpperBound(index,query,threshold);
-  return {...estimate,threshold,selectedStrategy:estimate.count>=threshold?'blockscan':'noinsert'};
+  validateEstimateInput(index,query,threshold);
+  const keys=index.keys(query);
+  const estimate=estimateWithKeys(index,query,threshold,keys);
+  const cellEnumerationCapped=keys===null;
+  return {
+    ...estimate,
+    threshold,
+    cellEnumerationCapped,
+    selectedStrategy:cellEnumerationCapped||estimate.count>=threshold?'blockscan':'noinsert',
+  };
 }
