@@ -67,7 +67,7 @@ test('does not borrow sliced batches or batches requiring offset normalization',
 test('does not borrow ordinary ArrayBuffer input or explicit independent-copy requests', () => {
   const table = toGeoArrowTable({
     offsets: Int32Array.of(0, 2),
-    coordinates: Float64Array.of(1, 2),
+    coordinates: Float64Array.of(1, 2, 3, 4),
     validity: null,
   });
   assert.equal(borrowCanonicalBatch(table), null);
