@@ -61,7 +61,6 @@ const equivalentArm=arm=>arm.endsWith('-equivalent');
 const projectedArm=arm=>stripEquivalent(arm).endsWith('-projected');
 const indexIntentArm=arm=>stripEquivalent(arm).replace(/-projected$/,'').endsWith('-index-intent');
 const spatialMode=process.env.ROAD_SPATIAL_PROJECTION==='1';
-const spatialEquivalenceMode=process.env.ROAD_SPATIAL_EQUIVALENCE==='1';
 function adapter(arm){
   arm=stripEquivalent(arm);
   if(projectedArm(arm))arm=arm.slice(0,-'-projected'.length);
