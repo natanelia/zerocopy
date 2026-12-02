@@ -41,3 +41,10 @@ The read-only workflow runs one size per job and retains raw JSON plus the paire
 ## Gate
 
 A scan-only win is not enough. Promotion requires a useful complete worker round-trip or repeated application-sequence gain without material one-field, metadata-only, scattered-sparse, point-read, or dense regressions, and with bounded allocation-prefix growth and process memory. If the table loses on realistic sparse edits or only wins in its synthetic scan kernel, reject it and preserve the evidence. Browser/Bun qualification is a follow-up only if this Node gate clears. No production PR, merge, publication, deployment, package release, or settings change is part of this proof.
+
+
+## Harness correction — 2 December 2026
+
+The first real-road workflow, [46913615832](https://github.com/natanelia/zerocopy/actions/runs/46913615832), passed fixture verification, WASM/browser builds, and all paged-table lifecycle tests at 1k, 10k, and 100k. The benchmark then failed in every size before producing timing artifacts. The worker history recorded the initial root twice (once during `init`, then again before the first `publish`) and consequently omitted the final published root. The independent seven-root digest check correctly caught this bookkeeping defect.
+
+The harness now keeps the initial root once and records each new root only after the publication is accepted. It also checks retained-root count explicitly before comparing every digest. No runtime or table implementation changed. The failed run supplies no performance measurements; only a complete successful rerun may be interpreted.

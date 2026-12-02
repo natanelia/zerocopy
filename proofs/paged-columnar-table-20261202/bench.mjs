@@ -351,6 +351,7 @@ async function runCase(mode, n) {
     const verified = await Promise.all(workers.map(worker => ask(worker, { kind: 'verify' })));
     const historyVerificationMs = performance.now() - verifyStart;
     for (const result of verified) {
+      assert.equal(result.digests.length, expectedDigests.length, mode + ' retained-root count mismatch');
       assert.deepEqual(result.digests, expectedDigests, mode + ' retained-root digest mismatch');
     }
     return {
@@ -387,7 +388,6 @@ if (!isMainThread) {
         history.push(current);
         attachMs = performance.now() - start;
       } else if (message.kind === 'publish') {
-        history.push(current);
         const start = performance.now();
         if (isNative(mode)) current = { map: message.map };
         else {
@@ -397,6 +397,7 @@ if (!isMainThread) {
           else current = { attached, index: attached.index, table: tableReader.accept(message.tableDelta) };
         }
         attachMs = performance.now() - start;
+        history.push(current);
       } else if (message.kind === 'verify') {
         const digests = history.map(state => digestState(mode, state, n));
         parentPort.postMessage({ digests });
