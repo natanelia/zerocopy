@@ -58,7 +58,7 @@ jobs:
           git rev-parse HEAD | tee columnar-copy-results/commit.txt
           git show -s --format=%P HEAD | tee columnar-copy-results/parent.txt
           cp road-input/manifest.json columnar-copy-results/input-manifest.json
-          sha256sum shared-map.ts worker.ts proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-copy-results/hashes.txt
+          sha256sum shared-map.ts worker.ts .github/workflows/columnar-sharedworker-copy-proof.yml proofs/persistent-columnar-table-20261127/*.mjs dist/*.js > columnar-copy-results/hashes.txt
           node proofs/persistent-columnar-table-20261127/schema-sharedworker-copy.mjs columnar-copy-results/results.json ${{ matrix.engine }} | tee columnar-copy-results/raw.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
