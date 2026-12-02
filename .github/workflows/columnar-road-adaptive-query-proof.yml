@@ -38,6 +38,7 @@ jobs:
           test "$(git merge-base "$base" HEAD)" = "$base"
           git diff --check "$base...HEAD"
           git diff --exit-code "$base...HEAD" -- shared.ts shared-map.ts shared-list.ts arena.ts rust
+          # Evidence notes are allowed; keep the proof-only source allowlist explicit.
           git diff --name-only "$base...HEAD" | while IFS= read -r path; do
             case "$path" in
               .github/workflows/columnar-road-adaptive-query-proof.yml|\
