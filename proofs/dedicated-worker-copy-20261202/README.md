@@ -29,3 +29,27 @@ Four measured rounds plus one excluded warmup per supported arm/configuration. T
 The browser driver now records non-isolated copied transport as `unsupported` and measures only the two valid isolated arms. A future non-isolated fallback requires a separate runtime change to create non-shared read-only WASM memory; that production change belongs to the primary maintainer and must preserve reader ownership, retained-root and WASM behavior. No claim is made that transferred `ArrayBuffer` copies alone remove the shared-memory requirement.
 
 No production changes, public API changes, merge, release, or deployment.
+
+## Isolated shared versus per-reader copy results — Dec 2
+
+[Workflow 46865285146](https://github.com/natanelia/zerocopy/actions/runs/46865285146) completed all four Chromium/Firefox × 4/8 DedicatedWorker jobs at tested proof commit `68f12d0c1b453713ca2c48cb1cf02c05ed844611`. Each configuration had one excluded warmup and four measured rounds per arm. The current branch head `e8f84cad79f78ddba65dd1a0e6d7edb0f5c6def6` differs only by a documentation update to the central worker handoff; no measured source or workflow file changed after the run.
+
+The fixture is the pinned US Census Bureau 2025 TIGER/Line Los Angeles County roads selection: 100,000 records, 1,178,430 vertices, 67,003,317 JSON bytes and 23,960,480 binary bytes. The schema owner arena used 41,517,224 bytes in both arms. Both arms used the same isolated browser context, actual DedicatedWorkers, query/index path and independent JSON oracle. The copy arm made a fresh copy for every reader and each of two publications, then transferred owned ArrayBuffers.
+
+| Browser / readers | Cold app median, shared → copy | First actionable median | Second publication median | Broad query median | Sampled process-tree PSS median |
+|---|---:|---:|---:|---:|---:|
+| Chromium / 4 | 631 → 774 ms | 94 → 216 ms | 66 → 185 ms | 228 → 221 ms | 434 → 868 MiB |
+| Chromium / 8 | 619 → 831 ms | 162 → 376 ms | 98 → 338 ms | 356 → 379 ms | 528 → 1,373 MiB |
+| Firefox / 4 | 701 → 811 ms | 127 → 243 ms | 47 → 168 ms | 192 → 183 ms | 733 → 1,339 MiB |
+| Firefox / 8 | 693 → 888 ms | 209 → 399 ms | 91 → 299 ms | 206 → 212 ms | 879 → 2,139 MiB |
+
+The table uses medians across four measured trials. Per-worker ready-round-trip p95 also increased with copies: initial p95 was 95 → 125 ms (Chromium/4), 161 → 419 ms (Chromium/8), 127 → 170 ms (Firefox/4), and 229 → 276 ms (Firefox/8). Update-ready p95 was 70 → 96, 105 → 196, 55 → 103, and 94 → 167 ms respectively. These are per-worker request distributions, not whole-application p95.
+
+The copy arm transferred 40,596,392 bytes per reader on the first publication and 41,517,224 bytes per reader on the second. That is about 313 MiB total per four-reader trial and 626 MiB per eight-reader trial across the two publications. Copy preparation alone had medians of 76–92 ms per publication at four readers and 126–170 ms at eight readers.
+
+Interpretation: for this workload, per-reader copying does not buy faster queries. Broad-query medians are close, while first actionable results and repeated publication are substantially slower; sampled process-tree PSS is about 1.8–2.7× higher. The main cost is duplicating and transferring the full arena for every reader/publication. Prefer shared arenas in cross-origin-isolated contexts. This does not establish that a future delta-copy or read-only non-shared WASM implementation would behave the same.
+
+All four jobs passed the independent visible-row, selected-geometry, revision and retained-root checks. The proof-only copy boundary tests passed 2/2. Artifacts: [Chromium/4](https://github.com/natanelia/zerocopy/actions/runs/46865285146/artifacts/15594079589), [Chromium/8](https://github.com/natanelia/zerocopy/actions/runs/46865285146/artifacts/15596380775), [Firefox/4](https://github.com/natanelia/zerocopy/actions/runs/46865285146/artifacts/15595609500), [Firefox/8](https://github.com/natanelia/zerocopy/actions/runs/46865285146/artifacts/15595932432).
+
+PSS is a sampled browser-plus-Node process-tree metric, not product-only memory or an exact peak. No GPU/frame-time measurement was made. Non-isolated copy remains unsupported for the current runtime, as documented above.
+
