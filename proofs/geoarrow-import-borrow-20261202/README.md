@@ -58,4 +58,30 @@ No process-memory saving is inferred. The Node `memoryUsage()` before/after valu
 
 Do not port this as the default importer behavior. The serial maintainer can consider an explicit opt-in or a separately approved read-only source-lifetime contract, while preserving the existing normalization path for slices, IPC buffers, separated axes, hidden null spans and `copy:true`. Before production integration, require browser DedicatedWorker qualification, Node/Bun contract coverage, retained old/current roots, source-mutation rejection or documented immutability, IPC/sliced-input fallback checks, and end-to-end attach/first-useful-query plus process-tree memory measurement. No production PR or runtime change is proposed by this evidence lane.
 
-The proof workflow is read-only (`contents: read`, `actions: read`), has no secrets or publication/deployment steps, and this README-only handoff does not match its workflow's YAML-only push trigger. No new CI run is required for this documentation update.
+The proof workflow is read-only (`contents: read`, `actions: read`), has no secrets or publication/deployment steps, and browser qualification runs only when `browser-trigger.txt` is deliberately changed. README updates do not trigger CI.
+
+
+## Browser DedicatedWorker qualification — Dec 2 SGT
+
+[Read-only run 46874677865](https://github.com/natanelia/zerocopy/actions/runs/46874677865) passed at exact proof head `d2f0fa2a066b5a7d087c2fd236b91ada4e709fdd`. It built the WASM and browser bundles, then served the proof through Vite with COOP/COEP headers and `crossOriginIsolated === true`. Playwright ran Chromium 153.0.8010.12 and Firefox 155.0 on Linux, each with four and eight actual DedicatedWorkers. The workers shared the same pinned road buffers; each built its own Arrow table and alternated the production importer against the proof-only canonical borrower for 20 measured rounds, with separate baseline/candidate A/A arms. The test also retained both old roots, published a new immutable road revision, imported the new root, and rechecked all old offsets and coordinate identity.
+
+The fixture is unchanged: 100,000 Los Angeles County roads, 1,178,430 vertices, 67,003,317 JSON bytes, 400,004 offset bytes and 18,854,880 coordinate bytes. It has no null geometries, so the browser allocation comparison covers offsets only.
+
+| Browser | Readers | Worker import median, baseline → candidate | Worker import p95 | Paired candidate/baseline (wins) | Concurrent group wall median | Group wall p95 | Paired group ratio (wins) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Chromium | 4 | 0.583 → 0.285 ms | 1.170 → 0.310 ms | 0.477 (20/20) | 1.375 → 0.912 ms | 1.815 → 1.080 ms | 0.623 (20/20) |
+| Chromium | 8 | 0.605 → 0.275 ms | 2.925 → 0.320 ms | 0.308 (20/20) | 2.565 → 1.717 ms | 6.540 → 3.630 ms | 0.660 (20/20) |
+| Firefox | 4 | 2.100 → 1.700 ms | 2.960 → 2.700 ms | 0.808 (17/20) | 2.550 → 2.150 ms | 3.740 → 3.420 ms | 0.838 (18/20) |
+| Firefox | 8 | 2.080 → 1.700 ms | 4.720 → 4.180 ms | 0.827 (18/20) | 5.100 → 4.190 ms | 6.880 → 5.680 ms | 0.831 (18/20) |
+
+The A/A paired worker-import ratios were 0.996/1.004 and 0.995/1.004 for Chromium at four/eight readers, and 0.983/1.000 and 1.002/1.000 for Firefox. The candidate's median improvement is materially larger than the observed A/A drift. Group-wall medians also improved in most or all paired rounds. The p95 figures above are the observed tails, not confidence intervals.
+
+Worker startup and per-worker Arrow table construction are separate costs: Chromium startup wall was 151/252 ms and table-build median 3.53/6.05 ms for four/eight readers; Firefox was 180/329 ms and 2.97/3.54 ms. These setup costs are not attributed to metadata borrowing. The measured gains apply to the importer stage, not total application first-preview latency.
+
+**First useful read:** after each import the worker calls `lineStringViewXY` for a selected road and verifies the returned view points into the correct coordinate buffer. The individual call is below the timer's useful resolution (median 0 ms, p95 0.005 ms in Chromium and 0.020 ms in Firefox). It is a functional check only; no query-latency improvement is claimed.
+
+**Retained backing bytes:** the baseline retains one detached 400,004-byte offsets buffer per reader; the candidate's offsets alias the shared source and add zero offset backing bytes. That is 1,600,016 bytes with four readers and 3,200,032 bytes with eight. After publishing the new revision, each worker retained three roots (old baseline, old candidate, new candidate); every old offset was rechecked and the old/new first coordinate values remained distinct. These are exact typed-array backing-byte counts, not resident memory. No process RSS/PSS or peak-memory measurement was made.
+
+Raw artifacts: [Chromium 15600555704](https://github.com/natanelia/zerocopy/actions/runs/46874677865/artifacts/15600555704) · [Firefox 15600441539](https://github.com/natanelia/zerocopy/actions/runs/46874677865/artifacts/15600441539). Each contains the raw paired samples, commit, source hashes, browser/runtime versions, startup and retained-root checks.
+
+WebKit was attempted twice, including a direct same-origin module-worker URL, but Playwright WebKit failed to load the worker with an access-control error before candidate execution. No WebKit/Safari compatibility conclusion is possible. The bounded workflow is now limited to Chromium and Firefox; it is read-only, has no secrets, and runs only when the dedicated browser trigger file is intentionally changed.
