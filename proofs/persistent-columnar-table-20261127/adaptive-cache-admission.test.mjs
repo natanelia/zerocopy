@@ -14,7 +14,7 @@ test('if-fits admits a candidate set that fits the remaining cache capacity',()=
   const profile={};
   const first=index.query(query(),load(index),matches,validate,{cacheMisses:'if-fits',profile});
   assert.deepEqual(first.visible,[[0,0],[1,1]]);
-  assert.equal(profile.cacheCandidates,2);
+  assert.equal(profile.candidates,2);
   assert.equal(profile.cacheFreeBefore,3);
   assert.equal(profile.cacheAdmission,true);
   assert.equal(profile.cacheAdmissions,2);
@@ -43,7 +43,7 @@ test('if-fits bypasses a set larger than free capacity without evicting useful e
   assert.deepEqual(result.visible,[[1,1],[2,2],[3,3]]);
   assert.equal(result.hits,0);
   assert.equal(result.loaded,3);
-  assert.equal(profile.cacheCandidates,3);
+  assert.equal(profile.candidates,3);
   assert.equal(profile.cacheFreeBefore,2);
   assert.equal(profile.cacheAdmission,false);
   assert.equal(profile.cacheAdmissions,0);
