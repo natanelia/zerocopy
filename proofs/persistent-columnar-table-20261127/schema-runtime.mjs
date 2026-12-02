@@ -214,7 +214,7 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
       if(profile){
         Object.assign(profile,{blockCopies:0,geometryCopies:0,geometryValuesCopied:0,geometryValuesUsed:0,
           exactGeometryCopies:0,windowGeometryCopies:0,windowValuesCopied:0,oversizedGeometryCopies:0,
-          adaptiveExactBlocks:0,adaptiveWindowBlocks:0,scratchBytes:(numeric.length+2)*blockSize*8+window.byteLength,
+          adaptiveExactBlocks:0,adaptiveWindowBlocks:0,candidateRows:0,scratchBytes:(numeric.length+2)*blockSize*8+window.byteLength,
           geometryMode,exactThreshold});
       }
       function load(start,end){
