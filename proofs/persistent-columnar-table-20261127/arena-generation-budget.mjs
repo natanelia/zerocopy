@@ -364,6 +364,20 @@ async function runWorker() {
   });
   held.set(reader.version, reader.current);
   lastStats = memoryStats(reader.current);
+  const initialDescriptors = incoming.get(reader.version);
+  assert(initialDescriptors, 'missing initial snapshot transport metrics');
+  assert.equal(initialDescriptors.length, lastStats.length,
+    'initial transport descriptors must match the retained arena graph');
+  // The initial snapshot is attached before subscribe() is installed, so account
+  // for its copied bytes explicitly; later revisions are recorded by the listener.
+  history.push({
+    version: reader.version,
+    stats: lastStats,
+    incoming: initialDescriptors,
+    retainedCopyBytes: sum(initialDescriptors.map(item => item.copyBytes)),
+    discardedCopyBytes: 0,
+    discardedCopyCapacityBytes: 0
+  });
   holdNextAck = true;
   reader.subscribe((snapshot, version) => {
     try {
