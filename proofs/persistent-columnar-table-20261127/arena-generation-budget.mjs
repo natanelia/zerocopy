@@ -6,9 +6,8 @@ import { Worker, MessageChannel, isMainThread, parentPort, workerData } from 'no
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { configureMemory } from '../../dist/shared.js';
+import { configureMemory, arenaOf } from '../../dist/shared.js';
 import { createSharedSession, connectSharedSession } from '../../dist/worker.js';
-import { arenaOf } from '../../dist/arena.js';
 import { build, edit, get, size } from './schema-lane-runtime.mjs';
 import { bounds, validateMixed } from './lane-fixture.mjs';
 
