@@ -24,41 +24,65 @@ function digest(n,get){
   return h.digest('hex');
 }
 // Reuse the exact earlier block validation loop, through the hardened handle.
-function scanBlocks({n,reader,occupancyWord},q){
+function scanBlocks({n,reader,occupancyWord},q,profile){
   const out=[];
   let word=0,wordIndex=-1;
+  const adaptive=reader.geometryMode==='adaptive';
+  const candidateSlots=adaptive?new Uint16Array(reader.blockSize):undefined;
+  const candidateReviewed=adaptive?new Uint8Array(reader.blockSize):undefined;
+  const candidateSpeed=adaptive?new Float64Array(reader.blockSize):undefined;
+  const candidateSpeedMissing=adaptive?new Uint8Array(reader.blockSize):undefined;
+  function consume(j,reviewed,speed,v){
+    const xy=reader.arrayAt(j);
+    let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity,zero=0;
+    for(let k=0;k<xy.length;k+=2){
+      const x=xy[k],y=xy[k+1];
+      left=Math.min(left,x);bottom=Math.min(bottom,y);right=Math.max(right,x);top=Math.max(top,y);
+      if(k&&x===xy[k-2]&&y===xy[k-1])zero++;
+    }
+    const valid=Number.isFinite(left)&&Number.isFinite(bottom)&&Number.isFinite(right)&&Number.isFinite(top)&&
+      xy.length>=4&&xy.length%2===0&&left===v.left[j]&&right===v.right[j]&&bottom===v.bottom[j]&&top===v.top[j];
+    out.push([v.id[j],xy.length/2,zero,valid,left,bottom,right,top,reader.scalar('roadName',j),speed,reviewed,reader.scalar('connections',j)]);
+  }
   for(let start=0;start<n;start+=reader.blockSize){
     const end=Math.min(n,start+reader.blockSize),v=reader.load(start,end);
-    for(let j=0;j<end-start;j++){
+    const matches=(j,saveAt)=>{
       const i=start+j,w=Math.floor(i/32);
       if(w!==wordIndex){word=occupancyWord(w);wordIndex=w;}
       if(!(word&(1<<(i%32)))||v.kind[j]!==q.kind||
          !(v.left[j]<=q.right&&v.right[j]>=q.left&&v.bottom[j]<=q.top&&v.top[j]>=q.bottom)||
-         !reader.scalar('active',j))continue;
+         !reader.scalar('active',j))return false;
       const reviewed=reader.scalar('reviewed',j);
-      if(q.reviewedOnly&&reviewed!==true)continue;
+      if(q.reviewedOnly&&reviewed!==true)return false;
       const speed=reader.scalar('speedLimit',j);
-      if(q.minimumSpeed&&(speed===null||!(speed>=q.minimumSpeed)))continue;
-      const xy=reader.arrayAt(j);
-      // Consume the scratch view immediately. The independent oracle still
-      // uses full materialized rows and validateMixed.
-      let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity,zero=0;
-      for(let k=0;k<xy.length;k+=2){
-        const x=xy[k],y=xy[k+1];
-        left=Math.min(left,x);bottom=Math.min(bottom,y);right=Math.max(right,x);top=Math.max(top,y);
-        if(k&&x===xy[k-2]&&y===xy[k-1])zero++;
-      }
-      const valid=Number.isFinite(left)&&Number.isFinite(bottom)&&Number.isFinite(right)&&Number.isFinite(top)&&
-        xy.length>=4&&xy.length%2===0&&left===v.left[j]&&right===v.right[j]&&bottom===v.bottom[j]&&top===v.top[j];
-      out.push([v.id[j],xy.length/2,zero,valid,left,bottom,right,top,reader.scalar('roadName',j),speed,reviewed,reader.scalar('connections',j)]);
+      if(q.minimumSpeed&&(speed===null||!(speed>=q.minimumSpeed)))return false;
+      if(profile)profile.candidateRows++;
+      if(adaptive){
+        candidateSlots[saveAt]=j;candidateReviewed[saveAt]=Number(reviewed);
+        candidateSpeed[saveAt]=speed===null?0:speed;candidateSpeedMissing[saveAt]=Number(speed===null);
+      }else consume(j,reviewed,speed,v);
+      return true;
+    };
+    if(adaptive){
+      let count=0;
+      for(let j=0;j<end-start;j++)if(matches(j,count))count++;
+      reader.prepareGeometry(count);
+      for(let k=0;k<count;k++)consume(candidateSlots[k],candidateReviewed[k]===1,
+        candidateSpeedMissing[k]===1?null:candidateSpeed[k],v);
+    }else{
+      for(let j=0;j<end-start;j++)matches(j,0);
     }
   }
   return out.sort((a,b)=>a[0]-b[0]);
 }
-const projectedArm=arm=>arm.endsWith('-projected');
-const indexIntentArm=arm=>arm.replace(/-projected$/,'').endsWith('-index-intent');
+const rangeReadSuffix=/-range-read-(window|exact|adaptive)$/;
+const withoutRangeRead=arm=>arm.replace(rangeReadSuffix,'');
+const projectedArm=arm=>withoutRangeRead(arm).endsWith('-projected');
+const indexIntentArm=arm=>withoutRangeRead(arm).replace(/-projected$/,'').endsWith('-index-intent');
 const spatialMode=process.env.ROAD_SPATIAL_PROJECTION==='1';
 function adapter(arm){
+  const rangeMatch=arm.match(rangeReadSuffix),rangeReadMode=rangeMatch?.[1]??'window';
+  if(rangeMatch)arm=arm.slice(0,rangeMatch.index);
   if(projectedArm(arm))arm=arm.slice(0,-'-projected'.length);
   if(indexIntentArm(arm))arm=arm.slice(0,-'-index-intent'.length);
   if(['json','json-aa','json-patch','json-patch-aa'].includes(arm))return {
@@ -93,10 +117,10 @@ function adapter(arm){
   const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true,singlePassRanges,capturedValidation,
     onEditPhase:['hardened-patch-profile','hardened-patch-warm'].includes(arm)?p=>{lastEditProfile=p;}:undefined,
     splitValidation:process.env.ROAD_LOOKUP_PHASE==='1'?(arm==='hardened-patch-warm'?'warm':'split'):undefined});
-  const blocks=t.numericBlocks(numeric,'xy',scalars);
+  const blocks=t.numericBlocks(numeric,'xy',scalars,{geometryMode:rangeReadMode,exactThreshold:0.125});
   return {build:t.build,edit:t.edit,patch:t.patchScalars,get:t.get,point:t.project(projection),spatial:t.project(spatialFields),
     takeEditProfile:()=>{const p=lastEditProfile;lastEditProfile=undefined;return p;},
-    broad:(s,q)=>blocks(s,r=>scanBlocks(r,q)),wire:s=>t.wire(s,{copy:false}),attach:t.attach,
+    broad:(s,q)=>{const profile={};const visible=blocks(s,r=>scanBlocks(r,q,profile),profile);return {visible,profile};},wire:s=>t.wire(s,{copy:false}),attach:t.attach,
     readOnly:s=>{assert.throws(()=>t.edit(s,empty),/read-only/);assert.throws(()=>t.patchScalars(s,[]),/read-only/);}};
 }
 function readOnlyChecks(t,s){t.readOnly?.(s);}
@@ -187,17 +211,18 @@ if(!isMainThread){
       }else for(const id of m.changed){const r=t.get(current,id);if(r)index.upsert(r);else index.remove(id);}
       const indexed=performance.now();
       if([0,6,12].includes(m.step))held.set(m.step,current);
-      const result=m.broad?{visible:t.broad(current,m.q),loaded:0,hits:0}:index.query(m.q,id=>t.get(current,id),mixedMatches,validateMixed,{cacheMisses:spatialMode});
-      const {visible,loaded,hits}=result;
+      const result=m.broad?t.broad(current,m.q):index.query(m.q,id=>t.get(current,id),mixedMatches,validateMixed,{cacheMisses:spatialMode});
+      const visible=Array.isArray(result)?result:result.visible,loaded=Array.isArray(result)?0:(result.loaded??0),hits=Array.isArray(result)?0:(result.hits??0),scanProfile=Array.isArray(result)?undefined:result.profile;
       const scanned=performance.now(),points=m.ids.map(id=>t.point(current,id)),full=t.get(current,m.target);
       revision=m.step;
       parentPort.postMessage({step:m.step,visible,points,full,attachMs:attached-start,indexMs:indexed-attached,scanMs:scanned-indexed,pointAndFullMs:performance.now()-scanned,
-        membershipUpdates:m.step===0?0:m.metadataOnly?0:m.changed.length,overlayRows:index.rows.size,shadowRows:index.shadow.size,membershipProfile,invalidatedCached,loaded,hits});
+        membershipUpdates:m.step===0?0:m.metadataOnly?0:m.changed.length,overlayRows:index.rows.size,shadowRows:index.shadow.size,membershipProfile,invalidatedCached,loaded,hits,scanProfile});
     }catch(e){parentPort.postMessage({error:String(e?.stack??e)});}
   });
 }else{
   async function trial(n,arm,scenario){
-    const t=adapter(arm),rows=JSON.parse(readFileSync('road-input/roads-'+n+'.json','utf8'));
+    const t=adapter(arm),sourceN=n===1000?10000:n,sourceRows=JSON.parse(readFileSync('road-input/roads-'+sourceN+'.json','utf8'));
+    const rows=n===1000?sourceRows.filter((_,i)=>i%10===0).slice(0,1000).map((row,id)=>({...row,id})):sourceRows;
     assert.equal(rows.length,n);for(let i=0;i<n;i++)assert.equal(rows[i].id,i);
     originalLast=rows[n-1];
     const oracle=new Map(rows.map(r=>[r.id,r])),held=new Map(),roots=new Map(),workers=[],rss=[],events=[];
@@ -207,7 +232,8 @@ if(!isMainThread){
       sample();const a=performance.now();
       current=t.build(rows);const b=performance.now();
       grid=packSharedGrid(packSpatialSeed(rows),256);const c=performance.now();
-      for(let w=0;w<2;w++)workers.push(new Worker(new URL(import.meta.url),{workerData:{arm,n}}));
+      const readerCount=arm.includes('-range-read-')?4:2;
+      for(let w=0;w<readerCount;w++)workers.push(new Worker(new URL(import.meta.url),{workerData:{arm,n}}));
       const d=performance.now();buildMs=b-a;seedMs=c-b;spawnMs=d-c;
       for(let step=0;step<=12;step++){
         const batch=step===0?empty:traceStep(step,n,oracle),changed=[...new Set([...batch.remove,...batch.upsert.map(e=>e[0])])],broad=scenario==='validation'&&[4,8,12].includes(step);
@@ -262,7 +288,7 @@ if(!isMainThread){
         }
         if([0,6,12].includes(step)){held.set(step,current);roots.set(step,digest(n,id=>oracle.get(id)));}
         events.push({step,broad,changed:changed.length,editIntent:usePatch?'patch':'replacement',writeMs:written-tick,wireMs:packed-written,roundTripMs:end-packed,totalMs:end-tick,usedBytes,editProfile,verifiedMs:performance.now()-verifiedStart,
-          readers:replies.map(({visible,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows,membershipProfile,invalidatedCached,loaded,hits})=>({count:visible.length,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows,membershipProfile,invalidatedCached,loaded,hits}))});
+          readers:replies.map(({visible,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows,membershipProfile,invalidatedCached,loaded,hits,scanProfile})=>({count:visible.length,attachMs,indexMs,scanMs,pointAndFullMs,membershipUpdates,overlayRows,shadowRows,membershipProfile,invalidatedCached,loaded,hits,scanProfile}))});
       }
       // Independent fork of initial snapshot, while old/current roots stay live.
       const forkRow={...rows[0],reviewed:!rows[0].reviewed};
@@ -278,26 +304,27 @@ if(!isMainThread){
         await assert.rejects(request(w,{step:12}),/AssertionError/);
         await assert.rejects(request(w,{step:14}),/AssertionError/);
       }
-      return {n,arm,scenario,buildMs,seedMs,spawnMs,coldMs,queryOnlyMs,gridBytes:sharedGridBytes(grid),events,usedBytes,sampledRssBytes:Math.max(...rss),rssSamples:rss,fullRootChecks:12,verified:true};
+      return {n,arm,scenario,inputSelection:n===1000?'every tenth row of pinned 10k source, reindexed':'full pinned source',rangeReadMode:arm.match(rangeReadSuffix)?.[1]??null,readerCount,buildMs,seedMs,spawnMs,coldMs,queryOnlyMs,gridBytes:sharedGridBytes(grid),events,usedBytes,sampledRssBytes:Math.max(...rss),rssSamples:rss,fullRootChecks:12,verified:true};
     }finally{await Promise.all(workers.map(w=>w.terminate()));}
   }
   const args=process.argv.slice(2);
   if(args[0]==='trial'){
     const n=Number(args[1]),arm=args[2],scenario=args[3];
-    assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
+    assert([1000,10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',ownedMode=args[2]==='owned-validation',rangePlanMode=args[2]==='range-plan'||ownedMode;
-    const arms=ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
-    assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
-    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||rangePlanMode)assert(n===100000&&scenario==='sparse');
-    // Five cyclic orders and their reverses: each arm twice in each position.
-    const orders=rangePlanMode?Array.from({length:6},(_,i)=>[0,1,5,2,4,3].map(j=>(i+j)%arms.length)):patchMode||indexMode||lookupMode||spatialProjectionMode?Array.from({length:10},(_,i)=>{
+    const n=Number(args[0]),scenario=args[1],rangeReadMode=args[2]==='range-read',patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',ownedMode=args[2]==='owned-validation',rangePlanMode=args[2]==='range-plan'||ownedMode;
+    const arms=rangeReadMode?['json-patch-index-intent-projected-range-read-window','hardened-patch-index-intent-projected-range-read-window','hardened-patch-aa-index-intent-projected-range-read-window','hardened-patch-index-intent-projected-range-read-exact','hardened-patch-index-intent-projected-range-read-adaptive']:ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    assert([1000,10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
+    if(rangeReadMode)assert(scenario==='validation');
+    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||rangePlanMode||rangeReadMode)assert(scenario==='validation'||n===100000&&scenario==='sparse');
+    // Rotate and reverse each arm so every strategy occupies each position twice.
+    const orders=rangeReadMode?Array.from({length:10},(_,i)=>{const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);return i<5?order:order.reverse();}):rangePlanMode?Array.from({length:6},(_,i)=>[0,1,5,2,4,3].map(j=>(i+j)%arms.length)):patchMode||indexMode||lookupMode||spatialProjectionMode?Array.from({length:10},(_,i)=>{
       const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);
       return i<5?order:order.reverse();
     }):[[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]];
     for(let round=0;round<orders.length;round++)for(const k of orders[round]){
-      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode||rangePlanMode?'1':'0',ROAD_RANGE_PLAN:rangePlanMode?'1':'0'}});
+      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode||rangePlanMode||rangeReadMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode||rangePlanMode||rangeReadMode?'1':'0',ROAD_RANGE_PLAN:rangePlanMode?'1':'0'}});
       if(r.error)throw r.error;if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
       const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.verified,true);
       console.log(JSON.stringify({...result,round}));
