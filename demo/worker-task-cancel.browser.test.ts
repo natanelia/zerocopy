@@ -12,6 +12,8 @@ describe('worker task cooperative cancellation', () => {
     const state = createSharedState<Model>({ map: new SharedMap('number') });
     let worker: Worker | undefined;
     let executor: Executor<Tasks> | undefined;
+    let controller: AbortController | undefined;
+    let releaseGate = () => {};
     let removeStarted = () => {};
     try {
       executor = await spawn<Tasks>(() => {
@@ -19,14 +21,20 @@ describe('worker task cooperative cancellation', () => {
         return worker;
       }, { state });
 
+      const gate = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
+      const gateView = new Int32Array(gate);
+      releaseGate = () => {
+        Atomics.store(gateView, 0, 1);
+        Atomics.notify(gateView, 0);
+      };
       const started = new Promise<void>((resolve, reject) => {
         const target = worker!;
         const timer = setTimeout(() => {
           target.removeEventListener('message', receive);
-          reject(new Error('worker did not start the synchronous task'));
+          reject(new Error('worker did not enter the synchronous loop'));
         }, 2000);
         const receive = (event: MessageEvent) => {
-          if (event.data?.workerTask !== 'started') return;
+          if (event.data?.workerTask !== 'first-iteration') return;
           clearTimeout(timer);
           target.removeEventListener('message', receive);
           resolve();
@@ -39,17 +47,19 @@ describe('worker task cooperative cancellation', () => {
       });
 
       const limit = 1_000_000_000;
-      const controller = new AbortController();
-      const pending = executor.run.scan(limit, { signal: controller.signal });
+      controller = new AbortController();
+      const pending = executor.run.scan({ limit, gate }, { signal: controller.signal });
       await started;
       controller.abort(new Error('cancel synchronous browser scan'));
+      releaseGate();
       await expect(pending).rejects.toThrow('cancel synchronous browser scan');
 
       const result = await executor.run.stats();
       expect(result.cancelled).toBe(true);
-      expect(result.iterations).toBeGreaterThan(0);
-      expect(result.iterations).toBeLessThan(limit);
+      expect(result.iterations).toBe(1);
     } finally {
+      controller?.abort(new Error('test cleanup'));
+      releaseGate();
       removeStarted();
       executor?.dispose();
       state.dispose();
