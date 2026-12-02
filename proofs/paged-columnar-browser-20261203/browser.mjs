@@ -128,10 +128,12 @@ function stats(values) {
 async function runTrial(arm, round, warmup) {
   const stopSampler = startTreeSampler(100);
   let browser;
+  let browserVersion;
   let value;
   let failure;
   try {
     browser = await launcher.launch({ headless: true });
+    browserVersion = browser.version();
     const page = await browser.newPage();
     page.setDefaultTimeout(120000);
     page.setDefaultNavigationTimeout(30000);
@@ -153,7 +155,7 @@ async function runTrial(arm, round, warmup) {
     round,
     arm,
     warmup,
-    browserVersion: browser.version(),
+    browserVersion,
     ...value,
     memory: {
       intervalMs: memory.intervalMs,
@@ -224,7 +226,9 @@ try {
       allReadersRatio: paged.firstAllReadersActionableMs / shared.firstAllReadersActionableMs,
       medianGroupPublicationRatio: pagedGroup / sharedGroup,
       groupPublicationWins: pagedGroup < sharedGroup,
-      pssRatio: paged.memory.peakSampledPssKiB / shared.memory.peakSampledPssKiB,
+      pssRatio: Number.isFinite(paged.memory.peakSampledPssKiB) && Number.isFinite(shared.memory.peakSampledPssKiB) && shared.memory.peakSampledPssKiB > 0
+        ? paged.memory.peakSampledPssKiB / shared.memory.peakSampledPssKiB
+        : null,
     });
   }
   report.summary = {
@@ -235,7 +239,7 @@ try {
       allReadersRatio: stats(pairs.map(pair => pair.allReadersRatio)),
       medianGroupPublicationRatio: stats(pairs.map(pair => pair.medianGroupPublicationRatio)),
       groupPublicationWins: pairs.filter(pair => pair.groupPublicationWins).length,
-      sampledPssRatio: stats(pairs.map(pair => pair.pssRatio)),
+      sampledPssRatio: stats(pairs.map(pair => pair.pssRatio).filter(Number.isFinite)),
       pairs,
     },
   };
