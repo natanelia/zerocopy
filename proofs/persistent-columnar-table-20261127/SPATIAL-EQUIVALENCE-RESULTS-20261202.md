@@ -44,3 +44,42 @@ Single-row geometry edits with unchanged bounds also took the equivalent path an
 The serial maintainer can evaluate a trusted, narrowly scoped unchanged-spatial-intent path for metadata-only edits, while retaining the current update path for geometry/bounds changes. Any integration must preserve full-row cache invalidation, old roots, fork semantics and all membership transitions, then repeat a browser/multi-worker mixed trace and long-lived churn qualification. No production API or runtime change is proposed by this proof.
 
 No production code, public API, wire format, storage schema, PR, merge, release or publication changed. This result is evidence for the serial maintainer, not production readiness.
+
+
+## Related completed controls — consumed Dec 2 SGT
+
+These two earlier runs on the serial packed-schema proof branch were inspected and their raw artifacts independently summarized. They were not rerun.
+
+### Trusted metadata-only index intent
+
+[Run 46721119792](https://github.com/natanelia/zerocopy/actions/runs/46721119792), exact head `04173df857bf07115f6634f183b44799df869c32`, [artifact 15525869810](https://github.com/natanelia/zerocopy/actions/runs/46721119792/artifacts/15525869810). Fifty fresh-process trials (10 per arm), two Node workers, 100k real LA roads, 600 full-root checks and 35/35 contracts passed.
+
+For the columnar arm, a narrowly checked patch containing only one boolean `reviewed` field sets metadata-only intent. It still invalidates full-row cache entries, but skips spatial membership refresh. Compared with the same columnar patch path without that intent:
+
+| Metric | Normal patch | Trusted metadata intent | Paired ratio / wins |
+|---|---:|---:|---:|
+| Full 13-command sequence | 103.556 ms | 82.387 ms | 0.8012, 10/10 |
+| Reader round-trip sum | 89.597 ms | 68.685 ms | 0.7699, 10/10 |
+| Index-refresh sum | 22.409 ms | 0.772 ms | 0.0353, 10/10 |
+| Membership updates per reader | 1,009 | 8 | 1,001 avoided |
+| Final shadow / overlay rows | 2,057 / 2,052 | 47 / 42 | — |
+
+The baseline A/A ratios were 1.0140 for full sequence, 1.0156 for reader round trips and 1.0308 for index time. Cold first answer was unchanged (paired ratio 1.0027). This is a proof-only intent for the exact `reviewed` patch shape, not a general trust flag. Its warm-command p95 is dominated by the 1,000-row metadata batch that the candidate removes; no browser or customer-trace result.
+
+### Columnar spatial projection for changes that still need membership updates
+
+[Run 46766335803](https://github.com/natanelia/zerocopy/actions/runs/46766335803), exact head `e2e38ad21399167b306b7467ded37da6934f6888`, [artifact 15548924489](https://github.com/natanelia/zerocopy/actions/runs/46766335803/artifacts/15548924489). Fifty fresh-process trials (10 per arm), two Node workers, 100k real LA roads, 600 full-root checks and 39/39 contracts passed.
+
+With the same metadata-only intent gate enabled, projecting the seven spatial fields from columnar storage instead of materializing the full row improved the remaining index refreshes:
+
+| Metric | Full columnar row | Columnar spatial projection | Paired ratio / wins |
+|---|---:|---:|---:|
+| Full 13-command sequence | 147.694 ms | 136.320 ms | 0.9235, 10/10 |
+| Reader round-trip sum | 104.780 ms | 94.435 ms | 0.8924, 10/10 |
+| Index-refresh sum | 26.135 ms | 14.723 ms | 0.5716, 10/10 |
+
+The full-row A/A ratios were 0.9931 / 0.9977 / 1.0072 for those three metrics. There was no projected A/A arm, so retain that limitation. JSON `getView` projection did not improve its index or round-trip phase (paired index ratio 1.1342, 2/10 wins). Cold time was unchanged; point/full phase was about 5.9% slower for the columnar projected arm. Warm pooled index p95 was 27.56 → 16.27 ms and reader round-trip p95 27.56 → 16.27 ms (120 warm commands; no browser p95 claim).
+
+### Combined decision
+
+The stronger existing path is **trusted metadata-only intent + selective columnar spatial projection for the remaining real membership changes**. The newer general equality-check candidate is useful when the spatial projection happens to remain equal, but it adds overhead when most geometry rows really move. Do not replace the explicit intent/projection path with an unconditional equality check. The serial maintainer owns any integration and must still run browser/multi-worker churn and exact-head validation before promotion.
