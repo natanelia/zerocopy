@@ -34,32 +34,6 @@ function workerSource() {
     '      last = { iterations, cancelled: cancelled() };',
     '      return last;',
     '    },',
-    '    scanBlocks({ signal, isCancelled }, input) {',
-    '      const cancelled = () => isCancelled?.() ?? signal.aborted;',
-    '      if (!Number.isSafeInteger(input.blockSize) || input.blockSize < 1) {',
-    '        throw new RangeError("blockSize must be a positive integer");',
-    '      }',
-    '      let iterations = 0;',
-    '      while (iterations < input.limit) {',
-    '        if (cancelled()) break;',
-    '        const end = Math.min(input.limit, iterations + input.blockSize);',
-    '        while (iterations < end) iterations++;',
-    '      }',
-    '      last = { iterations, cancelled: cancelled() };',
-    '      return last;',
-    '    },'
-    '      const cancelled = () => isCancelled?.() ?? signal.aborted;',
-    '      let iterations = 0;',
-    '      while (iterations < input.limit && !cancelled()) {',
-    '        iterations++;',
-    '        if (input.gate && iterations === 1) {',
-    '          parentPort.postMessage({ kind: "started", id: input.id });',
-    '          Atomics.wait(new Int32Array(input.gate), 0, 0);',
-    '        }',
-    '      }',
-    '      last = { iterations, cancelled: cancelled() };',
-    '      return last;',
-    '    },',
     '    stats() { return last; },',
     '  });',
     '  return serve(tasks, { endpoint: parentPort });',
@@ -120,22 +94,11 @@ async function runLatencyMode(state, mode) {
     }
 
     const scanMs = [];
-    const scan256Ms = [];
-    const scan1024Ms = [];
     for (let i = 0; i < SCAN_SAMPLES; i++) {
       const start = performance.now();
       const result = await executor.run.scan({ limit: SCAN_LIMIT }, optionsFor(mode));
       scanMs.push(performance.now() - start);
       assert.deepEqual(result, { iterations: SCAN_LIMIT, cancelled: false });
-    }
-
-    for (const [blockSize, samples] of [[256, scan256Ms], [1024, scan1024Ms]]) {
-      for (let i = 0; i < SCAN_SAMPLES; i++) {
-        const start = performance.now();
-        const result = await executor.run.scanBlocks({ limit: SCAN_LIMIT, blockSize }, optionsFor(mode));
-        samples.push(performance.now() - start);
-        assert.deepEqual(result, { iterations: SCAN_LIMIT, cancelled: false });
-      }
     }
 
     return {
@@ -144,8 +107,6 @@ async function runLatencyMode(state, mode) {
       coldFirstMs: connectMs + firstReplyMs,
       ping: summarize(pingMs),
       scan: summarize(scanMs),
-      scan256: summarize(scan256Ms),
-      scan1024: summarize(scan1024Ms),
     };
   } finally {
     executor?.dispose();
@@ -372,10 +333,6 @@ function analyze(path, outputPath) {
       mode + '.ping.p95Ms',
       mode + '.scan.medianMs',
       mode + '.scan.p95Ms',
-      mode + '.scan256.medianMs',
-      mode + '.scan256.p95Ms',
-      mode + '.scan1024.medianMs',
-      mode + '.scan1024.p95Ms',
     );
   }
   keys.push('cancel.signal.medianMs', 'cancel.signal.p95Ms', 'cancel.timeout.medianMs', 'cancel.timeout.p95Ms');
