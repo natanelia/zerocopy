@@ -3,6 +3,8 @@ import { errorOf, listen } from './worker-protocol';
 export interface TaskContext<S> {
     readonly state: S;
     readonly signal: AbortSignal;
+    /** Synchronous cancellation check for long-running handlers. */
+    readonly isCancelled?: () => boolean;
 }
 export type Task<I = void, O = unknown, S = unknown> = (context: TaskContext<S>, input: I) => O | Promise<O>;
 export type TaskSet<S = unknown> = Record<string, Task<any, any, S>>;
@@ -68,6 +70,7 @@ type Msg = {
     value?: unknown;
     message?: string;
     revision?: number;
+    cancelBuffer?: SharedArrayBuffer;
 };
 /** Normalize browser and Node endpoints without taking ownership. */
 function endpointOf(value: any): SharedEndpoint {
@@ -78,6 +81,26 @@ function endpointOf(value: any): SharedEndpoint {
 }
 /** Build a versioned, namespaced task message. */
 function msg(channel: string, client: string, fields: Omit<Msg, 'protocol' | 'version' | 'channel' | 'client'>): Msg { return { protocol: PROTOCOL, version: VERSION, channel, client, ...fields }; }
+/** Allocate only for cancellable calls; fall back to message cancellation if unavailable. */
+function makeCancelBuffer(): SharedArrayBuffer | undefined {
+    if (typeof SharedArrayBuffer === 'undefined')
+        return undefined;
+    try {
+        return new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
+    }
+    catch {
+        return undefined;
+    }
+}
+/** Validate the private, one-word cancellation flag supplied by a task client. */
+function cancellationView(value: unknown): Int32Array | undefined {
+    if (value === undefined)
+        return undefined;
+    if (typeof SharedArrayBuffer === 'undefined' || !(value instanceof SharedArrayBuffer) || value.byteLength !== Int32Array.BYTES_PER_ELEMENT) {
+        throw new TypeError('Invalid worker task cancellation buffer');
+    }
+    return new Int32Array(value);
+}
 /** Match routing fields. This is not an authentication boundary. */
 function valid(value: any, channel: string): value is Msg { return value?.protocol === PROTOCOL && value.version === VERSION && value.channel === channel && typeof value.client === 'string'; }
 /** Adapt either a shared value or an existing subscribable source. */
@@ -222,11 +245,15 @@ function client<T extends TaskSet<any>, S extends SharedShape<S>>(resource: any,
                 if (id === Number.MAX_SAFE_INTEGER)
                     throw new RangeError('Task IDs exhausted');
                 const callId = ++id;
+                const cancelBuffer = call.signal || call.timeoutMs !== undefined ? makeCancelBuffer() : undefined;
+                const cancelFlag = cancelBuffer ? new Int32Array(cancelBuffer) : undefined;
                 let callTimer: ReturnType<typeof setTimeout> | undefined;
                 const cleanup = () => { clearTimeout(callTimer); call.signal?.removeEventListener('abort', abort); };
                 const cancel = (error: Error) => {
                     if (!pending.has(callId))
                         return;
+                    if (cancelFlag)
+                        Atomics.store(cancelFlag, 0, 1);
                     cleanup();
                     reject(error);
                     // Keep the completion token until the handler settles. A pool must
@@ -244,7 +271,12 @@ function client<T extends TaskSet<any>, S extends SharedShape<S>>(resource: any,
                 if (call.timeoutMs !== undefined)
                     callTimer = setTimeout(() => cancel(new Error('Worker task timed out')), call.timeoutMs);
                 try {
-                    endpoint.postMessage(msg(channel, clientId, { kind: 'call', id: callId, task, input, revision }));
+                    if (pending.has(callId)) {
+                        endpoint.postMessage(msg(channel, clientId, {
+                            kind: 'call', id: callId, task, input, revision,
+                            ...(cancelBuffer ? { cancelBuffer } : {}),
+                        }));
+                    }
                 }
                 catch (error) {
                     pending.delete(callId);
@@ -316,7 +348,7 @@ export function local<T extends TaskSet<S>, S extends SharedShape<S>>(tasks: T, 
             if (call.timeoutMs)
                 timer = setTimeout(() => controller.abort(new Error('Worker task timed out')), call.timeoutMs);
             try {
-                return await task({ state: source.getSnapshot(), signal: controller.signal }, input);
+                return await task({ state: source.getSnapshot(), signal: controller.signal, isCancelled: () => controller.signal.aborted }, input);
             }
             finally {
                 if (timer)
@@ -434,9 +466,19 @@ export async function serve<T extends TaskSet<any>, S extends SharedShape<S> = S
             return;
         }
         const callId = data.id, controller = new AbortController();
+        let cancelFlag: Int32Array | undefined;
+        try {
+            cancelFlag = cancellationView(data.cancelBuffer);
+        }
+        catch (error) {
+            try { endpoint.postMessage(msg(channel, data.client, { kind: 'error', id: callId, message: errorOf(error).message })); }
+            catch (failure) { fail(errorOf(failure)); }
+            return;
+        }
         value.running.set(callId, controller);
+        const isCancelled = () => controller.signal.aborted || (cancelFlag !== undefined && Atomics.load(cancelFlag, 0) !== 0);
         value.reader!.then(reader => atRevision(reader, data.revision, controller.signal))
-            .then(snapshot => { controller.signal.throwIfAborted(); return task({ state: snapshot, signal: controller.signal }, data.input); })
+            .then(snapshot => { controller.signal.throwIfAborted(); return task({ state: snapshot, signal: controller.signal, isCancelled }, data.input); })
             .then(result => {
             if (!value.closed)
                 endpoint.postMessage(msg(channel, data.client, { kind: 'result', id: callId, value: result }));
