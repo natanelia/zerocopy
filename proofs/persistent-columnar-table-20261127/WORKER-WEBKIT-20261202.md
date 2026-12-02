@@ -23,3 +23,8 @@ The workflow is isolated to this branch and its own YAML path, uses read-only `c
 Pending. No browser or memory result is claimed until the WebKit job and raw artifact complete. If WebKit cannot provide `crossOriginIsolated`/SharedArrayBuffer under the existing headers, record that as a compatibility limitation rather than changing application isolation policy in this proof.
 
 No production change, PR, merge, release, deployment or publication.
+
+
+## Run launched — Dec 2 SGT
+
+[Workflow 46821841973](https://github.com/natanelia/zerocopy/actions/runs/46821841973), exact head `4109aa634cf86bd6a6eda410f55e656c2ee54e3a`. The pinned road artifact download and checksum verification passed; Node 22/Bun 1.4.2 setup, Rust/WASM/browser build, WebKit installation, script syntax checks and deterministic queue/cancellation tests all passed. The 100k-road, eight-reader browser replay is in progress. No WebKit result or performance claim yet.
