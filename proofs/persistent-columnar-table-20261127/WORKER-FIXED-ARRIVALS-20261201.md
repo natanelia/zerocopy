@@ -34,3 +34,10 @@ Cancellation aborted 89 Firefox and 86 Chromium obsolete replies, with 2,759 and
 **Decision:** cooperative cancellation is promising for obsolete broad queries and preserves useful dense completion in this four-reader trace. It does not materially improve sparse-only burst settlement. Do not promote as a universal worker policy from this run.
 
 Remaining gates: eight-reader cancellation under the same mixed trace (the earlier eight-reader sparse-isolation run 46620299542 was cancelled); actual partial-publication failure/reconnect and generation fencing; non-isolated copied fallback; WebKit feasibility. The separate 100k adaptive-cache run 46809873152 now covers 1/4/8 Chromium and 8 Firefox regular editor replay, but it is not cancellation/recovery evidence. No physical GPU/frame timing was measured. No production change, PR, merge, release or deployment.
+
+
+## Eight-reader follow-up launched — Dec 2 SGT
+
+The four-reader result above left the eight-reader cancellation interaction unqualified. The separate 100k regular editor replay has completed at eight readers, but does not inject cancellation. A bounded two-engine follow-up now reuses this exact fixed-arrival driver and the same three arms (drain, A/A, cancel) with eight actual readers.
+
+[Workflow 46812829775](https://github.com/natanelia/zerocopy/actions/runs/46812829775), exact head `d8be506b3ab7e40df683bf24b7f1b7e4822e7d21`. Chromium job 143227072309 and Firefox job 143227072646 were both running at note time. Each keeps six measured rounds plus warmup, 12 mixed bursts per trial, the pinned 100k road input, full result/retained-root checks and sampled process-tree PSS. Workflow permissions are read-only (`contents: read`, `actions: read`), checkout credentials are disabled, and no secrets or deployment steps are used. This is a proof-only workflow with a 45-minute per-job bound. No result is claimed until both jobs and artifacts complete.
