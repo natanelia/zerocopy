@@ -86,9 +86,11 @@ function adapter(arm){
     wire:s=>getWorkerData({map:s},{copy:false}),
     attach:async(w,previous)=>(await initWorker(w,{previous:previous===undefined?undefined:{map:previous}})).map,
   };
+  const singlePassRanges=arm.includes('-range');
+  arm=arm.replace('-range','');
   assert(['hardened','hardened-patch','hardened-patch-aa','hardened-patch-profile','hardened-patch-warm'].includes(arm));
   let lastEditProfile;
-  const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true,
+  const t=compileSnapshotBoundary(definition,{createArenas:()=>({index:new Arena(),list:new Arena()}),packedFlags:true,denseBuild:true,singlePassRanges,
     onEditPhase:['hardened-patch-profile','hardened-patch-warm'].includes(arm)?p=>{lastEditProfile=p;}:undefined,
     splitValidation:process.env.ROAD_LOOKUP_PHASE==='1'?(arm==='hardened-patch-warm'?'warm':'split'):undefined});
   const blocks=t.numericBlocks(numeric,'xy',scalars);
@@ -111,6 +113,18 @@ function traceStep(step,n,oracle){
   const id=(Math.imul(step,8191)>>>0)%n,old=oracle.get(id);
   if([1,2,3,7,8,9].includes(step))assert(old);
   const change=(r,xy)=>({...r,xy,...bounds(xy)});
+  if(process.env.ROAD_RANGE_PLAN==='1'&&(step===5||step===8)){
+    // 10% dispersed equal-length replacements and 32 changed-length replacements.
+    const count=step===5?Math.floor(n/10):32,upsert=[];
+    for(let j=0;upsert.length<count;j++){
+      const k=(j*97+17)%n,r=oracle.get(k);if(!r)continue;
+      const xy=r.xy.slice();
+      if(step===5)xy[0]+=1;
+      else xy.splice(2,0,(xy[0]+xy[2])/2,(xy[1]+xy[3])/2);
+      upsert.push([k,change(r,xy)]);
+    }
+    return {remove:[],upsert};
+  }
   if(step===7&&process.env.ROAD_LOOKUP_PHASE==='1'){
     // Deterministic dispersed same-length geometry moves, not metadata patches.
     const upsert=Array.from({length:Math.floor(n/100)},(_,j)=>{
@@ -273,17 +287,17 @@ if(!isMainThread){
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection';
-    const arms=spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',rangePlanMode=args[2]==='range-plan';
+    const arms=rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
-    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode)assert(n===100000&&scenario==='sparse');
+    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||rangePlanMode)assert(n===100000&&scenario==='sparse');
     // Five cyclic orders and their reverses: each arm twice in each position.
-    const orders=patchMode||indexMode||lookupMode||spatialProjectionMode?Array.from({length:10},(_,i)=>{
+    const orders=rangePlanMode?Array.from({length:6},(_,i)=>[0,1,5,2,4,3].map(j=>(i+j)%arms.length)):patchMode||indexMode||lookupMode||spatialProjectionMode?Array.from({length:10},(_,i)=>{
       const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);
       return i<5?order:order.reverse();
     }):[[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]];
     for(let round=0;round<orders.length;round++)for(const k of orders[round]){
-      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode?'1':'0'}});
+      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode||rangePlanMode?'1':'0',ROAD_RANGE_PLAN:rangePlanMode?'1':'0'}});
       if(r.error)throw r.error;if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
       const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.verified,true);
       console.log(JSON.stringify({...result,round}));

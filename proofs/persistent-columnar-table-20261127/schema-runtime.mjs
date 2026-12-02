@@ -3,7 +3,7 @@
 // and variable-length numeric arrays. No JSON row encoding or new arena format.
 import {SharedMap,SharedList,getWorkerData,initWorker,resetMap,resetSharedList} from '../../dist/shared.js';
 
-export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas, onBuildPhase} = {}) {
+export function compileSchema(definition, keyOf = id => String(id), {allowFloat64Arrays=false, onAllocation, packedOccupancy=false, packedFlags=false, createArenas, onBuildPhase, singlePassRanges=false} = {}) {
   const fields=Object.entries(definition).map(([name,type],i)=>{
     if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)||['__proto__','constructor','prototype'].includes(name))throw TypeError('invalid field');
     const nullable=type.endsWith('?'),kind=nullable?type.slice(0,-1):type;
@@ -322,7 +322,9 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
     // exact typed storage and avoid growing a JS number array plus converting it.
     const payloads=new Map();
     if(packedPayloads)for(const f of fields)if(f.kind==='number[]'){
-      const r=f.root;let count=0;
+      const r=f.root;
+      if(singlePassRanges){payloads.set(r+'a',{segments:[],at:0});continue;}
+      let count=0;
       for(const [,old,row] of updates){
         const length=row[f.name]?.length??0;
         if(old===undefined||c[r+'n'].get(old)!==length){
@@ -353,8 +355,18 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
           }else{
             const packed=payloads.get(r+'a');
             const start=c[r+'a'].size+(packed?packed.at:plans[r+'a'].append.length);
-            write(r,i,start,fresh);write(r+'n',i,a.length,fresh);
-            if(packed){
+            write(r,i,start,fresh);
+            // The sparse range decision already established that the count changed.
+            if(singlePassRanges&&packed){
+              if(fresh)plans[r+'n'].append.push(a.length);
+              else plans[r+'n'].patch.push([i,a.length]);
+            }else write(r+'n',i,a.length,fresh);
+            if(packed?.segments){
+              const end=packed.at+a.length;
+              if(!Number.isSafeInteger(end))throw RangeError('array capacity');
+              if(a.length)packed.segments.push(a);
+              packed.at=end;
+            }else if(packed){
               // Values were checked before allocation; assigning into typed
               // storage still canonicalizes signed zero as the original path.
               for(let j=0;j<a.length;j++)packed.values[packed.at++]=number(a[j]);
@@ -365,6 +377,14 @@ export function compileSchema(definition, keyOf = id => String(id), {allowFloat6
           write(r,i,value,fresh);
         }
       }
+    }
+    // Allocate and fill exact owned payloads before any persistent mutation.
+    // Only changed-length/new ranges are staged; unchanged lengths never enter this list.
+    if(singlePassRanges)for(const packed of payloads.values()){
+      const values=new Float64Array(packed.at);let at=0;
+      for(const a of packed.segments)for(let j=0;j<a.length;j++)values[at++]=number(a[j]);
+      if(at!==values.length)throw Error('packed append length mismatch');
+      packed.values=values;delete packed.segments;
     }
     mark('planMs');
     const columns={...c};
