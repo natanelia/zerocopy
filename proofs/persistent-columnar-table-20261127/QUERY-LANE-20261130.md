@@ -195,3 +195,23 @@ For each trial, sum max reader pointMs per edit divided by sum commandMs; median
 ## Keyed gather decision — Dec 1 SGT: retain existing projection
 
 [Completed exact-head CI](https://github.com/natanelia/zerocopy/actions/runs/46543952698) at fa461d05a74a896fcde7c186e47ccdf0c21e569a; [full analysis, raw artifact links, method and limits](https://github.com/natanelia/zerocopy/blob/733b6389dbdac412f3e8b37b50df287b63b47eb3/proofs/persistent-columnar-table-20261127/KEYED-GATHER-20261201.md). All 108 trials independently parsed, 12,960 timed two-reader requests, all verified and consistent old/new digests per size; actual WASM selftest/build passed. Gather median paired sum-query-wall ratios 1.059/1.051/1.064 at 1k/10k/100k (one faster round of six each); sorted 1.098/1.068/1.080 (zero faster each). At 100k A/A .998; existing columnar row projection vs pinned JSON getView has median paired JSON/columnar sum-wall ratio 1.561, max-local-service sum ratio 2.046, sampled RSS medians 279/282 MiB. Native Map faster but copied, not transport-equivalent; sampled RSS 1005 MiB. For 100k consecutive-source-ID 1024 batches only, sorted first-pass wall ratio .846, rotating 1.049, repeated 1.345. Clustered slice does not establish a policy or observed production frequency. **Reject both general gather candidates, no repeat CI or production PR.** Only reconsider a narrow block-local read with real selection trace demonstrating locality and matching complete ordered results; meanwhile preserve current reader and prioritize serial storage bottlenecks. All eight central workflows checked; note-only change will not match triggers. #100 exact-head checks green but existing publication/approval hold remains; #99 unchanged; #96 untouched. No independent production change or merge.
+
+
+## Reader transport copy-budget cross-check — Dec 2 SGT
+
+Consumed the separate [arena-generation and worker copy-budget proof](https://github.com/natanelia/zerocopy/actions/runs/46888596629), exact tested head `000284e80108590d96e7b2b255d495cf8396aa10`, raw artifact `15608269879`. Independently parsed all 21 fresh-process trials from the artifact. Node 22.23.5, Bun 1.4.2, 100k public LA road rows, 4 readers × 4 rounds and 8 readers × 3 rounds, shared/copy/transfer transports. The workflow rebuilt WASM/browser and passed all 32 schema/transport contract tests; every trial verified four owner roots and four reader roots per reader, with no session errors.
+
+| Readers | Metric | Shared | Copy | Transfer |
+|---:|---|---:|---:|---:|
+| 4 | Connect median (ms) | 177.98 | 432.40 | 298.35 |
+| 4 | Variable-length + delete/append drain (ms) | 20.32 | 364.03 | 182.15 |
+| 4 | Dense metadata drain (ms) | 9.90 | 92.77 | 54.55 |
+| 4 | Sampled peak process PSS (MiB) | 619.2 | 1,545.4 | 1,541.9 |
+| 8 | Connect median (ms) | 241.49 | 596.00 | 407.16 |
+| 8 | Variable-length + delete/append drain (ms) | 24.11 | 697.54 | 345.21 |
+| 8 | Dense metadata drain (ms) | 11.34 | 97.73 | 86.95 |
+| 8 | Sampled peak process PSS (MiB) | 856.2 | 2,750.6 | 2,731.4 |
+
+Shared mode retained one unique 44,498,944-byte arena backing and copied/transferred zero wire bytes. Copy/transfer modes duplicated 672,227,680 bytes at four readers and 1,344,455,360 bytes at eight readers; unique retained backing capacity rose to 717,946,880 and 1,391,394,816 bytes respectively. Paired shared/copy PSS ratios were 0.398 (4/4 wins) and 0.311 (3/3); shared/transfer ratios 0.402 and 0.314. Owner build medians were similar across modes (about 284–305 ms), so this is an attachment/update transport and memory result, not faster cold owner construction.
+
+**Read-lane implication:** do not spend another run proving that descriptor sharing avoids per-reader arena copies. The existing shared transport already does so strongly in this Node-worker prototype. Keep query-kernel work focused on index refresh, selective reads and scan routing. This result is cross-lane evidence only: Node worker_threads, sampled `/proc/self/smaps_rollup` PSS (not exact peak), one real-road fixture, four/three rounds, and no browser or customer-trace claim. It does not establish query-kernel speed or production readiness.
