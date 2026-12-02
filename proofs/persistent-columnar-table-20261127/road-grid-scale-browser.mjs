@@ -75,7 +75,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck,adaptiveW
   for(const k of ['left','bottom'])extent[k]-=1000;
   for(const k of ['right','top'])extent[k]+=1000;
   const inputPreparationMs=performance.now()-inputStarted;
-  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,initialUsed,finalUsed,state={},seedMs=0,seedBytes=0;
+  let owner,workers=[],revision=-1,buildMs,firstMs,firstReaders,firstQuerySignature,initialUsed,finalUsed,state={},seedMs=0,seedBytes=0;
   let gridBuildMs=0,coldWorkMs,workerCreateMs,ownerBuildWindow;
   function ask(w,m){
     return new Promise((resolve,reject)=>{
@@ -148,7 +148,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck,adaptiveW
     if(fullStep(step))return workers.map((_,w)=>adaptiveQueryFilters({...extent,kind:(anchor.kind+w)%4},w,adaptiveScreen));
     if(step===72)return workers.map((_,w)=>adaptiveQueryFilters({left:x-5000,bottom:y-5000,right:x+5000,top:y+5000,kind:(anchor.kind+w)%4},w,adaptiveScreen));
     const needsScan=c.type!=='select'&&c.type!=='metadata'&&c.type!=='reject';
-    return workers.map((_,w)=>needsScan?{left:x-200,bottom:y-200,right:x+200,top:y+200,kind:(anchor.kind+w)%4,reviewedOnly:false,minimumSpeed:0}:null);
+    return workers.map((_,w)=>needsScan?adaptiveQueryFilters({left:x-200,bottom:y-200,right:x+200,top:y+200,kind:(anchor.kind+w)%4},w,adaptiveScreen):null);
   }
   async function step(i,spatialSeed,sharedGrid){
     const started=performance.now();
@@ -164,7 +164,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck,adaptiveW
     const published=performance.now(),qs=queries(c,i),hold=[0,5,commandCount].includes(i);
     const ids=workers.map((_,w)=>[c.target,c.id??c.target,n+3,...Array.from({length:8},(_,j)=>(c.target+w*17+j*7)%n)]);
     const geometryId=['select','drag','insert-vertex','undo-delete','insert-lane','restore'].includes(c.type)?c.target:null;
-    const routeStep=fullStep(i)||(adaptiveScreen&&i===72);
+    const routeStep=fullStep(i)||(adaptiveScreen&&(i===0||i===72));
     const messages=workers.map((_,j)=>({mode,step:i,revision,wire,query:qs[j],ids:ids[j],geometryId,hold,indexed:true,indexCell:256,spatialSeed,sharedGrid,...(denseScreen&&routeStep?{denseStrategy,...(adaptiveScreen?{adaptiveThreshold:Math.max(256,Math.ceil(n*0.02))}:{}),...(denseWire?{denseWire:true}:{})}:{}),changedIds:[...new Set([...c.remove,...c.upsert.map(([id])=>id)])]}));
     if(replayCheck)replayMessages.push(messages[0]);
     const replies=await Promise.all(workers.map((w,j)=>ask(w,messages[j])));
@@ -172,7 +172,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck,adaptiveW
     const ownerRows=c.upsert.map(([id])=>get(mode,owner,id));
     for(const id of c.remove)if(get(mode,owner,id)!==undefined)throw Error('owner delete failed');
     observations.push({i,c,qs,ids,geometryId,hold,revision,replies,ownerRows,ownerSize:size(mode,owner)});
-    if(i===0){firstMs=answered-started;initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits}));}
+    if(i===0){firstMs=answered-started;firstQuerySignature=qs.map(q=>q?{kind:q.kind,reviewedOnly:q.reviewedOnly,minimumSpeed:q.minimumSpeed}:null);initialUsed=finalUsed;firstReaders=replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,loaded:a.loaded,hits:a.hits,queryProfile:a.queryProfile??null}));}
     else events.push({step:i,command:c.type,queryClass:fullStep(i)?'full-extent':i===72?'wide':qs[0]?'viewport':'none',querySignature:qs.map(q=>q?{kind:q.kind,reviewedOnly:q.reviewedOnly,minimumSpeed:q.minimumSpeed}:null),changedRows:c.remove.length+c.upsert.length,revision,changed,prepareMs:prepared-started,writeMs:written-prepared,payloadMs:published-written,replyMs:answered-published,totalMs:answered-started,used:finalUsed,
       readers:replies.map(({answer:a,timing})=>({...timing,attachProfile:a.attachProfile,attachMs:a.attachMs,indexMs:a.indexMs,pointMs:a.pointMs,scanMs:a.scanMs,serviceMs:a.serviceMs,indexRows:a.indexRows,indexCells:a.indexCells,cacheSize:a.cacheSize,shadowSize:a.shadowSize,overlayRows:a.overlayRows,loaded:a.loaded,hits:a.hits,queryProfile:a.queryProfile??null}))});
   }
@@ -248,7 +248,7 @@ async function install({dir,arm,n,readerCount,commandCount,replayCheck,adaptiveW
         }finally{w.terminate();}
       }
       if(nonemptyQueries===0)throw Error('no actionable viewport results');
-      return {arm,n,inputMetrics,inputPreparationMs,coldWorkMs,appColdMs:inputPreparationMs+coldWorkMs,workerCreateMs,ownerBuildWindow,gridBuildMs,buildMs,seedMs,seedBytes,firstMs,firstReaders,initialUsed,finalUsed,events,visibleRows,nonemptyQueries,verified:true,verifiedSnapshots:3*readerCount,late};
+      return {arm,n,inputMetrics,inputPreparationMs,coldWorkMs,appColdMs:inputPreparationMs+coldWorkMs,workerCreateMs,ownerBuildWindow,gridBuildMs,buildMs,seedMs,seedBytes,firstMs,firstQuerySignature,firstReaders,initialUsed,finalUsed,events,visibleRows,nonemptyQueries,verified:true,verifiedSnapshots:3*readerCount,late};
     },
     release(){for(const w of workers)w.terminate();workers=[];observations.length=0;replayMessages.length=0;return {ownerRetained:!!owner};}
   };
