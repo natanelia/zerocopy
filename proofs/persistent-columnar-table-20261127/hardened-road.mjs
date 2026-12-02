@@ -11,6 +11,7 @@ import {compileSnapshotBoundary} from './schema-snapshot-boundary.mjs';
 import {bounds,mixedMatches,validateMixed,key} from './lane-fixture.mjs';
 import {packSpatialSeed,spatialFields} from './editor-viewport-index.mjs';
 import {jsonSpatialRow,refreshSpatialMembership} from './spatial-membership.mjs';
+import {refreshSpatialMembershipEquivalent} from './spatial-equivalence.mjs';
 import {packSharedGrid,SharedBaseViewportIndex,sharedGridBytes} from './shared-viewport-grid.mjs';
 
 const definition={id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'};
@@ -55,10 +56,14 @@ function scanBlocks({n,reader,occupancyWord},q){
   }
   return out.sort((a,b)=>a[0]-b[0]);
 }
-const projectedArm=arm=>arm.endsWith('-projected');
-const indexIntentArm=arm=>arm.replace(/-projected$/,'').endsWith('-index-intent');
+const stripEquivalent=arm=>arm.replace(/-equivalent$/,'');
+const equivalentArm=arm=>arm.endsWith('-equivalent');
+const projectedArm=arm=>stripEquivalent(arm).endsWith('-projected');
+const indexIntentArm=arm=>stripEquivalent(arm).replace(/-projected$/,'').endsWith('-index-intent');
 const spatialMode=process.env.ROAD_SPATIAL_PROJECTION==='1';
+const spatialEquivalenceMode=process.env.ROAD_SPATIAL_EQUIVALENCE==='1';
 function adapter(arm){
+  arm=stripEquivalent(arm);
   if(projectedArm(arm))arm=arm.slice(0,-'-projected'.length);
   if(indexIntentArm(arm))arm=arm.slice(0,-'-index-intent'.length);
   if(['json','json-aa','json-patch','json-patch-aa'].includes(arm))return {
@@ -183,7 +188,9 @@ if(!isMainThread){
         assert(indexIntentArm(arm)&&m.wire&&m.changed.length>0);
         for(const id of m.changed)if(index.cache.delete(id))invalidatedCached++;
       }else if(spatialMode){
-        membershipProfile=refreshSpatialMembership(index,m.changed,id=>(projectedArm(arm)?t.spatial:t.get)(current,id));
+        const refresh=spatialEquivalenceMode?refreshSpatialMembershipEquivalent:refreshSpatialMembership;
+        membershipProfile=refresh(index,m.changed,id=>(projectedArm(arm)?t.spatial:t.get)(current,id));
+        invalidatedCached=membershipProfile.invalidatedCached??0;
       }else for(const id of m.changed){const r=t.get(current,id);if(r)index.upsert(r);else index.remove(id);}
       const indexed=performance.now();
       if([0,6,12].includes(m.step))held.set(m.step,current);
@@ -192,7 +199,7 @@ if(!isMainThread){
       const scanned=performance.now(),points=m.ids.map(id=>t.point(current,id)),full=t.get(current,m.target);
       revision=m.step;
       parentPort.postMessage({step:m.step,visible,points,full,attachMs:attached-start,indexMs:indexed-attached,scanMs:scanned-indexed,pointAndFullMs:performance.now()-scanned,
-        membershipUpdates:m.step===0?0:m.metadataOnly?0:m.changed.length,overlayRows:index.rows.size,shadowRows:index.shadow.size,membershipProfile,invalidatedCached,loaded,hits});
+        membershipUpdates:m.step===0?0:m.metadataOnly?0:membershipProfile?.upserted!==undefined?membershipProfile.upserted+membershipProfile.removed:m.changed.length,overlayRows:index.rows.size,shadowRows:index.shadow.size,membershipProfile,invalidatedCached,loaded,hits});
     }catch(e){parentPort.postMessage({error:String(e?.stack??e)});}
   });
 }else{
@@ -239,7 +246,7 @@ if(!isMainThread){
           }
         }
         const tick=performance.now();
-        const metadataOnly=indexIntentArm(arm)&&usePatch&&patch.every(([,p])=>Object.keys(p).length===1&&typeof p.reviewed==='boolean');
+        const metadataOnly=!equivalentArm(arm)&&indexIntentArm(arm)&&usePatch&&patch.every(([,p])=>Object.keys(p).length===1&&typeof p.reviewed==='boolean');
         if(changed.length)current=usePatch?t.patch(current,patch):t.edit(current,batch);
         const written=performance.now(),editProfile=t.takeEditProfile?.();
         if(arm.includes('-profile')||arm.includes('-warm')){
@@ -257,7 +264,11 @@ if(!isMainThread){
         const verifiedStart=performance.now();apply(oracle,batch);
         for(let j=0;j<2;j++){
           const r=replies[j],q=queries[j];assert.equal(r.step,step);
-          assert.equal(r.membershipUpdates,step===0||metadataOnly?0:changed.length);
+          if(spatialEquivalenceMode){
+            assert(r.membershipProfile);
+            assert.equal(r.membershipUpdates,r.membershipProfile.upserted+r.membershipProfile.removed);
+            assert.equal(r.membershipProfile.equivalent+r.membershipProfile.upserted+r.membershipProfile.removed,changed.length);
+          }else assert.equal(r.membershipUpdates,step===0||metadataOnly?0:changed.length);
           assert.deepEqual({visible:r.visible,points:r.points,full:r.full},resultFromOracle(oracle,q.q,q.ids,q.target));
         }
         if([0,6,12].includes(step)){held.set(step,current);roots.set(step,digest(n,id=>oracle.get(id)));}
@@ -287,17 +298,17 @@ if(!isMainThread){
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
     console.log(JSON.stringify(await trial(n,arm,scenario)));
   }else{
-    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',ownedMode=args[2]==='owned-validation',rangePlanMode=args[2]==='range-plan'||ownedMode;
-    const arms=ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
+    const n=Number(args[0]),scenario=args[1],patchMode=args[2]==='patch-intent',profileMode=args[2]==='edit-profile',indexMode=args[2]==='index-intent',lookupMode=args[2]==='lookup-phase',spatialProjectionMode=args[2]==='spatial-projection',spatialEquivalenceMode=args[2]==='spatial-equivalence',ownedMode=args[2]==='owned-validation',rangePlanMode=args[2]==='range-plan'||ownedMode;
+    const arms=spatialEquivalenceMode?['hardened-patch-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-index-intent-projected-equivalent','hardened-patch-aa-index-intent-projected-equivalent']:ownedMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-owned-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-owned-profile-index-intent-projected']:rangePlanMode?['json-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-range-index-intent-projected','hardened-patch-aa-index-intent-projected','hardened-patch-profile-index-intent-projected','hardened-patch-range-profile-index-intent-projected']:spatialProjectionMode?['json-patch-index-intent','json-patch-index-intent-projected','hardened-patch-index-intent','hardened-patch-index-intent-projected','hardened-patch-aa-index-intent']:lookupMode?['json-patch-index-intent','hardened-patch-index-intent','hardened-patch-aa-index-intent','hardened-patch-profile-index-intent','hardened-patch-warm-index-intent']:indexMode?['json-patch','json-patch-index-intent','hardened-patch','hardened-patch-index-intent','hardened-patch-aa']:profileMode?['hardened-patch','hardened-patch-aa','hardened-patch-profile']:patchMode?['json','json-patch','hardened','hardened-patch','json-patch-aa']:['json','hardened','json-aa'];
     assert([10000,100000].includes(n));assert(['sparse','validation'].includes(scenario));
-    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||rangePlanMode)assert(n===100000&&scenario==='sparse');
+    if(patchMode||profileMode||indexMode||lookupMode||spatialProjectionMode||spatialEquivalenceMode||rangePlanMode)assert(n===100000&&scenario==='sparse');
     // Five cyclic orders and their reverses: each arm twice in each position.
-    const orders=rangePlanMode?Array.from({length:6},(_,i)=>[0,1,5,2,4,3].map(j=>(i+j)%arms.length)):patchMode||indexMode||lookupMode||spatialProjectionMode?Array.from({length:10},(_,i)=>{
+    const orders=rangePlanMode?Array.from({length:6},(_,i)=>[0,1,5,2,4,3].map(j=>(i+j)%arms.length)):patchMode||indexMode||lookupMode||spatialProjectionMode||spatialEquivalenceMode?Array.from({length:10},(_,i)=>{
       const order=Array.from({length:arms.length},(_,j)=>(i+j)%arms.length);
       return i<5?order:order.reverse();
     }):[[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]];
     for(let round=0;round<orders.length;round++)for(const k of orders[round]){
-      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode||rangePlanMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode||rangePlanMode?'1':'0',ROAD_RANGE_PLAN:rangePlanMode?'1':'0'}});
+      const arm=arms[k],r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'trial',String(n),arm,scenario],{encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,env:{...process.env,ROAD_INDEX_INTENT:indexMode||lookupMode||spatialProjectionMode||spatialEquivalenceMode||rangePlanMode?'1':'0',ROAD_LOOKUP_PHASE:lookupMode||spatialProjectionMode||spatialEquivalenceMode||rangePlanMode?'1':'0',ROAD_SPATIAL_PROJECTION:spatialProjectionMode||spatialEquivalenceMode||rangePlanMode?'1':'0',ROAD_SPATIAL_EQUIVALENCE:spatialEquivalenceMode?'1':'0',ROAD_RANGE_PLAN:rangePlanMode?'1':'0'}});
       if(r.error)throw r.error;if(r.status!==0)throw Error(arm+' trial failed '+r.status+'\n'+r.stdout+'\n'+r.stderr);
       const result=JSON.parse(r.stdout.trim());assert.equal(result.arm,arm);assert.equal(result.verified,true);
       console.log(JSON.stringify({...result,round}));
