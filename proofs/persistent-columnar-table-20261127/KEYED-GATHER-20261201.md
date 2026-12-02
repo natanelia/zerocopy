@@ -374,3 +374,97 @@ Candidate point phase beats JSON all 6 rounds (paired ratio .552); attachment re
 Source confirms refresh first stages the requested identities then unconditionally removes/upserts each projected row: [refreshSpatialMembership](https://github.com/natanelia/zerocopy/blob/d630b446d817c2fb10989909dce4c9705383f85a/proofs/persistent-columnar-table-20261127/spatial-membership.mjs), [index](https://github.com/natanelia/zerocopy/blob/d630b446d817c2fb10989909dce4c9705383f85a/proofs/persistent-columnar-table-20261127/shared-viewport-grid.mjs). Step 5 moves the first x ordinate by one unit, so the existing query lane's checked equal-bounds and original-base reclamation hypotheses may apply to some edits, but actual equal-bounds fraction is unmeasured. Do not promise the 27% target or run another competing experiment. Next integration control when serial owner has capacity: count equal-current projection, same cell range but changed bounds, actual cell transitions and base restoration separately on this exact real-road trace; keep content invalidation independent in every case. If many same-cell moves occur, test updating the row projection without deleting/reinserting unchanged cell memberships; retain inactive/overflow/boundary, cache, retained-root and sorted output controls. Charge comparison and index mutation time, paired A/A, 4/8 readers and memory; keep broad-query control distinct. No change to public API.
 
 Reproduce from timestamped JSON lines beginning with {"n": in job 143129388076: group by arm/round, assert unique 36 and verified/fullRootChecks, use Math.max over the two readers for each phase per event, sum events 1–12, pair by round. For dense apply attribution select the reader with largest indexMs in events[5], use its membershipProfile.applyMs / indexMs and (candidate.totalMs - JSON.totalMs) / applyMs. Six samples are insufficient for robust p95. Main rechecked 84ad23a76ee197f45cbc7316017f28b5bbe93d6c, recent active PR comments and exact #99/#100 CI/docs checked, publication holds unchanged; #96 untouched. Latest 30 Actions returned no pending run. All nine workflow triggers at the existing query note branch checked; Markdown-only update matches none. No new CI, runtime changes, PR, merge or publication.
+
+
+## Reuse immutable grid memberships for changed bounds within the same cells — Dec 2 SGT
+
+Distinct follow-up to the equal-projection and undo-reclamation checks above: even when exact bounds/kind change, the base's immutable posting lists may still be valid. Reuse those postings with a current spatial projection override; a changed exact bounding box is **not** a reason to reuse the old intersection test. For genuinely changed cell ranges, retain the existing shadow/local index mechanism. This targets the dense reader refresh, not the serial owner's mutation kernel. The serial owner's newly completed captured-row validation run [46792370855](https://github.com/natanelia/zerocopy/actions/runs/46792370855), exact head d6ed5d6b1f030ecd2733ec236bd04b561c884530, changes writer validation only. No duplicate CI. All 36 log records from job 143157743948 verified, 432 retained-root checks reported, 43/43 contract tests passed. The new run's uninstrumented owned-validation candidate still has median 84.068 ms slow-reader dense index refresh versus 159.503 ms JSON and 85.813 ms projected columnar baseline; no claim that the writer change speeds reads. Warm scan sums are noisy (candidate/base paired median 1.113, A/A 1.470; six rounds), so do not assert a tight read regression gate from it.
+
+**Component proof:** fetched exact editor-viewport-index.mjs, shared-viewport-grid.mjs and lane-fixture.mjs at d6ed5d6b1f030ecd2733ec236bd04b561c884530 (blob SHAs fde97de6adda4b09df0de50c54e59b973a316b5a, 563215ed7930604e82ce081ba50bb25dcfc9ff6f, b2a7c83e26cccb0a514d4dd81717083a85d0ae62). Ran unchanged baseline algorithms in isolated V8 by removing module syntax, evaluating the three modules separately, and substituting ArrayBuffer for SharedArrayBuffer. No local repository checkout, actual shared worker, browser, WASM, or timing measurement. Candidate, expressed here as the tested component subclass (not a production API):
+
+```js
+const range = (r, cell) => {
+  const a = [Math.floor(r.left/cell),Math.floor(r.right/cell),
+    Math.floor(r.bottom/cell),Math.floor(r.top/cell)];
+  return a.every(Number.isSafeInteger)&&a[1]>=a[0]&&a[3]>=a[2]&&
+    (a[1]-a[0]+1)*(a[3]-a[2]+1)<=4096 ? a : null;
+};
+const sameCells = (a,b,cell) => {
+  const x=range(a,cell),y=range(b,cell);
+  return x===null ? y===null : y!==null&&x.every((v,i)=>v===y[i]);
+};
+class ReuseBaseCells extends SharedBaseViewportIndex {
+  baseOverrides=new Map(); reusedBase=0; reusedLocal=0; rebuilt=0;
+  baseRow(id){
+    if(!this.baseActive(id))return undefined;
+    const s=this.base.seed,i=id*7;
+    return {id,left:s[i+1],bottom:s[i+2],right:s[i+3],
+      top:s[i+4],active:true,kind:s[i+6]};
+  }
+  rowFor(id){return this.baseOverrides.get(id)??super.rowFor(id);}
+  remove(id){this.baseOverrides.delete(id);super.remove(id);}
+  upsert(r){
+    if(!r.active){this.remove(r.id);return;}
+    const id=r.id,base=this.baseRow(id);
+    if(base&&sameCells(base,r,this.cell)){
+      this.cache.delete(id);
+      if(this.shadow.has(id)){
+        ViewportIndex.prototype.remove.call(this,id);
+        this.shadow.delete(id);this.shadowActive--;
+      }
+      if(spatialFields.every(f=>base[f]===r[f]))this.baseOverrides.delete(id);
+      else this.baseOverrides.set(id,r);
+      this.reusedBase++;return;
+    }
+    const old=this.rows.get(id);
+    if(old&&sameCells(old.row,r,this.cell)){
+      this.cache.delete(id);this.baseOverrides.delete(id);
+      old.row=r;this.reusedLocal++;return;
+    }
+    super.upsert(r);this.rebuilt++;
+  }
+  candidates(q){
+    const {offsets,members,overflow}=this.base,keys=this.keys(q),ids=new Set();
+    const consider=id=>{
+      if(this.shadow.has(id))return;
+      const r=this.rowFor(id);
+      if(r&&r.kind===q.kind&&r.left<=q.right&&r.right>=q.left&&
+        r.bottom<=q.top&&r.top>=q.bottom)ids.add(id);
+    };
+    if(keys===null){for(let i=0;i<this.count;i++)consider(i);}
+    else{
+      for(const id of overflow)consider(id);
+      for(const k of keys){
+        const [x,y]=k.split(':').map(Number),slot=this.cellSlot(x,y);
+        if(slot!==-1)for(let i=offsets[slot];i<offsets[slot+1];i++)consider(members[i]);
+      }
+    }
+    for(const id of ViewportIndex.prototype.candidates.call(this,q))ids.add(id);
+    return [...ids];
+  }
+}
+```
+
+Reproduce directed fixture using the source's mixedLane, bounds, mixedMatches and validateMixed. Define make(id,xy,patch={}) = {...mixedLane(id),active:true,kind:0,reviewed:true,speedLimit:50,xy,...bounds(xy),...patch}; seed 64 rows with xy=[id*16+1,1,id*16+4,5], active=id%11!==0, kind=id%4. Replace seed[0] with make(0,[-50000,-50000,50000,50000]), seed[1] with make(1,[15,1,17,4]), seed[2] with make(2,[-15,-15,-10,-10]), seed[3] with make(3,[0,0,0,0]). Cell size 16. Both baseline and candidate receive the same seven-field projection only. For cache limits 0 and 32, start independent indexes from same immutable grid and current Map oracle. Compare before changes and after every step:
+
+- ID 0: make with [-49998,-49998,49998,49998] reviewed false; [1,1,2,2]; [-50001,-50001,50001,50001]; restore seed.
+- ID 1: [14,1,18,4]; same geometry kind 1 reviewed false; [15,1,15,4]; restore.
+- ID 2: [-14,-14,-9,-9]; [-16,-16,0,0]; delete; restore. ID 3: [0,0,1,1]; restore.
+- For id=4..63, make with [id*16+2,2,id*16+6,6], kind=(id+1)%4 and reviewed=false. Record dense checkpoint.
+- For each even id=4..62, make with [id*16+32,2,id*16+35,5]; then [id*16+33,2,id*16+36,5] reviewed false; restore seed.
+- ID 65: [1,1,4,4]; [2,2,5,5] kind 2; delete.
+
+At each checkpoint compare both indexes' full ordered query tuples against Map filter/map/sort oracle for boxes [[-Infinity,-Infinity,Infinity,Infinity],[-16,-16,0,0],[0,0,0,0],[15,1,15,5],[16,1,16,5],[17,1,17,5],[0,0,64,16],[64,0,128,16],[200,0,400,16],[500,0,1024,16],[1024,0,2048,16],[-50000,-50000,-49999,-49999],[49999,49999,50000,50000]], crossed with all four kinds and reviewedOnly false/true (minimumSpeed 0/40 respectively). Check candidate rowFor for IDs 0..69 against active projection, rowCount, shadowActive count, and disjoint baseOverrides/shadow. **94,416 checks passed**, 167 operations per cache configuration, 104 queries per state. Identical operation counts for both cache modes:
+
+| Component count per reader | Baseline | Candidate |
+| --- | ---: | ---: |
+| Local posting-backed rows after dense checkpoint | 64 | 5 |
+| Separate base projection overrides after dense checkpoint | 0 | 55 |
+| Local posting-backed rows at final checkpoint | 62 | 3 |
+| Separate base projection overrides at final checkpoint | 0 | 27 |
+
+93 base reuse, 31 local reuse and 39 rebuild calls (plus four explicit deletes). This synthetic trace intentionally stresses same-cell changes and returns to base; not a measured memory or latency gain. Base overrides still retain rows; 64→5 is a count of rows with local posting lists, not a count of all retained row objects or allocated bytes.
+
+**Important regression guard / handoff:** do not integrate this subclass as-is. Its candidate lookup calls rowFor on every unshadowed base member, allocating a temporary object for untouched base rows where the current implementation compares raw numeric seed fields directly. Preserve the original allocation-free seed path when no override exists; only use the override's current bounds/kind when present. Measure the extra map probe on *every* visited base posting, not just rows touched by edits. Keep mandatory cache invalidation independent of membership, checked requested identity at projection staging, immutable shared base and exact sorted current/retained results. The real 100k road trace's fraction of same-cell moves remains unknown; no fixture bytes in this run's logs and no local repository network access. Count that fraction on the next serial-owned real replay before paying for a new proof. If uncommon, reject. If common, compare projection-only, equal-current projection skip, local-only same-cell update and base override strategy with A/A, sparse and broad queries, 4/8 workers, sampled RSS/PSS separately from postings, and no extra CI until the writer gate is settled. Also test invalid/forged identities at the checked staging boundary, inactive/absent IDs, overflow-to-regular transitions, inclusive boundaries, exact-base restore, no-cache and cache-pressure read costs. This focused replay does not establish retained historical root correctness or browser behavior for the new candidate.
+
+Main rechecked 84ad23a76ee197f45cbc7316017f28b5bbe93d6c; #99/#100 still draft, exact-head CI/docs successful and independent approval/publication holds unchanged. #96 untouched. All nine workflow triggers rechecked at query branch head, no match for this Markdown-only update. No production changes, new PR, CI, merge, deployment, or publication.
