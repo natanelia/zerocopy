@@ -16,7 +16,7 @@ The candidate repeats the importer's schema, metadata, offset, validity, and coo
 
 ## Important compatibility constraint
 
-Borrowing offsets and validity changes aliasing: mutating the source Arrow metadata buffers after import changes the borrowed result, whereas the current importer returns detached normalized metadata arrays. The proof includes a test that demonstrates this difference. This is safe only under an explicit read-only source-buffer lifetime contract (or a future explicit opt-in); the current `copy: false` comment primarily describes shared coordinate borrowing. Do not port the candidate as a default behavior without resolving that API contract.
+Borrowing offsets and validity changes aliasing: mutating the source Arrow metadata buffers after import changes the borrowed result, whereas the current importer returns detached normalized metadata arrays. The proof includes a test that demonstrates this difference. This is safe only under an explicit read-only source-buffer lifetime contract (or a future explicit opt-in). The current public `docs/geometry.md` also explicitly says the importer rebuilds row offsets and the validity bitmap for each batch, so making these buffers borrowed by default would change a documented behavior, not just an internal detail. Do not port the candidate as a default behavior without resolving that API contract.
 
 ## Workload and measurements
 
