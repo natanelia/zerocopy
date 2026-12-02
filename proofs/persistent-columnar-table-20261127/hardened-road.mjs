@@ -281,7 +281,7 @@ if(!isMainThread){
         if(step===0)coldMs=buildMs+seedMs+spawnMs+end-tick;
         if(broad&&!changed.length)queryOnlyMs+=end-tick;
         const verifiedStart=performance.now();apply(oracle,batch);
-        for(let j=0;j<2;j++){
+        for(let j=0;j<replies.length;j++){
           const r=replies[j],q=queries[j];assert.equal(r.step,step);
           assert.equal(r.membershipUpdates,step===0||metadataOnly?0:changed.length);
           assert.deepEqual({visible:r.visible,points:r.points,full:r.full},resultFromOracle(oracle,q.q,q.ids,q.target));
