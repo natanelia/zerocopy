@@ -38,8 +38,8 @@ The fixture is the pinned US Census Bureau 2025 TIGER/Line Los Angeles County ro
 
 | Browser / readers | Cold app median, shared → copy | First actionable median | Second publication median | Broad query median | Sampled process-tree PSS median |
 |---|---:|---:|---:|---:|---:|
-| Chromium / 4 | 631 → 774 ms | 94 → 216 ms | 66 → 185 ms | 228 → 221 ms | 434 → 868 MiB |
-| Chromium / 8 | 619 → 831 ms | 162 → 376 ms | 98 → 338 ms | 356 → 379 ms | 528 → 1,373 MiB |
+| Chromium / 4 | 631 → 774 ms | 94 → 216 ms | 66 → 185 ms | 228 → 221 ms | 424 → 847 MiB |
+| Chromium / 8 | 619 → 831 ms | 162 → 376 ms | 98 → 338 ms | 356 → 379 ms | 529 → 1,404 MiB |
 | Firefox / 4 | 701 → 811 ms | 127 → 243 ms | 47 → 168 ms | 192 → 183 ms | 733 → 1,339 MiB |
 | Firefox / 8 | 693 → 888 ms | 209 → 399 ms | 91 → 299 ms | 206 → 212 ms | 879 → 2,139 MiB |
 
