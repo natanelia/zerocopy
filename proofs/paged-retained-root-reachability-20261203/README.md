@@ -35,7 +35,7 @@ The script uses the existing proof-only table-paged-runs.mjs unchanged. It does 
 
 With the pinned fixture in road-input/:
 
-    node --test proofs/paged-retained-root-reachability-20261203/accounting.test.mjs
+    bun run test -- proofs/paged-retained-root-reachability-20261203/accounting.test.mjs
     node proofs/paged-retained-root-reachability-20261203/accounting.mjs reachability-results.json 10000 100000
 
 The bounded workflow uses Node 22.23.5, read-only repository/artifact permissions, the already-published fixture artifact, and no secrets. It does not build WASM, publish Pages, deploy, or release packages.
