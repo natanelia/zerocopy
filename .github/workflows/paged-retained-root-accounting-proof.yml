@@ -1,0 +1,67 @@
+name: Paged retained-root accounting (isolated proof)
+on:
+  push:
+    branches:
+      - proof/paged-retained-root-accounting-ci-20261204
+    paths:
+      - .github/workflows/paged-retained-root-accounting-proof.yml
+      - proofs/paged-retained-root-reachability-20261203/**
+permissions:
+  contents: read
+  actions: read
+jobs:
+  accounting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Enforce isolated source inventory and pinned inputs
+        run: |
+          set -euo pipefail
+          base=84ad23a76ee197f45cbc7316017f28b5bbe93d6c
+          test "$(git rev-parse "$base")" = "$base"
+          test "$(git merge-base "$base" HEAD)" = "$base"
+          changed="$(git diff --name-only "$base...HEAD")"
+          unexpected="$(printf '%s\n' "$changed" | grep -Ev '^proofs/paged-retained-root-reachability-20261203/|^\.github/workflows/paged-retained-root-accounting-proof\.yml$' || true)"
+          if [ -n "$unexpected" ]; then
+            printf 'Unexpected files outside isolated accounting proof:\n%s\n' "$unexpected"
+            exit 1
+          fi
+          test "$(git rev-parse HEAD:proofs/paged-retained-root-reachability-20261203/accounting.mjs)" = 5fc29357af2d24685de515a2ad0f1a2a9ede5e88
+          test "$(git rev-parse HEAD:proofs/paged-retained-root-reachability-20261203/accounting.test.mjs)" = 8507eb074f11bcc4268489bdfcd08d6d61014f3a
+          test "$(git rev-parse HEAD:proofs/paged-retained-root-reachability-20261203/table-paged-runs.mjs)" = c5de6bddaf3923f3f0772c524b62bbeb46389e2a
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - run: bun install
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-road-input-46334916503
+          run-id: 46334916503
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify pinned public road fixtures
+        run: |
+          set -euo pipefail
+          cd road-input
+          sha256sum -c <<'HASHES'
+          ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24  roads-10000.json
+          f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7  roads-100000.json
+          HASHES
+      - name: Run accounting unit test with the repository Vitest runner
+        run: bun run test -- proofs/paged-retained-root-reachability-20261203/accounting.test.mjs
+      - name: Account real-road retained roots
+        run: node proofs/paged-retained-root-reachability-20261203/accounting.mjs paged-reachability-results.json 10000 100000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paged-retained-root-reachability-${{ github.run_id }}
+          path: paged-reachability-results.json
+          retention-days: 30
+          if-no-files-found: warn
