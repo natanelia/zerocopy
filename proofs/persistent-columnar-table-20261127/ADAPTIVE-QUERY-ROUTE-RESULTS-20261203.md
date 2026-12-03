@@ -143,3 +143,63 @@ At 100k, initial used-prefix allocation was 8.93–8.94 MB for the table versus 
 A separate attempted browser job, [run 46947412101](https://github.com/natanelia/zerocopy/actions/runs/46947412101), failed in its preflight allowlist before installing browsers or measuring anything. Its diff included another lane's `.github/workflows/columnar-hardened-inventory-proof.yml`; the guard's escaped-dot pattern rejected the workflow path. There are no browser artifacts or performance results from that run. Do not modify that shared branch here; in any case, the paged-table Node gate did not clear.
 
 This is Node 22.23.5/Linux x64 evidence for a fixed six-scalar road fixture, not a browser/Bun, variable-length geometry, customer-trace or released-library qualification. No production files, API, codec, wire format, PR state, merge, publication or release changed.
+
+
+## Follow-up candidate: six-browser artifact analysis — Dec 3 SGT
+
+The previously missing artifact-level analysis is now complete for [run 46933494716](https://github.com/natanelia/zerocopy/actions/runs/46933494716), candidate head `6aa14f412252e3a9e9185cd678da00a05435c584`. I downloaded and inspected all six raw ZIP artifacts (Chromium/Firefox × 1k/10k/100k). All six jobs passed; each report contains six measured rounds plus one excluded warmup for each of six arms. Across the matrix, all 216 measured arm records passed the report's correctness flag and retained-snapshot checks. The input is the pinned 2025 TIGER/Line Los Angeles road fixture, with four actual browser workers and the same binary-ingested columnar snapshot/grid for fixed indexed-noinsert, fixed blockscan, adaptive routing and independent A/A controls.
+
+The candidate code is the unbounded-cell follow-up: when `index.keys(query) === null`, select block scan; finite-cell queries retain the conservative row-count threshold. The branch's earlier result text incorrectly still says this candidate was not browser-qualified. This section supersedes that stale status.
+
+### Complete 88-command replay
+
+Median milliseconds per trial. Paired ratio is the median of six same-round adaptive/fixed-blockscan ratios; wins count rounds in which adaptive was faster.
+
+| Browser / rows | Fixed block scan | Adaptive | Paired adaptive / block scan |
+|---|---:|---:|---:|
+| Chromium / 1k | 151.96 | 155.14 | 1.031 (2/6 wins) |
+| Firefox / 1k | 179.53 | 177.26 | 0.979 (4/6) |
+| Chromium / 10k | 311.56 | 320.11 | 1.012 (2/6) |
+| Firefox / 10k | 229.24 | 229.53 | 0.988 (4/6) |
+| Chromium / 100k | 418.48 | 414.22 | 0.991 (5/6) |
+| Firefox / 100k | 856.86 | 872.84 | 1.012 (2/6) |
+
+The full-trace results are effectively tied with fixed block scan, with small mixed differences. They do not establish an adaptive end-to-end win.
+
+### Wide and full-extent query commands
+
+Sum of the three wide/full-extent command wall times per trial; median of six trials. Paired ratio uses the same round pairing.
+
+| Browser / rows | Fixed block scan | Adaptive | Paired adaptive / block scan |
+|---|---:|---:|---:|
+| Chromium / 1k | 14.13 | 17.63 | 1.290 (0/6 wins) |
+| Firefox / 1k | 14.31 | 14.62 | 0.963 (4/6) |
+| Chromium / 10k | 76.88 | 87.51 | 1.083 (1/6) |
+| Firefox / 10k | 57.05 | 57.54 | 1.010 (2/6) |
+| Chromium / 100k | 262.67 | 256.89 | 0.998 (3/6) |
+| Firefox / 100k | 575.50 | 587.87 | 1.016 (2/6) |
+
+At 100k the adaptive broad-query result is essentially tied with fixed block scan in both engines. At smaller sizes it is slower in Chromium. The unbounded full-extent queries correctly select block scan for all four readers; finite-cell wide queries can still choose either route based on the estimate. The strategy distinction is verified, but it has not produced a consistent latency benefit over simply using block scan for the mixed replay.
+
+### Tail and memory controls
+
+For the per-trial p95 of the slowest reader's round-trip across viewport commands, adaptive/fixed-blockscan paired median ratios were:
+
+| Browser / rows | Paired p95 ratio | Adaptive wins |
+|---|---:|---:|
+| Chromium / 1k | 0.918 | 6/6 |
+| Firefox / 1k | 0.968 | 4/6 |
+| Chromium / 10k | 1.013 | 3/6 |
+| Firefox / 10k | 0.989 | 3/6 |
+| Chromium / 100k | 1.117 | 1/6 |
+| Firefox / 100k | 0.950 | 4/6 |
+
+This is a negative control for the route because viewport commands do not use the adaptive dense route. There is no consistent tail improvement, and Chromium/100k is a warning rather than a win.
+
+The recorded active-edit PSS medians are **descendant-process PSS only**, not whole process-tree or application PSS. The shared sampler excludes its Node harness/owner PID (see the audit comment in #99); therefore these values must not be used to claim an application-memory change. Arena used-prefix bytes are identical among routing arms because the experiment changes query selection, not storage layout. No memory reduction is established.
+
+### Decision and next step
+
+The browser execution gate is cleared for this exact proof head, and the raw artifacts are now analyzed. The special unbounded-cell rule is correct and routes full-extent queries to block scan, but fixed block scan remains the strongest simple baseline for this simulated mixed replay. The adaptive policy does not meet its own whole-trace, broad-query and viewport-tail decision gates. **Do not promote the threshold policy or create a production PR from this result.**
+
+The useful follow-up is not another threshold tweak. If a real workload justifies it, measure a distinct finite-cell selectivity model that includes post-spatial predicates (such as reviewed-only and minimum-speed) and query result cardinality, while retaining the full ordered-result oracle and A/A controls. Until then, prefer the simpler fixed strategy. This six-job run already supplies the needed browser evidence; do not rerun it.
