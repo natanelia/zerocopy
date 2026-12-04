@@ -115,6 +115,7 @@ export function startTreeSampler(interval = 100) {
         failures: result.failures,
         pssKiB: result.pssKiB,
         missingRoot: result.missingRoot,
+        rootObserved: !result.missingRoot,
       });
     } catch (error) {
       samples.push({
@@ -157,7 +158,7 @@ export function startTreeSampler(interval = 100) {
     return {
       intervalMs: interval,
       rootPid: process.pid,
-      includesRoot: complete.length > 0,
+      includesRoot: samples.some(sample => sample.rootObserved),
       sampleCount: samples.length,
       completeSamples: complete.length,
       incompleteSamples: samples.length - complete.length,
