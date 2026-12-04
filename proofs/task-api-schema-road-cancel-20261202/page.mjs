@@ -6,7 +6,7 @@ import {
   get,
   payload,
   size,
-} from '../persistent-columnar-table-20261127/schema-lane-runtime.mjs';
+} from './schema-cancellation-runtime.mjs';
 import { mixedMatches, validateMixed, digest as digestSnapshot } from '../persistent-columnar-table-20261127/lane-fixture.mjs';
 import { decodeRoads } from '../persistent-columnar-table-20261127/road-binary-input.mjs';
 
