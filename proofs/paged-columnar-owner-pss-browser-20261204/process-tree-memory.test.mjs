@@ -62,7 +62,7 @@ test('missing owner makes the sample incomplete instead of measuring descendants
   });
   assert.equal(result.missingRoot, true);
   assert.equal(result.pssKiB, null);
-  assert.deepEqual(result.failures, [{category: 'owner-not-in-process-table'}]);
+  assert.deepEqual(result.failures, [{pid: 999, category: 'owner-not-in-process-table', code: null}]);
 });
 
 test('handles cycles and duplicate parent references without double counting', () => {
