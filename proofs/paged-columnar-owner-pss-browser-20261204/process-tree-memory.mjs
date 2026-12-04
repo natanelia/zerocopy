@@ -76,7 +76,7 @@ export async function sampleProcessTree({rootPid = process.pid, processTable, re
 
 function readPssKiB(pid) {
   return readFile('/proc/' + pid + '/smaps_rollup', 'utf8').then(content => {
-    const match = /^Pss:\\s+(\\d+) kB$/m.exec(content);
+    const match = /^Pss:\s+(\d+) kB$/m.exec(content);
     if (!match) {
       const error = new Error('PSS field unavailable');
       error.code = 'PSS_PARSE_ERROR';
