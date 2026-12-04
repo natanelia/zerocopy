@@ -16,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -23,8 +24,9 @@ jobs:
       - name: Verify isolated proof inventory
         run: |
           set -euo pipefail
-          test "$(git rev-parse origin/main 2>/dev/null || git rev-parse HEAD^)" = "$(git rev-parse HEAD^)"
-          changed="$(git diff --name-only HEAD^...HEAD)"
+          git fetch --no-tags origin main
+          test "$(git rev-parse origin/main)" = 84ad23a76ee197f45cbc7316017f28b5bbe93d6c
+          changed="$(git diff --name-only origin/main...HEAD)"
           unexpected="$(printf '%s\n' "$changed" | grep -Ev '^(proofs/owner-inclusive-pss-20261204/|\.github/workflows/owner-inclusive-pss-proof\.yml$)' || true)"
           if [ -n "$unexpected" ]; then
             printf 'Unexpected paths:\n%s\n' "$unexpected"
