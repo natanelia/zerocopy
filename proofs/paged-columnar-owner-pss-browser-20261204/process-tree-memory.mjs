@@ -43,7 +43,7 @@ export function collectProcessTree(rootPid, processes) {
 }
 
 function failureCategory(error) {
-  if (error?.code === 'ENOENT') return 'process-exited-or-missing';
+  if (error?.code === 'ENOENT' || error?.code === 'ESRCH') return 'process-exited-or-missing';
   if (error?.code === 'EACCES' || error?.code === 'EPERM') return 'inaccessible';
   if (error?.code === 'ERR_INVALID_ARG_TYPE') return 'invalid-read';
   if (error?.code === 'PSS_PARSE_ERROR') return 'pss-parse-error';
