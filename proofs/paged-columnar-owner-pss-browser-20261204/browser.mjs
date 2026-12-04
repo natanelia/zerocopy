@@ -161,7 +161,7 @@ async function runTrial(arm, round, warmup) {
       intervalMs: memory.intervalMs,
       completeSamples: memory.completeSamples,
       incompleteSamples: memory.incompleteSamples,
-      peakSampledPssKiB: memory.peakSampledPssKiB,
+      peakSampledPssKiB: memory.peakSampledProcessTreePssKiB,
     },
   };
 }
