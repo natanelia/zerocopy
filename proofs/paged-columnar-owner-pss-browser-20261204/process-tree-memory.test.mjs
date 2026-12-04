@@ -33,12 +33,12 @@ test('classifies exited and inaccessible processes without imputing zero', async
     rootPid: 100,
     processTable: table,
     readPss: async pid => {
-      if (pid === 110) {
+      if (pid === 110 || pid === 111) {
         const error = new Error('process exited');
-        error.code = 'ENOENT';
+        error.code = pid === 110 ? 'ESRCH' : 'ENOENT';
         throw error;
       }
-      if (pid === 111) {
+      if (pid === 100) {
         const error = new Error('permission denied');
         error.code = 'EACCES';
         throw error;
@@ -46,11 +46,12 @@ test('classifies exited and inaccessible processes without imputing zero', async
       return 10;
     },
   });
-  assert.equal(result.missing, 2);
+  assert.equal(result.missing, 3);
   assert.equal(result.pssKiB, null);
   assert.deepEqual(result.failures, [
-    {pid: 110, category: 'process-exited-or-missing', code: 'ENOENT'},
-    {pid: 111, category: 'inaccessible', code: 'EACCES'},
+    {pid: 100, category: 'inaccessible', code: 'EACCES'},
+    {pid: 110, category: 'process-exited-or-missing', code: 'ESRCH'},
+    {pid: 111, category: 'process-exited-or-missing', code: 'ENOENT'},
   ]);
 });
 
