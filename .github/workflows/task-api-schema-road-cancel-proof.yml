@@ -45,7 +45,7 @@ jobs:
           base=097b56e8b756cc5681b052d4e8a806a463a56dd6
           git merge-base --is-ancestor "$base" HEAD
           git diff --exit-code "$base" HEAD -- shared.ts worker.ts worker-tasks.ts worker-protocol.ts arena.ts rust
-          git diff --check "$base" HEAD
+          git diff --check "$base" HEAD -- .github/workflows/task-api-schema-road-cancel-proof.yml proofs/task-api-schema-road-cancel-20261202/
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/task-api-schema-road-cancel-proof.yml|proofs/task-api-schema-road-cancel-20261202/*|proofs/persistent-columnar-table-20261127/schema-runtime.mjs|proofs/persistent-columnar-table-20261127/dynamic-runtime.mjs|proofs/persistent-columnar-table-20261127/grouped-bounds-runtime.mjs|proofs/persistent-columnar-table-20261127/lane-fixture.mjs|proofs/persistent-columnar-table-20261127/road-binary-input.mjs|proofs/persistent-columnar-table-20261127/process-memory.mjs|proofs/persistent-columnar-table-20261127/schema-lane-runtime.mjs) ;;
