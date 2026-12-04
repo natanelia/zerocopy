@@ -13,7 +13,7 @@ const table = [
 test('includes the owner and every descendant, but excludes the ps sampler', async () => {
   const processes = parseProcessTable(table);
   const tree = collectProcessTree(100, processes);
-  assert.deepEqual(tree, {pids: [100, 110, 120 === -1 ? 120 : 111], complete: true, missingRoot: false});
+  assert.deepEqual(tree, {pids: [100, 110, 111], complete: true, missingRoot: false});
   const read = new Map([[100, 10], [110, 20], [111, 30]]);
   const result = await sampleProcessTree({
     rootPid: 100,
