@@ -26,7 +26,7 @@ export function edit(mode, root, batch) {
   if (mode !== 'schema-mixed-packed-column-bulk-direct-row-occupancy32-fieldwise-proof') {
     throw new Error('unsupported cancellation proof mode');
   }
-  return table.edit(root, batch, true, undefined, false, false);
+  return table.edit(root, batch, true, undefined, true, false);
 }
 
 export function get(mode, root, id) {
