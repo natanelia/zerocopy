@@ -167,6 +167,16 @@ async function runTrial(arm, round, warmup) {
       incompleteByReason: memory.incompleteByReason,
       sampleDurationMs: memory.sampleDurationMs,
       peakSampledPssKiB: memory.peakSampledProcessTreePssKiB,
+      incompleteSampleDetails: memory.samples
+        .filter(sample => sample.pssKiB === null)
+        .map(sample => ({
+          elapsedMs: sample.elapsedMs,
+          wallStartMs: sample.wallStartMs,
+          wallEndMs: sample.wallEndMs,
+          durationMs: sample.durationMs,
+          processCount: sample.processes,
+          failures: sample.failures,
+        })),
     },
   };
 }
