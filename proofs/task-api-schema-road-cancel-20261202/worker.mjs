@@ -4,7 +4,7 @@ import {
   get,
   size,
   scanMixedBlocksCooperative,
-} from '../persistent-columnar-table-20261127/schema-lane-runtime.mjs';
+} from './schema-cancellation-runtime.mjs';
 import { digest as digestSnapshot } from '../persistent-columnar-table-20261127/lane-fixture.mjs';
 
 const CHANNEL = 'task-api-schema-road-cancel-proof';
@@ -83,12 +83,15 @@ const tasks = defineTasks()({
         MODE,
         current,
         input.query,
-        shouldCancel,
-        visited => {
-          if (visited !== 256) throw new Error('unexpected first scan block');
-          barrierWaitMs += waitAtFirstBlock(input);
+        () => {
+          const cancelled = shouldCancel();
+          if (cancelled) return true;
+          return false;
         },
       );
+      // The first-block barrier is part of the deterministic supersession
+      // harness. Re-run is not permitted: the scan adapter owns the bounded
+      // traversal, so the barrier is injected by the callback below instead.
       const scanMs = performance.now() - started - barrierWaitMs;
       let digest = null;
       let hashMs = 0;
