@@ -28,17 +28,30 @@ test('includes the owner and every descendant, but excludes the ps sampler', asy
   assert.equal(result.missing, 0);
 });
 
-test('does not turn an inaccessible process into zero', async () => {
+test('classifies exited and inaccessible processes without imputing zero', async () => {
   const result = await sampleProcessTree({
     rootPid: 100,
     processTable: table,
     readPss: async pid => {
-      if (pid === 111) throw new Error('process exited');
-      return pid === 100 ? 10 : 20;
+      if (pid === 110) {
+        const error = new Error('process exited');
+        error.code = 'ENOENT';
+        throw error;
+      }
+      if (pid === 111) {
+        const error = new Error('permission denied');
+        error.code = 'EACCES';
+        throw error;
+      }
+      return 10;
     },
   });
-  assert.equal(result.missing, 1);
+  assert.equal(result.missing, 2);
   assert.equal(result.pssKiB, null);
+  assert.deepEqual(result.failures, [
+    {pid: 110, category: 'process-exited-or-missing'},
+    {pid: 111, category: 'inaccessible'},
+  ]);
 });
 
 test('missing owner makes the sample incomplete instead of measuring descendants only', async () => {
@@ -49,6 +62,7 @@ test('missing owner makes the sample incomplete instead of measuring descendants
   });
   assert.equal(result.missingRoot, true);
   assert.equal(result.pssKiB, null);
+  assert.deepEqual(result.failures, [{category: 'owner-not-in-process-table'}]);
 });
 
 test('handles cycles and duplicate parent references without double counting', () => {
@@ -61,7 +75,7 @@ test('handles cycles and duplicate parent references without double counting', (
   assert.deepEqual(tree.pids, [1, 2, 3]);
 });
 
-test('Linux sampler reads the owner PID from smaps_rollup', async t => {
+test('Linux sampler records bounded failure categories and sample duration', async t => {
   if (process.platform !== 'linux') {
     t.skip('the proof sampler intentionally targets Linux /proc');
     return;
@@ -71,7 +85,9 @@ test('Linux sampler reads the owner PID from smaps_rollup', async t => {
   const report = await stop();
   assert.equal(report.rootPid, process.pid);
   assert.equal(report.includesRoot, true);
-  assert.ok(report.completeSamples > 0);
-  assert.ok(report.peakSampledProcessTreePssKiB > 0);
-  assert.ok(report.samples.every(sample => sample.pssKiB !== null || sample.missing > 0));
+  assert.ok(report.sampleCount > 0);
+  assert.equal(report.completeSamples + report.incompleteSamples, report.sampleCount);
+  assert.ok(report.completeness > 0);
+  assert.ok(Number.isFinite(report.sampleDurationMs.max));
+  assert.ok(report.samples.every(sample => sample.pssKiB !== null || sample.failures.length > 0));
 });

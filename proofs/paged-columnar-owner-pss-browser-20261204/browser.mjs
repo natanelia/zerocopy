@@ -93,12 +93,13 @@ const report = {
     ],
     perReader: 'two spatial aggregate queries and 128 deterministic point reads per publication',
     retention: 'all seven roots retained and SHA-256 checked against an independent typed-array oracle',
-    memory: 'sampled whole process-tree PSS, plus owner arena allocation-prefix/capacity counters',
+    memory: 'sampled owner-inclusive process-tree PSS with per-sample failure categories and sampler timing, plus owner arena allocation-prefix/capacity counters',
     limitations: [
       'Trusted read-only DedicatedWorkers; the shared WebAssembly.Memory remains physically writable.',
       'No renderer, frame-time or physical GPU measurement.',
       'PSS is sampled owner-inclusive process-tree attribution, not exact peak or production-only memory.',
       'Six paired rounds; p95 across correlated publication samples is descriptive, not a stable tail guarantee.',
+      'Incomplete PSS samples remain missing; reason counts are diagnostic and are not used to impute or filter paired trials.',
     ],
   },
 };
@@ -159,8 +160,12 @@ async function runTrial(arm, round, warmup) {
     ...value,
     memory: {
       intervalMs: memory.intervalMs,
+      sampleCount: memory.sampleCount,
       completeSamples: memory.completeSamples,
       incompleteSamples: memory.incompleteSamples,
+      completeness: memory.completeness,
+      incompleteByReason: memory.incompleteByReason,
+      sampleDurationMs: memory.sampleDurationMs,
       peakSampledPssKiB: memory.peakSampledProcessTreePssKiB,
     },
   };
@@ -179,8 +184,20 @@ function summarizeArm(rows, arm) {
   const pss = trials.map(row => row.memory.peakSampledPssKiB).filter(Number.isFinite);
   const arenaUsed = trials.map(row => row.finalArena.usedBytes);
   const arenaCapacity = trials.map(row => row.finalArena.capacityBytes);
+  const incompleteByReason = {};
+  for (const trial of trials) {
+    for (const [reason, count] of Object.entries(trial.memory.incompleteByReason)) {
+      incompleteByReason[reason] = (incompleteByReason[reason] ?? 0) + count;
+    }
+  }
   return {
     trialCount: trials.length,
+    pssSampleCount: trials.reduce((sum, trial) => sum + trial.memory.sampleCount, 0),
+    pssCompleteSamples: trials.reduce((sum, trial) => sum + trial.memory.completeSamples, 0),
+    pssIncompleteSamples: trials.reduce((sum, trial) => sum + trial.memory.incompleteSamples, 0),
+    pssCompleteness: stats(trials.map(trial => trial.memory.completeness)),
+    pssIncompleteByReason: incompleteByReason,
+    pssSamplerDurationMs: stats(trials.map(trial => trial.memory.sampleDurationMs.max).filter(Number.isFinite)),
     firstReaderActionableMs: stats(firstActionable),
     allReadersFirstActionableMs: stats(allReaders),
     workerReadyMs: stats(workerReady),
@@ -196,7 +213,6 @@ function summarizeArm(rows, arm) {
 }
 
 try {
-  // One excluded warmup per arm. Measured pair order alternates to limit drift.
   for (const arm of ['shared', 'paged']) {
     const result = await runTrial(arm, -1, true);
     report.rows.push(result);

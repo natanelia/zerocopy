@@ -42,29 +42,45 @@ export function collectProcessTree(rootPid, processes) {
   return {pids: [rootPid, ...pids], complete: true, missingRoot: false};
 }
 
+function failureCategory(error) {
+  if (error?.code === 'ENOENT') return 'process-exited-or-missing';
+  if (error?.code === 'EACCES' || error?.code === 'EPERM') return 'inaccessible';
+  if (error?.code === 'ERR_INVALID_ARG_TYPE') return 'invalid-read';
+  return 'read-error';
+}
+
 export async function sampleProcessTree({rootPid = process.pid, processTable, readPss}) {
   const tree = collectProcessTree(rootPid, parseProcessTable(processTable));
-  if (!tree.complete) return {...tree, missing: 1, pssKiB: null};
+  if (!tree.complete) {
+    return {...tree, missing: 1, failures: [{category: 'owner-not-in-process-table'}], pssKiB: null};
+  }
   const values = await Promise.all(tree.pids.map(async pid => {
     try {
       const value = await readPss(pid);
-      return Number.isFinite(value) && value >= 0 ? value : null;
-    } catch {
-      return null;
+      return Number.isFinite(value) && value >= 0
+        ? {pid, value}
+        : {pid, category: 'invalid-pss-value'};
+    } catch (error) {
+      return {pid, category: failureCategory(error)};
     }
   }));
-  const missing = values.filter(value => value === null).length;
+  const failures = values.filter(value => value.category).map(({pid, category}) => ({pid, category}));
   return {
     ...tree,
-    missing,
-    pssKiB: missing === 0 ? values.reduce((sum, value) => sum + value, 0) : null,
+    missing: failures.length,
+    failures,
+    pssKiB: failures.length === 0 ? values.reduce((sum, value) => sum + value.value, 0) : null,
   };
 }
 
 function readPssKiB(pid) {
   return readFile('/proc/' + pid + '/smaps_rollup', 'utf8').then(content => {
-    const match = /^Pss:\s+(\d+) kB$/m.exec(content);
-    if (!match) throw new Error('PSS unavailable for pid ' + pid);
+    const match = /^Pss:\\s+(\\d+) kB$/m.exec(content);
+    if (!match) {
+      const error = new Error('PSS field unavailable');
+      error.code = 'PSS_PARSE_ERROR';
+      throw error;
+    }
     return Number(match[1]);
   });
 }
@@ -80,6 +96,7 @@ export function startTreeSampler(interval = 100) {
   async function sample() {
     const elapsedMs = performance.now() - start;
     const wallStartMs = Date.now();
+    const sampleStart = performance.now();
     try {
       const {stdout} = await exec('ps', ['-eo', 'pid=,ppid=,comm=']);
       const result = await sampleProcessTree({
@@ -91,13 +108,25 @@ export function startTreeSampler(interval = 100) {
         elapsedMs,
         wallStartMs,
         wallEndMs: Date.now(),
+        durationMs: performance.now() - sampleStart,
         processes: result.pids.length,
         missing: result.missing,
+        failures: result.failures,
         pssKiB: result.pssKiB,
         missingRoot: result.missingRoot,
       });
     } catch (error) {
-      samples.push({elapsedMs, wallStartMs, wallEndMs: Date.now(), processes: 0, missing: null, pssKiB: null, error: String(error)});
+      samples.push({
+        elapsedMs,
+        wallStartMs,
+        wallEndMs: Date.now(),
+        durationMs: performance.now() - sampleStart,
+        processes: 0,
+        missing: null,
+        failures: [{category: 'process-table-error'}],
+        pssKiB: null,
+        error: String(error),
+      });
     }
   }
 
@@ -113,12 +142,25 @@ export function startTreeSampler(interval = 100) {
     clearTimeout(timer);
     await pending;
     const complete = samples.filter(sample => sample.pssKiB !== null);
+    const incompleteByReason = {};
+    for (const sample of samples) {
+      for (const failure of sample.failures ?? []) {
+        incompleteByReason[failure.category] = (incompleteByReason[failure.category] ?? 0) + 1;
+      }
+    }
     return {
       intervalMs: interval,
       rootPid: process.pid,
       includesRoot: complete.length > 0,
+      sampleCount: samples.length,
       completeSamples: complete.length,
       incompleteSamples: samples.length - complete.length,
+      completeness: samples.length ? complete.length / samples.length : 0,
+      incompleteByReason,
+      sampleDurationMs: {
+        median: complete.length ? [...samples].sort((a, b) => a.durationMs - b.durationMs)[Math.floor(samples.length / 2)]?.durationMs ?? null : null,
+        max: samples.length ? Math.max(...samples.map(sample => sample.durationMs)) : null,
+      },
       peakSampledProcessTreePssKiB: complete.length ? Math.max(...complete.map(sample => sample.pssKiB)) : null,
       samples,
     };

@@ -1,121 +1,37 @@
-# zerocopy: Zero-copy immutable collections for JavaScript and TypeScript
+# Owner-inclusive PSS browser requalification — 4 December 2026
 
-## Share your data. Not copies.
+**Proof only.** This is an isolated remeasurement of the existing four-browser real-road qualification. It does not change the shared browser harness, storage implementation, worker protocol, or PR #99.
 
-**[natanelia/zerocopy](https://github.com/natanelia/zerocopy) provides shared, immutable collections for JavaScript and TypeScript.** Let your UI and workers read the same collection storage, without cloning the dataset for each worker.
+## Why a separate run
 
-zerocopy uses SharedArrayBuffer and WebAssembly to share persistent maps, lists, and sets across Web Workers and Node.js worker threads. Each thread reads locally; updates create immutable snapshots.
+The earlier browser runner imported `proofs/persistent-columnar-table-20261127/process-memory.mjs`. Its process-tree traversal seeded the visited set with the Node owner PID but summed only descendants. The separately qualified helper in `proofs/owner-inclusive-pss-20261204/process-tree-memory.mjs` includes the owner and all reachable descendants and rejects incomplete samples rather than treating missing processes as zero.
 
-**[Documentation website](https://natanelia.github.io/zerocopy/)** · [Online quickstart](https://natanelia.github.io/zerocopy/docs/getting-started/) · [Live comparison](https://natanelia.github.io/zerocopy/compare/)
+This branch copies that independently tested helper and the existing browser runner into a new path. The only runner change is the sampler import and a clarification of the PSS metric label. The existing page and worker modules are reused byte-for-byte from the pinned browser proof base.
 
-Install the [npm package](https://www.npmjs.com/package/zerocopy):
+## Workload
 
-```sh
-npm install zerocopy
-```
+- Pinned 2025 TIGER/Line Los Angeles County fixture, 100,000 rows.
+- Existing SharedList control versus 256-row paged ColumnTable.
+- Chromium and Firefox, four and eight actual DedicatedWorkers.
+- One warmup per arm and six paired alternating trials per configuration.
+- Six sequential revisions, two spatial aggregate queries and 128 deterministic point reads per reader and revision.
+- All seven retained roots verified by SHA-256 against the independent typed-array oracle; negative session/root/version checks retained.
+- Cold browser launch, first-reader actionable result, all-reader readiness, repeated publication, arena allocation and sampled PSS recorded separately.
 
-Connect a worker. Read locally. Keep working.
+## Memory definition
 
-<!-- example: readme-sharing-preview -->
-```ts
-// Main thread
-await state.connect(worker);
+The PSS sampler root is the Node browser harness. Each sample sums the Node owner and every reachable descendant, including browser processes, from Linux `/proc/<pid>/smaps_rollup`. The short-lived `ps` sampler is excluded. If any process in a sample is inaccessible or has exited, that sample is incomplete and contributes no PSS value.
 
-// Inside the worker
-const shared = await connectSharedSession<Model>();
-const event = shared.current.events.get(42);
-```
+`peakSampledProcessTreePssKiB` is the maximum complete sampled sum at a 100 ms interval. It is **not** exact peak RSS/PSS, a guarantee of capturing short-lived peaks, or production-only browser memory. The owner is intentionally included. Historical descendant-only PSS values from the old harness are not directly comparable.
 
-That `.get()` is a synchronous local read—not a task, message, or RPC. This is the API after setup; the [quickstart](docs/getting-started.md) has the complete files.
+Arena used-prefix and capacity counters remain separate from PSS. No renderer, frame-time, or physical GPU measurement is made. Worker access is trusted/read-only by API; shared WebAssembly memory is physically writable.
 
-**[Get started](docs/getting-started.md)** · [Browse the collections](docs/api.md) · [See the benchmarks](docs/benchmarks.md)
+## Reproduction
 
-## More work. Less data movement.
+The workflow pins main to `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`, checks the proof delta against the original browser proof base `34131370cf92bc8ed30e21efeb14c76d2201b7bf`, verifies the public fixture SHA-256, runs the sampler contract tests, builds the existing WASM/browser package, and executes the four engine/reader configurations.
 
-Moving a calculation to a worker should not require sending another full copy of your dataset. With zerocopy, workers read shared collection storage through familiar maps, lists, and sets.
+No secrets, write permissions, publication, deployment, or repository settings are used. Artifacts retain raw per-trial JSON, including complete and incomplete PSS sample counts.
 
-**Share the data, not a request for every value.** Connect your workers once. Read as often as needed on each thread. Sessions publish new snapshots when the owner updates its state.
+## Decision gate
 
-**Keep editing while workers read.** Updates create new immutable versions. A worker can finish a calculation using an earlier snapshot while the UI moves on to the next one.
-
-**Keep your existing stack.** Use your own workers and message channels. Connect an existing store. Add typed tasks or a worker pool only when you need scheduling.
-
-Built for applications where several threads need the same large, changing dataset. Not tied to one domain.
-
-## What could you build?
-
-| Application | Share the input with… |
-| --- | --- |
-| Log and trace explorers | Search, timeline, and summary workers while new events arrive. |
-| Document and design editors | Layout, validation, and export without stopping edits. |
-| Large tables and dashboards | Independent filters, grouped summaries, and charts. |
-| Large product catalogs | Facets, search, and availability calculations. |
-| Graphs and developer tools | Traversal, layout, and dependency analysis. |
-| Simulation tools | Analysis and visualization of published world snapshots. |
-
-[Compare use cases and alternatives](docs/use-cases.md). These are application patterns, not claimed customer deployments.
-
-### See the pattern in action
-
-The **[live product catalog](website/README.md#product-catalog-comparison)** stores product records in a string-keyed SharedMap of objects. Lookup and validation workers read selected IDs. Replace 100 records, then read the retained initial revision to see the earlier values.
-
-[Read the catalog design](website/content/catalog.md), [compare four implementations](website/README.md#product-catalog-comparison), or [run the worker benchmark](website/README.md#catalog-benchmark). The [SharedMap memory report](docs/feature-map-memory.md) keeps heap, arena use, backing capacity and RSS separate. The [earlier SharedList example](website/content/log-explorer.md) and its recordings remain historical references.
-
-## New version. Same simple API.
-
-A collection works on its own. No state holder or task system is required.
-
-<!-- example: map-snapshots -->
-```ts
-import { SharedList } from 'zerocopy';
-
-const before = new SharedList('string').push('Request completed');
-const after = before.push('Upstream timeout');
-
-before.size; // 1 — an earlier investigation keeps its input.
-after.size;  // 2 — the live view includes the new event.
-```
-
-Keep the return value from each update. Share the versions your workers need; do not rewrite your reads around remote calls.
-
-The [collection API](docs/api.md) includes maps, sets, lists, stacks, queues, ordered and sorted collections, and priority queues. Use [`json<T>()`](docs/api.md#typed-json-objects) for typed object values, or nest shared collections to model your data.
-
-## Start small. Use your own setup.
-
-| What you need | Start here |
-| --- | --- |
-| Read shared state on the main thread and in a worker | [Two-file quickstart](docs/getting-started.md) |
-| Receive updates or connect a Redux store | [State sessions](docs/worker-sessions.md) · [Redux](docs/redux.md) |
-| Keep an existing RPC or message protocol | [Manual snapshot transport](docs/worker-sharing.md) |
-| Run whole calculations in workers or a pool | [Optional typed tasks](docs/workers.md) |
-
-<a id="read-shared-state-directly"></a>
-<a id="build-from-source"></a>
-**Ready to try it?** [Install zerocopy and connect your first worker](docs/getting-started.md). Browser setup and cleanup are included. The first npm release is `zerocopy@0.2.0`; source-build instructions remain available for unreleased changes.
-
-<a id="run-a-typed-task"></a>
-Tasks are an optional execution layer. Use them for catalog filtering or a background calculation—not to wrap each `.get()`. The [task guide](docs/workers.md) covers existing workers, independent workers, pools, MessagePorts, SharedWorker connections, and Node.js.
-
-<a id="performance"></a>
-<a id="memory-shared-vs-immutablejs-vs-native"></a>
-<a id="reproduce-the-timing-and-memory-comparisons"></a>
-
-## Performance, with the evidence
-
-The main advantage is sharing collection storage across threads. Collection performance is measured separately.
-
-In the recorded 10,000-key test, warm `SharedMap` reads were **3.99× faster than Immutable.js**, but **1.51× slower than native Map**. Cold reads and other operations have different results. These are historical Bun collection benchmarks, not worker-transfer or application speed claims.
-
-[Read the full benchmark report](docs/benchmarks.md) for all results, memory measurements, methods, and reproduction commands. No slower results are omitted.
-
-## Know the trade-offs
-
-Browser use requires **cross-origin isolation**. There is **one writer per arena**; other threads read immutable snapshots. Workers receive new snapshots asynchronously, so their current view can lag behind the owner.
-
-Shared backing storage does not mean zero allocation. Requested strings and materialized JSON still need decoding; object maps and lists also offer [`getView()`](docs/api.md#read-selected-json-fields) to read selected fields directly from the stored UTF-8 bytes. Storage is append-only; long-lived applications need a [compaction strategy](docs/architecture.md#compact-at-an-application-boundary). Bun defaults to copy transport, and browser SharedWorker connections need [explicit copy mode](docs/workers.md#connect-a-sharedworker).
-
-For small data that stays on one thread, use a native `Map` or array. Reach for zerocopy when sharing large, versioned data is the problem you need to solve.
-
----
-
-[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+Treat this as a corrected measurement, not a measured improvement. Compare the two arms within this run only. Do not subtract old descendant-only PSS values from new owner-inclusive values. Any incomplete sample counts, worker correctness failure, digest mismatch, stale revision, or browser failure blocks the corresponding configuration. Results are evidence for the serial maintainer; no production change or merge is part of this branch.
