@@ -49,8 +49,8 @@ test('classifies exited and inaccessible processes without imputing zero', async
   assert.equal(result.missing, 2);
   assert.equal(result.pssKiB, null);
   assert.deepEqual(result.failures, [
-    {pid: 110, category: 'process-exited-or-missing'},
-    {pid: 111, category: 'inaccessible'},
+    {pid: 110, category: 'process-exited-or-missing', code: 'ENOENT'},
+    {pid: 111, category: 'inaccessible', code: 'EACCES'},
   ]);
 });
 
