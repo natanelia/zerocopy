@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectProcessTree, parseProcessTable, sampleProcessTree} from './process-tree-memory.mjs';
+import {collectProcessTree, parseProcessTable, sampleProcessTree, startTreeSampler} from './process-tree-memory.mjs';
 
 const table = [
   '100 1 node',
@@ -59,4 +59,19 @@ test('handles cycles and duplicate parent references without double counting', (
   ]);
   const tree = collectProcessTree(1, processes);
   assert.deepEqual(tree.pids, [1, 2, 3]);
+});
+
+test('Linux sampler reads the owner PID from smaps_rollup', async t => {
+  if (process.platform !== 'linux') {
+    t.skip('the proof sampler intentionally targets Linux /proc');
+    return;
+  }
+  const stop = startTreeSampler(20);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  const report = await stop();
+  assert.equal(report.rootPid, process.pid);
+  assert.equal(report.includesRoot, true);
+  assert.ok(report.completeSamples > 0);
+  assert.ok(report.peakSampledProcessTreePssKiB > 0);
+  assert.ok(report.samples.every(sample => sample.pssKiB !== null || sample.missing > 0));
 });
