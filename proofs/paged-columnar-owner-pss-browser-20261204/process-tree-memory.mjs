@@ -143,6 +143,11 @@ export function startTreeSampler(interval = 100) {
     await pending;
     const complete = samples.filter(sample => sample.pssKiB !== null);
     const incompleteByReason = {};
+    const durations = samples.map(sample => sample.durationMs).sort((a, b) => a - b);
+    const middle = Math.floor(durations.length / 2);
+    const medianDuration = durations.length === 0 ? null : durations.length % 2
+      ? durations[middle]
+      : (durations[middle - 1] + durations[middle]) / 2;
     for (const sample of samples) {
       for (const failure of sample.failures ?? []) {
         incompleteByReason[failure.category] = (incompleteByReason[failure.category] ?? 0) + 1;
@@ -158,7 +163,7 @@ export function startTreeSampler(interval = 100) {
       completeness: samples.length ? complete.length / samples.length : 0,
       incompleteByReason,
       sampleDurationMs: {
-        median: complete.length ? [...samples].sort((a, b) => a.durationMs - b.durationMs)[Math.floor(samples.length / 2)]?.durationMs ?? null : null,
+        median: medianDuration,
         max: samples.length ? Math.max(...samples.map(sample => sample.durationMs)) : null,
       },
       peakSampledProcessTreePssKiB: complete.length ? Math.max(...complete.map(sample => sample.pssKiB)) : null,
