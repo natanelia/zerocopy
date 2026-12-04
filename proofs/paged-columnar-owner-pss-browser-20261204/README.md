@@ -20,7 +20,7 @@ Each incomplete process read is classified as:
 - `owner-not-in-process-table` — root PID was absent from the sampled process table.
 - `process-table-error` — `ps` collection failed.
 
-Per sample, retain monotonic elapsed time, wall-clock bounds, sampler duration, discovered process count, incomplete count, bounded failure categories and PSS only when every discovered PID was readable. Per arm, aggregate total/complete/incomplete sample counts, completeness fractions, reason counts and maximum sampler duration. PIDs are retained only in raw per-sample diagnostics; summaries aggregate by category.
+Per sample, retain monotonic elapsed time, wall-clock bounds, sampler duration, discovered process count, incomplete count, bounded failure categories and PSS only when every discovered PID was readable. Per arm, aggregate total/complete/incomplete sample counts, completeness fractions, reason counts and maximum sampler duration. Raw artifacts retain bounded per-sample PID, category, and OS error-code details for failed reads; arm summaries aggregate by category only. Error codes are restricted to short uppercase identifier strings, and process command lines or paths are never recorded.
 
 Completeness is reported, not used as a post-hoc exclusion threshold. Any comparison must show missingness by arm and configuration. If missingness remains asymmetric or concentrated in a trial, memory conclusions remain inconclusive; do not drop that pair after seeing results.
 
