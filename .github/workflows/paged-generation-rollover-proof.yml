@@ -29,7 +29,7 @@ jobs:
         with:
           name: public-road-input-46334916503
           run-id: 46334916503
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           repository: natanelia/zerocopy
           path: road-input
       - name: Verify exact 100k road fixture
@@ -46,11 +46,11 @@ jobs:
       - name: Run paired long-lived churn and generation rollover
         run: |
           set -euo pipefail
-          node proofs/paged-generation-rollover-20261203/bench.mjs rollover-results-\${{ matrix.readers }}.json \${{ matrix.readers }} 500 100
+          node proofs/paged-generation-rollover-20261203/bench.mjs rollover-results-${{ matrix.readers }}.json ${{ matrix.readers }} 500 100
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: paged-generation-rollover-\${{ matrix.readers }}-\${{ github.run_id }}
-          path: rollover-results-\${{ matrix.readers }}.json
+          name: paged-generation-rollover-${{ matrix.readers }}-${{ github.run_id }}
+          path: rollover-results-${{ matrix.readers }}.json
           retention-days: 30
           if-no-files-found: warn

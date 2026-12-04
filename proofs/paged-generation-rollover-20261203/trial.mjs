@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { ColumnTable, openPublisher } from '../persistent-columnar-table-20261127/table-paged-runs.mjs';
+import { ColumnTable, openPublisher } from './table-paged-runs.mjs';
 
 const [arm, readerArg, revisionArg, editArg] = process.argv.slice(2);
 const readerCount = Number(readerArg);

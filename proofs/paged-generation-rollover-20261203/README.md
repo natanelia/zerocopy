@@ -55,3 +55,8 @@ node proofs/paged-generation-rollover-20261203/bench.mjs rollover-results-8.json
 \`\`\`
 
 No secrets, package publication, documentation preview, deployment, merge, or repository settings are involved. Results are evidence for the serial production maintainer only.
+
+
+## Pinned implementation dependency
+
+The rollover proof carries an isolated byte-for-byte copy of `table-paged-runs.mjs` from paged-table proof commit `c5b26d581ee190ff432401fb639eadd8a4b8d0d8` (blob `c5de6bddaf3923f3f0772c524b62bbeb46389e2a`). The copy is stored beside this proof so the workflow does not depend on another branch's files. The benchmark records its SHA-256 with the other source inputs. This is a proof dependency only; it does not modify the serial browser qualification or production source.

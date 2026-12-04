@@ -11,7 +11,7 @@ const editsPerRevision = Number(editArg);
 const pairs = 6;
 const trialPath = resolve('proofs/paged-generation-rollover-20261203/trial.mjs');
 const sourcePaths = [
-  'proofs/persistent-columnar-table-20261127/table-paged-runs.mjs',
+  'proofs/paged-generation-rollover-20261203/table-paged-runs.mjs',
   'proofs/paged-generation-rollover-20261203/rollover-worker.mjs',
   'proofs/paged-generation-rollover-20261203/trial.mjs',
   'proofs/paged-generation-rollover-20261203/bench.mjs',

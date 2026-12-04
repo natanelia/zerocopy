@@ -1,7 +1,7 @@
 import { parentPort } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { openReader } from '../persistent-columnar-table-20261127/table-paged-runs.mjs';
+import { openReader } from './table-paged-runs.mjs';
 
 let reader;
 
