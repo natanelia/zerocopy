@@ -50,22 +50,28 @@ function failureCategory(error) {
   return 'read-error';
 }
 
+function failureCode(error) {
+  return typeof error?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code)
+    ? error.code
+    : null;
+}
+
 export async function sampleProcessTree({rootPid = process.pid, processTable, readPss}) {
   const tree = collectProcessTree(rootPid, parseProcessTable(processTable));
   if (!tree.complete) {
-    return {...tree, missing: 1, failures: [{category: 'owner-not-in-process-table'}], pssKiB: null};
+    return {...tree, missing: 1, failures: [{pid: rootPid, category: 'owner-not-in-process-table', code: null}], pssKiB: null};
   }
   const values = await Promise.all(tree.pids.map(async pid => {
     try {
       const value = await readPss(pid);
       return Number.isFinite(value) && value >= 0
         ? {pid, value}
-        : {pid, category: 'invalid-pss-value'};
+        : {pid, category: 'invalid-pss-value', code: null};
     } catch (error) {
-      return {pid, category: failureCategory(error)};
+      return {pid, category: failureCategory(error), code: failureCode(error)};
     }
   }));
-  const failures = values.filter(value => value.category).map(({pid, category}) => ({pid, category}));
+  const failures = values.filter(value => value.category).map(({pid, category, code}) => ({pid, category, code}));
   return {
     ...tree,
     missing: failures.length,
@@ -125,7 +131,7 @@ export function startTreeSampler(interval = 100) {
         durationMs: performance.now() - sampleStart,
         processes: 0,
         missing: null,
-        failures: [{category: 'process-table-error'}],
+        failures: [{category: 'process-table-error', code: failureCode(error)}],
         pssKiB: null,
         error: String(error),
       });
