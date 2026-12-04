@@ -1,0 +1,116 @@
+// Private proof of snapshot identity and input ownership, not a package export.
+// Only the stable, owned representation crosses into the existing storage.
+// No arbitrary key codec or dense-column ingress in this boundary.
+import {compileSchema} from './schema-runtime.mjs';
+
+function ownValue(object,key){
+  const d=Object.getOwnPropertyDescriptor(object,key);
+  if(!d||!Object.hasOwn(d,'value'))throw TypeError('expected own data property');
+  return d.value;
+}
+function wellFormed(s){
+  if(typeof s!=='string')throw TypeError('expected string');
+  for(let i=0;i<s.length;i++){
+    const c=s.charCodeAt(i);
+    if(c>=0xd800&&c<=0xdbff){
+      const next=s.charCodeAt(++i);
+      if(!(next>=0xdc00&&next<=0xdfff))throw TypeError('ill-formed UTF-16');
+    }else if(c>=0xdc00&&c<=0xdfff)throw TypeError('ill-formed UTF-16');
+  }
+  return s;
+}
+function finite(n){
+  if(typeof n!=='number'||!Number.isFinite(n))throw TypeError('finite number required');
+  return n===0?0:n;
+}
+// Capture indexed elements, never invoke caller iterators or array accessors.
+// Input is ordinary JS arrays only; no shared/resizable typed-array ingress.
+function indexed(array,copy){
+  if(!Array.isArray(array))throw TypeError('expected array');
+  const length=ownValue(array,'length');
+  if(!Number.isSafeInteger(length)||length<0||length>0xffffffff)throw TypeError('invalid array length');
+  const out=new Array(length);
+  for(let i=0;i<length;i++)out[i]=copy(ownValue(array,i));
+  return out;
+}
+function record(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw TypeError('expected record');
+  return value;
+}
+export function compileSnapshotBoundary(definition,{createArenas}={}){
+  const schema=Object.fromEntries(Object.keys(record(definition)).map(k=>[k,ownValue(definition,k)]));
+  const storage=compileSchema(schema,undefined,{packedOccupancy:true,createArenas});
+  const fields=Object.entries(schema),snapshots=new WeakMap();
+  const fieldType=new Map(fields);
+  function identity(id){
+    if(schema.id==='string')return wellFormed(id);
+    if(!Number.isSafeInteger(id))throw TypeError('invalid numeric identity');
+    return id===0?0:id;
+  }
+  function value(type,v){
+    if(type.endsWith('?')){
+      if(v===null)return null;
+      type=type.slice(0,-1);
+    }
+    if(type==='string')return wellFormed(v);
+    if(type==='number')return finite(v);
+    if(type==='boolean'&&typeof v==='boolean')return v;
+    if(type==='number[]')return indexed(v,finite);
+    throw TypeError('invalid field type');
+  }
+  function row(input){
+    record(input);
+    if(Object.keys(input).length!==fields.length)throw TypeError('row shape');
+    return Object.fromEntries(fields.map(([name,type])=>{
+      const v=ownValue(input,name);
+      return [name,name==='id'?identity(v):value(type,v)];
+    }));
+  }
+  function pair(entry,copy){
+    if(!Array.isArray(entry)||ownValue(entry,'length')!==2)throw TypeError('expected pair');
+    return [identity(ownValue(entry,0)),copy(ownValue(entry,1))];
+  }
+  function patch(input){
+    record(input);
+    return Object.fromEntries(Object.keys(input).map(name=>{
+      const type=fieldType.get(name);
+      if(!type||name==='id'||type.startsWith('number[]'))throw TypeError('non-patchable scalar field');
+      return [name,value(type,ownValue(input,name))];
+    }));
+  }
+  function wrap(root,writable){
+    const handle=Object.freeze(Object.create(null));
+    snapshots.set(handle,{root,writable});
+    return handle;
+  }
+  function requireSnapshot(handle,write=false){
+    const entry=snapshots.get(handle);
+    if(!entry)throw TypeError('foreign schema snapshot');
+    if(write&&!entry.writable)throw TypeError('read-only snapshot');
+    return entry.root;
+  }
+  return Object.freeze({
+    build(rows){return wrap(storage.buildPacked(indexed(rows,row)),true);},
+    get(handle,id){return storage.get(requireSnapshot(handle),identity(id),undefined,true);},
+    size(handle){return storage.size(requireSnapshot(handle));},
+    edit(handle,batch){
+      const root=requireSnapshot(handle,true);
+      const remove=indexed(ownValue(record(batch),'remove'),identity);
+      const upsert=indexed(ownValue(batch,'upsert'),e=>pair(e,row));
+      return wrap(storage.edit(root,{remove,upsert},true,undefined,true),true);
+    },
+    patchScalars(handle,entries){
+      const root=requireSnapshot(handle,true);
+      return wrap(storage.patchScalars(root,indexed(entries,e=>pair(e,patch))),true);
+    },
+    project(names){
+      const select=storage.compileScalarProjection(indexed(names,name=>name));
+      return (handle,id)=>select(requireSnapshot(handle),identity(id));
+    },
+    wire(handle,options){return storage.wire(requireSnapshot(handle,true),options);},
+    async attach(wire,previous){
+      const root=previous===undefined?undefined:requireSnapshot(previous);
+      return wrap(await storage.attach(wire,root),false);
+    },
+  });
+}

@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+bun.lockb
+bun.lock
+
+# Build outputs
+dist/
+build/
+rust/target/
+*.wasm
+*.wat
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local
+
+# Kiro
+.kiro/settings/
+
+# Reproducible proof outputs from CI and interrupted benchmark runs
+proofs/results/ci.json
+proofs/results/*.partial
+
+# CI-only baseline and evidence
+.proof-baseline/
+proofs/results/ci*.json
+proofs/results/query-performance/
+
+.text-search-baseline/
+proofs/results/text-search/
+
+# Whole-worker memory comparison outputs
+proofs/results/investigation-memory/
+
+# Reproducible JSON-read measurements from CI
+proofs/json-read-results/ci/
+
+# Reproducible worker attachment measurements from CI
+proofs/worker-arena-results/ci/
