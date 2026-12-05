@@ -7,7 +7,8 @@ import { encodeRoads, decodeRoads } from '../persistent-columnar-table-20261127/
 const fixturePath='road-input/roads-100000.json';
 const bytes=readFileSync(fixturePath);
 const rows=JSON.parse(bytes.toString('utf8'));
-const binary=encodeRoads(rows);\nconst decoded=decodeRoads(binary,100000);
+const binary=encodeRoads(rows);
+const decoded=decodeRoads(binary,100000);
 configureMemory({maximumBytes:512*1024*1024});
 const events=[];
 const table=compileSchema({
