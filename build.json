@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "84ad23a76ee197f45cbc7316017f28b5bbe93d6c",
+  "sourceCommit": "8992df3af782c0ab3c5cd8925ba1e6b1dcef0aec",
   "version": "0.2.1",
   "dependencies": {
     "immutable": "5.1.9",
