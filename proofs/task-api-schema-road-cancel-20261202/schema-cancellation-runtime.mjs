@@ -10,7 +10,7 @@ const table = compileSchema({
   roadName: 'string?', speedLimit: 'number?', reviewed: 'boolean',
   connections: 'number[]?',
 }, key, { allowFloat64Arrays: true, packedOccupancy: true });
-const cooperativeReader = table.compileNumericBlockReader(
+const compileCooperativeReader = table.compileNumericBlockReader(
   ['id', 'kind', 'left', 'bottom', 'right', 'top'], 'xy',
   ['active', 'reviewed', 'speedLimit', 'roadName', 'connections'],
   { blockSize: 256 },
@@ -43,6 +43,7 @@ export function size(mode, root) { assertMode(mode); return table.size(root); }
 // worker bootstrap does not load unrelated grouped-bounds or sharding modules.
 export function scanMixedBlocksCooperative(mode, root, query, shouldCancel, onFirstBlock) {
   assertMode(mode);
+  const cooperativeReader = compileCooperativeReader(root);
   if (typeof shouldCancel !== 'function') throw TypeError('cancellation check required');
   const slots = table.slotCount(root), rows = [];
   let word = 0, wordIndex = -1, visited = 0;
