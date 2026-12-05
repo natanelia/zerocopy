@@ -20,11 +20,10 @@ let published=false, failure=null;
 try {
   const root=table.buildDenseColumns(100000,decoded.columns);
   published=true;
-  const digest=await table.digest(root);
   writeFileSync(process.env.DIAGNOSTIC_OUTPUT||'allocation-results.json',
     JSON.stringify({fixtureRows:rows.length,fixtureBytes:bytes.byteLength,
       fixtureSha256:'f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7',
-      maximumBytes:512*1024*1024,events,published,digest},null,2)+'\\n');
+      maximumBytes:512*1024*1024,events ,published},null,2)+'\\n');
 } catch(error) {
   failure={name:error?.name,message:error?.message,stack:error?.stack};
   writeFileSync(process.env.DIAGNOSTIC_OUTPUT||'allocation-results.json',
