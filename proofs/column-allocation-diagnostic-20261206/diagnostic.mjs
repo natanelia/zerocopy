@@ -2,12 +2,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { configureMemory } from '../../dist/shared.js';
 import { compileSchema } from './instrumented-schema-runtime.mjs';
 import { key } from '../persistent-columnar-table-20261127/lane-fixture.mjs';
-import { decodeRoads } from '../persistent-columnar-table-20261127/road-binary-input.mjs';
+import { encodeRoads, decodeRoads } from '../persistent-columnar-table-20261127/road-binary-input.mjs';
 
 const fixturePath='road-input/roads-100000.json';
 const bytes=readFileSync(fixturePath);
 const rows=JSON.parse(bytes.toString('utf8'));
-const decoded=decodeRoads(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),100000);
+const binary=encodeRoads(rows);\nconst decoded=decodeRoads(binary,100000);
 configureMemory({maximumBytes:512*1024*1024});
 const events=[];
 const table=compileSchema({
