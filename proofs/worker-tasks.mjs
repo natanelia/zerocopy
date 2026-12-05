@@ -272,3 +272,98 @@ test('real Node workers execute pool calls over shared WASM memory', { timeout: 
   state.update('map', map => map.set('lane', 91));
   assert.deepEqual(await executor.map.get(Array(200).fill('lane')), Array(200).fill(91));
 });
+
+test('AbortSignal and timeout interrupt synchronous worker loops through a shared cancellation flag', { timeout: 15000 }, async t => {
+  const state = model();
+  const entry = new URL('../dist/worker.js', import.meta.url).href;
+  let worker;
+  const factory = () => worker = new Worker(`
+    const { parentPort } = require('node:worker_threads');
+    import(${JSON.stringify(entry)}).then(({ serve, defineTasks }) => {
+      let last = { iterations: 0, cancelled: false };
+      const tasks = defineTasks()({
+        scan({ signal, isCancelled }, input) {
+          const gate = new Int32Array(input.gate);
+          let iterations = 0;
+          while (iterations < input.limit && !(isCancelled?.() ?? signal.aborted)) {
+            iterations++;
+            if (iterations === 1) {
+              parentPort.postMessage({ workerTask: 'first-iteration' });
+              Atomics.wait(gate, 0, 0);
+            }
+          }
+          last = { iterations, cancelled: isCancelled?.() ?? signal.aborted };
+          return last;
+        },
+        stats() { return last; },
+      });
+      return serve(tasks, { endpoint: parentPort });
+    }).catch(error => { throw error; });
+  `, { eval: true });
+  const executor = await spawn(factory, { state, memory: 'share' });
+  t.after(() => { executor.dispose(); state.dispose(); });
+  const started = [deferred(), deferred()];
+  let startCount = 0;
+  const receive = data => {
+    if (data?.workerTask === 'first-iteration') started[startCount++]?.resolve();
+  };
+  worker.on('message', receive);
+  const limit = 1_000_000_000;
+  const gates = [new SharedArrayBuffer(4), new SharedArrayBuffer(4)];
+  const releaseGate = index => {
+    const gate = new Int32Array(gates[index]);
+    Atomics.store(gate, 0, 1);
+    Atomics.notify(gate, 0);
+  };
+
+  const controller = new AbortController();
+  const aborted = executor.run.scan({ limit, gate: gates[0] }, { signal: controller.signal });
+  await started[0].promise;
+  controller.abort(new Error('cancel synchronous scan'));
+  releaseGate(0);
+  await assert.rejects(aborted, /cancel synchronous scan/);
+  await aborted.settled;
+  const first = await executor.run.stats();
+  assert.equal(first.cancelled, true);
+  assert.equal(first.iterations, 1);
+
+  // The second handshake pauses after one iteration until the timeout fires.
+  const timed = executor.run.scan({ limit, gate: gates[1] }, { timeoutMs: 2000 });
+  await started[1].promise;
+  await assert.rejects(timed, /timed out/);
+  releaseGate(1);
+  await timed.settled;
+  const second = await executor.run.stats();
+  assert.equal(second.cancelled, true);
+  assert.equal(second.iterations, 1);
+  worker.off('message', receive);
+});
+
+test('server rejects malformed shared cancellation buffers and keeps the executor usable', { timeout: 2000 }, async t => {
+  const { a, executor } = await fixture(t);
+  a.hook = data => data.kind === 'call' ? { ...data, cancelBuffer: new ArrayBuffer(4) } : data;
+  const pending = executor.run.get('lane', { signal: new AbortController().signal });
+  await assert.rejects(pending, /Invalid worker task cancellation buffer/);
+  await pending.settled;
+  a.hook = undefined;
+  assert.equal(await executor.run.get('lane'), 1);
+});
+
+test('cancellation that precedes call delivery does not start a future-revision task', { timeout: 2000 }, async t => {
+  let calls = 0;
+  const { a, executor } = await fixture(t, defineTasks()({
+    get() { calls++; return 1; },
+  }));
+  const controller = new AbortController();
+  const error = new Error('abort before worker dispatch');
+  a.hook = data => {
+    if (data.kind === 'call') controller.abort(error);
+    return data;
+  };
+  const pending = executor.run.get('lane', { signal: controller.signal });
+  await assert.rejects(pending, error);
+  await pending.settled;
+  assert.equal(calls, 0);
+  a.hook = undefined;
+  assert.equal(await executor.run.get('lane'), 1);
+});
