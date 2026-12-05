@@ -88,6 +88,10 @@ const tasks = defineTasks()({
           if (cancelled) return true;
           return false;
         },
+        visited => {
+          if (visited !== 256) throw new Error('unexpected first-block boundary');
+          barrierWaitMs = waitAtFirstBlock(input);
+        },
       );
       // The first-block barrier is part of the deterministic supersession
       // harness. Re-run is not permitted: the scan adapter owns the bounded
