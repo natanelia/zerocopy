@@ -94,6 +94,7 @@ export async function run() {
       successful[0].arenaUsage.map(arena => arena.id).join(','));
   return {
     fixtureRows: rows.length, fixtureSha256: FIXTURE_SHA, binaryBytes: binary.byteLength,
+    published: successful.length > 0, verifiedRows: successful[0]?.verifiedRows ?? 0,
     maximumBytes: 512 * 1024 * 1024, maxBuilds: MAX_BUILDS,
     successfulBuilds: successful.length, totalConstructionMs, arenaIdsStable,
     builds, finalArenaUsage: root ? table.arenaUsage(root) : [],
