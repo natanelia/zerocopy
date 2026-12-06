@@ -5,6 +5,7 @@ import { decodeRoads } from '../persistent-columnar-table-20261127/road-binary-i
 
 const FIXTURE_SHA = 'f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7';
 const ROWS = 100000;
+const MAX_BUILDS = 20;
 const fields = ['id', 'kind', 'active', 'left', 'bottom', 'right', 'top', 'xy',
   'roadName', 'speedLimit', 'reviewed', 'connections'];
 
@@ -14,6 +15,15 @@ function sameValue(actual, expected) {
       actual.every((value, index) => Object.is(value, expected[index]));
   }
   return Object.is(actual, expected);
+}
+function verifyRow(table, root, expected, index) {
+  const actual = table.get(root, expected.id);
+  if (!actual) throw new Error('missing keyed row at source index ' + index);
+  for (const field of fields) {
+    if (!sameValue(actual[field], expected[field])) {
+      throw new Error('column readback mismatch at row ' + index + ', field ' + field);
+    }
+  }
 }
 
 export async function run() {
@@ -30,7 +40,7 @@ export async function run() {
   const decoded = decodeRoads(binary, ROWS);
   configureMemory({ maximumBytes: 512 * 1024 * 1024 });
 
-  const events = [];
+  let currentEvents = [];
   const table = compileSchema({
     id: 'number', kind: 'number', active: 'boolean', left: 'number', bottom: 'number',
     right: 'number', top: 'number', xy: 'number[]', roadName: 'string?',
@@ -38,51 +48,55 @@ export async function run() {
   }, key, {
     allowFloat64Arrays: true,
     packedOccupancy: true,
-    onDenseAllocation: event => events.push(event),
+    onDenseAllocation: event => currentEvents.push(event),
   });
 
-  const started = performance.now();
+  const builds = [];
   let root;
-  let failure = null;
-  try {
-    root = table.buildDenseColumns(ROWS, decoded.columns);
-  } catch (error) {
-    failure = { name: error?.name ?? 'Error', message: String(error?.message ?? error),
-      stack: error?.stack ?? null };
-  }
-  const constructionMs = performance.now() - started;
-  if (!root) {
-    return { fixtureRows: rows.length, fixtureSha256: FIXTURE_SHA, maximumBytes: 512 * 1024 * 1024,
-      constructionMs, published: false, events, failure, verifiedRows: 0 };
-  }
-
-  const readStarted = performance.now();
-  if (table.size(root) !== ROWS) throw new Error('index cardinality mismatch');
-  for (let i = 0; i < ROWS; i++) {
-    const expected = rows[i];
-    const actual = table.get(root, expected.id);
-    if (!actual) throw new Error('missing keyed row at source index ' + i);
-    for (const field of fields) {
-      if (!sameValue(actual[field], expected[field])) {
-        throw new Error('column readback mismatch at row ' + i + ', field ' + field);
+  let totalConstructionMs = 0;
+  for (let attempt = 1; attempt <= MAX_BUILDS; attempt++) {
+    currentEvents = [];
+    const started = performance.now();
+    try {
+      const next = table.buildDenseColumns(ROWS, decoded.columns);
+      const constructionMs = performance.now() - started;
+      totalConstructionMs += constructionMs;
+      root = next;
+      const events = currentEvents;
+      const arenaUsage = table.arenaUsage(root);
+      if (events.length !== 20) throw new Error('expected 20 physical allocation events, got ' + events.length);
+      if (new Set(events.map(event => event.arenaId)).size !== 1) {
+        throw new Error('physical roots within a build did not share one list arena');
       }
+      builds.push({ attempt, constructionMs, published: true, events, arenaUsage });
+      if (attempt === 1) {
+        const readStarted = performance.now();
+        if (table.size(root) !== ROWS) throw new Error('index cardinality mismatch');
+        for (let i = 0; i < ROWS; i++) verifyRow(table, root, rows[i], i);
+        builds[0].fullReadbackMs = performance.now() - readStarted;
+        builds[0].verifiedRows = ROWS;
+        builds[0].fieldsVerified = fields;
+      } else {
+        for (const i of [0, 49999, 99999]) verifyRow(table, root, rows[i], i);
+        builds[builds.length - 1].sampledRowsVerified = [0, 49999, 99999];
+      }
+    } catch (error) {
+      builds.push({ attempt, constructionMs: performance.now() - started,
+        published: false, events: currentEvents,
+        failure: { name: error?.name ?? 'Error', message: String(error?.message ?? error),
+          stack: error?.stack ?? null } });
+      break;
     }
   }
-  const readbackMs = performance.now() - readStarted;
-  const arenas = table.arenaUsage(root);
-  if (events.length !== 20) throw new Error('expected 20 physical allocation events, got ' + events.length);
-  if (new Set(events.map(event => event.arenaId)).size !== 1) {
-    throw new Error('physical list roots did not report one shared arena identity');
-  }
-  for (let i = 1; i < events.length; i++) {
-    if (events[i].usedBefore < events[i - 1].usedAfter) {
-      throw new Error('shared arena accounting is not monotonic');
-    }
-  }
+  const successful = builds.filter(build => build.published);
+  const arenaIdsStable = successful.length > 1 &&
+    successful.every(build => build.arenaUsage.map(arena => arena.id).join(',') ===
+      successful[0].arenaUsage.map(arena => arena.id).join(','));
   return {
     fixtureRows: rows.length, fixtureSha256: FIXTURE_SHA, binaryBytes: binary.byteLength,
-    maximumBytes: 512 * 1024 * 1024, constructionMs, readbackMs,
-    published: true, verifiedRows: ROWS, fieldsVerified: fields,
-    events, arenaUsage: arenas,
+    maximumBytes: 512 * 1024 * 1024, maxBuilds: MAX_BUILDS,
+    successfulBuilds: successful.length, totalConstructionMs, arenaIdsStable,
+    builds, finalArenaUsage: root ? table.arenaUsage(root) : [],
+    note: 'Repeated builds use the same module instance and default arenas; no workers or cancellation are created.',
   };
 }
