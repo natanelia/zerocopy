@@ -9,10 +9,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: zerocopy-columnar-browser-construction
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   construct:
