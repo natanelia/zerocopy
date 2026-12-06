@@ -89,7 +89,10 @@ try {
 writeFileSync(output, JSON.stringify({ engine, browserVersion: browser.version(),
   fixtureSha256: fixtureSha, ...report }, null, 2) + '\n');
 console.log(JSON.stringify({ engine, published: report.published,
-  verifiedRows: report.verifiedRows, constructionMs: report.constructionMs,
-  readbackMs: report.readbackMs, failure: report.failure ?? null }));
+  verifiedRows: report.verifiedRows, successfulBuilds: report.successfulBuilds,
+  arenaIdsStable: report.arenaIdsStable,
+  builds: report.builds?.map(({ attempt, published, constructionMs, arenaUsage, failure }) =>
+    ({ attempt, published, constructionMs, arenaUsage, failure })),
+  failure: report.failure ?? null }));
 assert.equal(report.published, true, 'browser construction failed; see artifact');
 assert.equal(report.verifiedRows, 100000, 'full independent row readback incomplete');
