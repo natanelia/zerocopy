@@ -35,10 +35,12 @@ jobs:
       - run: bun install
       - run: bun run build:wasm && bun run build:browser && bun run build:types
       - run: npm --prefix website install --ignore-scripts --no-package-lock
+      - name: Check typed website source
+        run: bun run typecheck:website && bun run lint:website
       - run: bunx playwright install --with-deps chromium webkit
       - name: Check the published-package Vite starter once
         timeout-minutes: 5
-        run: node scripts/check-vite-quickstart.mjs
+        run: node --experimental-strip-types scripts/check-vite-quickstart.ts
       - name: Check lazy memory allocation
         run: node --test proofs/memory-startup.mjs
       - name: Check deployment safety

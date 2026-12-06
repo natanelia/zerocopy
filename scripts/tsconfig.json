@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "rootDir": "..",
+    "types": [
+      "bun-types"
+    ]
+  },
+  "include": [
+    "**/*.ts",
+    "../proofs/kernel-provenance.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "../dist"
+  ]
+}

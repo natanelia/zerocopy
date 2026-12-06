@@ -41,3 +41,6 @@ tsconfig.typed-values.json
 
 # Documentation site is not part of the library package.
 website/
+
+# Lint configuration is development-only
+.oxlintrc.json
