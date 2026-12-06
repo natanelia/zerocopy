@@ -11,7 +11,7 @@ const result = await Bun.build({
   plugins: [{
     name: 'proof-embedded-wasm',
     setup(build) {
-      build.onLoad({ filter: /[\\/]wasm-utils\\.ts$/ }, () => ({
+      build.onLoad({ filter: /wasm-utils\.ts$/ }, () => ({
         contents: `export function loadWasm() {
           const text = atob(${JSON.stringify(encoded)});
           const bytes = new Uint8Array(text.length);
