@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -5,6 +6,9 @@ import { resolve, sep, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { chromium, firefox } from 'playwright';
 import { encodeRoads } from '../persistent-columnar-table-20261127/road-binary-input.mjs';
+
+const build = spawnSync('bun', ['run', 'proofs/columnar-fresh-arena-lifecycle-20261207/build-arena-browser.mjs'], { encoding: 'utf8' });
+if (build.status !== 0) throw new Error('proof Arena bundle failed: ' + (build.stderr || build.stdout));
 
 const [engine = 'chromium', output = 'lifecycle-results.json'] = process.argv.slice(2);
 const launcher = { chromium, firefox }[engine];
