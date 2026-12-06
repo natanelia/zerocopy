@@ -77,10 +77,8 @@ async function runArm(name, freshArenas, rows, decoded) {
   const unique = new Map();
   for (const root of retained) {
     for (const arena of table.arenaUsage(root)) {
-      const previous = unique.get(arena.id);
-      if (previous && previous.capacity !== arena.capacity) {
-        throw new Error(name + ': arena capacity changed while roots were retained');
-      }
+      // Keep the latest used/capacity sample for a shared arena that may grow
+      // as later generations append. Fresh-generation arenas remain independent.
       unique.set(arena.id, arena);
     }
   }
