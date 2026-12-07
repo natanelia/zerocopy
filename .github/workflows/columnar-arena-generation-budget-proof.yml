@@ -1,8 +1,8 @@
-name: Arena generation and worker copy-budget qualification (proof only)
+name: Fresh-arena generated-column worker lifecycle qualification (proof only)
 on:
   workflow_dispatch:
   push:
-    branches: [proof/columnar-arena-generation-budget-20261202]
+    branches: [proof/columnar-fresh-arena-worker-20261207]
     paths:
       - '.github/workflows/columnar-arena-generation-budget-proof.yml'
       - 'proofs/persistent-columnar-table-20261127/arena-generation-budget.mjs'
@@ -69,6 +69,8 @@ jobs:
           p=proofs/persistent-columnar-table-20261127
           node --test "$p/schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/schema-input-contract.test.mjs" "$p/schema-arena-contract.test.mjs" "$p/writer-transport.test.mjs" | tee arena-contracts.log
       - name: Fresh-process shared, copied and transferred generation budget
+        env:
+          ZEROCOPY_FRESH_ARENAS: '1'
         run: |
           set -euo pipefail
           mkdir -p arena-results
