@@ -1,13 +1,13 @@
 // Compare a reusable schema with the prior hand-written lane implementation.
 import * as base from './dynamic-runtime.mjs';
-import {resetMap,resetSharedList} from '../../dist/shared.js';
+import {Arena,resetMap,resetSharedList} from '../../dist/shared.js';
 import {compileSchema} from './schema-runtime.mjs';
 import {key,matches,validate,mixedMode,mixedMatches,validateMixed} from './lane-fixture.mjs';
 const table=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]'},key);
 const mixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true});
 const typed=m=>m.startsWith('schema-');
 const packedOcc=m=>m.includes('-occupancy32-');
-const packedMixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true,packedOccupancy:true});
+const packedMixedTable=compileSchema({id:'number',kind:'number',active:'boolean',left:'number',bottom:'number',right:'number',top:'number',xy:'number[]',roadName:'string?',speedLimit:'number?',reviewed:'boolean',connections:'number[]?'},key,{allowFloat64Arrays:true,packedOccupancy:true,...(process.env.ZEROCOPY_FRESH_ARENAS==='1'?{createArenas:()=>({index:new Arena(),list:new Arena()})}:{})});
 const tableFor=m=>packedOcc(m)?packedMixedTable:mixedMode(m)?mixedTable:table;
 // Independent map/list arena pairs. Numeric fixture ids choose a stable
 // shard, never a physical slot. Global reset is only for this isolated writer
