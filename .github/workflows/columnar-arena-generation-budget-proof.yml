@@ -1,8 +1,8 @@
-name: Fresh-arena generated-column worker lifecycle qualification (proof only)
+name: Fresh-arena failure cleanup qualification (proof only)
 on:
   workflow_dispatch:
   push:
-    branches: [proof/columnar-fresh-arena-worker-20261207]
+    branches: [proof/columnar-fresh-arena-failure-20261207]
     paths:
       - '.github/workflows/columnar-arena-generation-budget-proof.yml'
       - 'proofs/persistent-columnar-table-20261127/arena-generation-budget.mjs'
@@ -14,6 +14,7 @@ on:
       - 'proofs/persistent-columnar-table-20261127/schema-input-contract.test.mjs'
       - 'proofs/persistent-columnar-table-20261127/schema-arena-contract.test.mjs'
       - 'proofs/persistent-columnar-table-20261127/writer-transport.test.mjs'
+      - 'proofs/persistent-columnar-table-20261127/fresh-arena-failure-injection.test.mjs'
 permissions:
   contents: read
   actions: read
@@ -68,6 +69,8 @@ jobs:
           set -euo pipefail
           p=proofs/persistent-columnar-table-20261127
           node --test "$p/schema.test.mjs" "$p/schema-snapshot-boundary.test.mjs" "$p/schema-input-contract.test.mjs" "$p/schema-arena-contract.test.mjs" "$p/writer-transport.test.mjs" | tee arena-contracts.log
+      - name: Bounded allocation failure and publication safety
+        run: node --test proofs/persistent-columnar-table-20261127/fresh-arena-failure-injection.test.mjs
       - name: Fresh-process shared, copied and transferred generation budget
         env:
           ZEROCOPY_FRESH_ARENAS: '1'
