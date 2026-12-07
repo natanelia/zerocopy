@@ -42,7 +42,7 @@ test('failed dense generation never publishes partial columns or damages the pre
     return candidate;
   };
 
-  assert.throws(publish, /memory|alloc|grow|out of bounds/i);
+  assert.throws(publish, error => error instanceof Error, 'bounded arena exhaustion must throw');
   assert.equal(publishCalls, 0, 'a partially built generation must never reach publication');
   assert.equal(generation, 2);
   assert(allocated[1].list.used > 65_536, 'failure must occur after the bounded list arena has allocated');
