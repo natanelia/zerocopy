@@ -362,6 +362,11 @@ function analyze(path, outputPath) {
   }
   keys.push('cancel.signal.medianMs', 'cancel.signal.p95Ms', 'cancel.timeout.medianMs', 'cancel.timeout.p95Ms');
   for (const record of records) {
+    assert.ok(record.arm === 'baseline' || record.arm === 'candidate', 'unknown benchmark arm');
+    const expectedCommit = record.arm === 'baseline'
+      ? '8992df3af782c0ab3c5cd8925ba1e6b1dcef0aec'
+      : '65eb4d892de6cbd1ccbb1d19c94a626efcc0552c';
+    assert.equal(record.commit, expectedCommit, record.arm + ' commit provenance');
     assert.equal(record.schemaVersion, 1);
     assert.equal(record.rows, ROWS);
     assert.equal(record.workers, WORKERS);
@@ -383,7 +388,7 @@ function analyze(path, outputPath) {
   }
 
   const summary = {
-    baselineCommit: '84ad23a76ee197f45cbc7316017f28b5bbe93d6c',
+    baselineCommit: '8992df3af782c0ab3c5cd8925ba1e6b1dcef0aec',
     candidateCommit: '65eb4d892de6cbd1ccbb1d19c94a626efcc0552c',
     records: records.length,
     samplesPerArm: records.length / 2,
