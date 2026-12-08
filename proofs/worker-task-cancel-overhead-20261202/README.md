@@ -50,3 +50,23 @@ The workflow installs Bun but only runs `node` for the 24 records, so this run s
 ## Repeat run and noise check
 
 A second six-round run, [46908237869](https://github.com/natanelia/zerocopy/actions/runs/46908237869), used the same pinned runtime commits and unchanged benchmark source; only this README differed from the first run. It reproduced the cancellation result (AbortSignal 15.62 → 0.56 ms median settlement; timeout 15.84 → 0.28 ms) and the per-iteration scan cost (2.96× with no options; 6.32–6.68× with signal/timeout). Small-task ping medians varied by 9–12% in this run, and the candidate no-options ping A/A median ratio reached 1.442, so ping overhead is inconclusive and should not be used as a promotion claim. Raw repeat artifact: [15619204087](https://github.com/natanelia/zerocopy/actions/runs/46908237869/artifacts/15619204087).
+
+
+## Current-main block-poll comparison — Dec 8
+
+[Workflow 47965264349](https://github.com/natanelia/zerocopy/actions/runs/47965264349) completed successfully on proof commit `4322adb0464997456da62041d1784214270311d9`. The job passed all 27 steps and retained [raw artifact 16126160756](https://github.com/natanelia/zerocopy/actions/runs/47965264349/artifacts/16126160756), SHA-256 `381802141ac0f2ff954ce2c10ffba8b10b6f287ac72db64c15705bee9499e02f`.
+
+**Provenance correction:** the workflow pins and verifies current main `8992df3af782c0ab3c5cd8925ba1e6b1dcef0aec`. All 12 baseline records in `results.jsonl` carry that exact SHA; all 12 candidate records carry PR #102 runtime head `65eb4d892de6cbd1ccbb1d19c94a626efcc0552c`. The generated `summary.json` incorrectly hardcodes the older baseline `84ad23a76ee197f45cbc7316017f28b5bbe93d6c` in its top-level metadata. **Use the per-record `commit` values in raw JSONL as authoritative provenance.** The summary's paired metric calculations use the raw records, but its baseline SHA label is stale and the analyzer should be corrected before reuse.
+
+All 24 records were verified, using Node v22.23.5/Linux x64, four real worker threads, 100k rows, six alternating rounds and two replicas per arm. No Bun benchmark or memory measurement was performed. Median ratios below are paired candidate/baseline ratios across 12 matched observations; p95 is the per-observation nearest-rank p95 summarized across pairs.
+
+| Poll block | Signal-enabled non-aborted group median ratio | Signal-enabled group p95 ratio | Signal worker median / p95 ratios | Cancel signal median | Cancel timeout median |
+|---:|---:|---:|---:|---:|---:|
+| 256 rows | 1.575x | 1.775x | 1.149x / 1.911x | 3.11 → 0.53 ms | 2.57 → 0.28 ms |
+| 1024 rows | 1.637x | 1.919x | 1.361x / 1.883x | 2.44 → 0.48 ms | 2.07 → 0.32 ms |
+
+The cancellation burst favored the candidate in all 12 paired observations for both signal and timeout. Baseline workers visited 25,000 rows each; candidate workers stopped after exactly one block (256 or 1,024 rows). Cold connect-plus-first-useful-result was near parity (paired ratios 1.015x at 256 and 1.016x at 1024). No-options worker median ratios were 1.025x and 1.023x.
+
+**Decision:** the cancellation benefit is reproducible, but ordinary signalled scans remain materially slower in this harness. Candidate A/A signal group-p95 ratios are also elevated (1.819x at 256 and 1.717x at 1024), so the exact attribution is noisy; that uncertainty does not justify waiving the observed regression. The run combines per-call cancellation-option handling and bounded polling, so it does not isolate SAB allocation/dispatch from poll-check cost. Keep PR #102 draft. Next diagnosis should separate a signalled handler that does not poll from bounded polling, while retaining paired current-main controls and raw-record SHA validation.
+
+No production runtime code changed. This remains supporting evidence only.
