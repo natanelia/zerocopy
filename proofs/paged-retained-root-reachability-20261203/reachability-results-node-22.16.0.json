@@ -1,0 +1,135 @@
+{
+  "source_commit": "c5b26d581ee190ff432401fb639eadd8a4b8d0d8",
+  "runtime": "Node 22.16.0",
+  "fixture_sha256": {
+    "roads-10000.json": "ef339f140a9c8d3a3d6dc23e0a3b3856b6a78d2a3c78ff01e089899c85d90a24",
+    "roads-100000.json": "f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7"
+  },
+  "verification": "all 8 roots per block size; every row checked field-by-field and SHA-256",
+  "sizes": {
+    "10000": [
+      {
+        "blockRows": 256,
+        "historyOnlyBytesByPhase": {
+          "initial": 0,
+          "one-field": 2320,
+          "metadata-only": 4320,
+          "sparse-clustered": 9392,
+          "sparse-multi": 18816,
+          "one-percent": 45904,
+          "dense": 125216,
+          "uniform-dense": 466192
+        },
+        "finalUsedPrefixBytes": 807176,
+        "finalCapacityBytes": 1048576,
+        "currentRootReachableBytes": 340976,
+        "allRootsReachableBytes": 807168,
+        "unaccountedUsedPrefixBytes": 8,
+        "capacitySlackBytes": 241400,
+        "finalDigest": "db28f595832941bbcffce325fb15f5047b879a90997c877a1555fc5d5dbae168"
+      },
+      {
+        "blockRows": 1024,
+        "historyOnlyBytesByPhase": {
+          "initial": 0,
+          "one-field": 8436,
+          "metadata-only": 14824,
+          "sparse-clustered": 32476,
+          "sparse-multi": 67536,
+          "one-percent": 137412,
+          "dense": 276920,
+          "uniform-dense": 617164
+        },
+        "finalUsedPrefixBytes": 957436,
+        "finalCapacityBytes": 1048576,
+        "currentRootReachableBytes": 340244,
+        "allRootsReachableBytes": 957408,
+        "unaccountedUsedPrefixBytes": 28,
+        "capacitySlackBytes": 91140,
+        "finalDigest": "db28f595832941bbcffce325fb15f5047b879a90997c877a1555fc5d5dbae168"
+      },
+      {
+        "blockRows": 4096,
+        "historyOnlyBytesByPhase": {
+          "initial": 0,
+          "one-field": 32844,
+          "metadata-only": 49304,
+          "sparse-clustered": 119012,
+          "sparse-multi": 258352,
+          "one-percent": 536956,
+          "dense": 815560,
+          "uniform-dense": 1155636
+        },
+        "finalUsedPrefixBytes": 1495740,
+        "finalCapacityBytes": 2097152,
+        "currentRootReachableBytes": 340076,
+        "allRootsReachableBytes": 1495712,
+        "unaccountedUsedPrefixBytes": 28,
+        "capacitySlackBytes": 601412,
+        "finalDigest": "db28f595832941bbcffce325fb15f5047b879a90997c877a1555fc5d5dbae168"
+      }
+    ],
+    "100000": [
+      {
+        "blockRows": 256,
+        "historyOnlyBytesByPhase": {
+          "initial": 0,
+          "one-field": 2452,
+          "metadata-only": 4648,
+          "sparse-clustered": 9916,
+          "sparse-multi": 20304,
+          "one-percent": 110564,
+          "dense": 811384,
+          "uniform-dense": 4220916
+        },
+        "finalUsedPrefixBytes": 7630476,
+        "finalCapacityBytes": 8388608,
+        "currentRootReachableBytes": 3409532,
+        "allRootsReachableBytes": 7630448,
+        "unaccountedUsedPrefixBytes": 28,
+        "capacitySlackBytes": 758132,
+        "finalDigest": "b275afa821c1dac28f4aaa0e02b1d2f51416e7e2185189aefd01e4e25bc31312"
+      },
+      {
+        "blockRows": 1024,
+        "historyOnlyBytesByPhase": {
+          "initial": 0,
+          "one-field": 8488,
+          "metadata-only": 13392,
+          "sparse-clustered": 31608,
+          "sparse-multi": 67744,
+          "one-percent": 209352,
+          "dense": 977648,
+          "uniform-dense": 4380040
+        },
+        "finalUsedPrefixBytes": 7782440,
+        "finalCapacityBytes": 8388608,
+        "currentRootReachableBytes": 3402392,
+        "allRootsReachableBytes": 7782432,
+        "unaccountedUsedPrefixBytes": 8,
+        "capacitySlackBytes": 606168,
+        "finalDigest": "b275afa821c1dac28f4aaa0e02b1d2f51416e7e2185189aefd01e4e25bc31312"
+      },
+      {
+        "blockRows": 4096,
+        "historyOnlyBytesByPhase": {
+          "initial": 0,
+          "one-field": 33036,
+          "metadata-only": 49776,
+          "sparse-clustered": 120020,
+          "sparse-multi": 259896,
+          "one-percent": 539036,
+          "dense": 1375232,
+          "uniform-dense": 4775844
+        },
+        "finalUsedPrefixBytes": 8176484,
+        "finalCapacityBytes": 8388608,
+        "currentRootReachableBytes": 3400612,
+        "allRootsReachableBytes": 8176456,
+        "unaccountedUsedPrefixBytes": 28,
+        "capacitySlackBytes": 212124,
+        "finalDigest": "b275afa821c1dac28f4aaa0e02b1d2f51416e7e2185189aefd01e4e25bc31312"
+      }
+    ]
+  }
+}
