@@ -1434,3 +1434,27 @@ Main remains `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`. The per-root revision-3
 **Adjacent specialist evidence, not yet a production candidate:** the [canonical GeoArrow metadata-borrow proof](https://github.com/natanelia/zerocopy/blob/proof/geoarrow-canonical-borrow-20261202/proofs/geoarrow-import-borrow-20261202/README.md) measured 0.477/0.308 Chromium and 0.808/0.827 Firefox paired worker-import ratios at four/eight readers, avoiding one 400,004-byte offsets copy per reader. It is based on draft #99, not main, and changes documented source-buffer aliasing; require a deliberate opt-in/lifetime contract, IPC fallback, runtime and memory gates before any extraction. Do not duplicate its proof. The separate arena-generation budget workflow is also still an evidence-only branch; consume its result if/when dispatched rather than starting another transport matrix.
 
 No production runtime change, PR, merge, release, deployment or publication is authorized by these proof results. Preserve #99/#100 draft holds, #96 retired state, and all independent publication gates.
+
+
+## Browser read/query qualification of paged blocks — 2 Dec 2026
+
+Consumed the four raw artifacts from [run 46978507140](https://github.com/natanelia/zerocopy/actions/runs/46978507140), exact browser proof head `34131370cf92bc8ed30e21efeb14c76d2201b7bf`. The workflow completed all four Chromium/Firefox × 4/8 DedicatedWorker jobs successfully. Inputs were the pinned 100,000-row 2025 TIGER/Line Los Angeles County fixture (SHA-256 `f4ea04346be80ced7957d982ee7d891c0b18284a670bfc269aa9c8feb22654c7`), six scalar columns, and 256-row paged blocks. Six alternating measured pairs per browser configuration plus one excluded warmup; each reader ran two spatial aggregate queries and 128 deterministic point reads per publication across six revisions. All 14 trial rows in each artifact report successful verification, including full ordered digests for all seven retained roots against the independent typed-array oracle.
+
+Raw artifacts: [Chromium/4](https://github.com/natanelia/zerocopy/actions/runs/46978507140/artifacts/15659580017), [Chromium/8](https://github.com/natanelia/zerocopy/actions/runs/46978507140/artifacts/15659190133), [Firefox/4](https://github.com/natanelia/zerocopy/actions/runs/46978507140/artifacts/15659455234), [Firefox/8](https://github.com/natanelia/zerocopy/actions/runs/46978507140/artifacts/15659845586).
+
+Medians are over six independent measured trials unless noted. Per-reader service p95 is nearest-rank over pooled revision samples (144 at four readers; 288 at eight), which are correlated within trials and descriptive, not a stable tail guarantee.
+
+| Browser / readers | First all-reader useful result, SharedList → paged (ms; paired ratio) | Per-reader query service median, SharedList → paged (ms) | Per-reader service p95, SharedList → paged (ms) | Group publication median, SharedList → paged (ms) |
+|---|---:|---:|---:|---:|
+| Chromium / 4 | 690.9 → 664.6 (0.949) | 57.9 → 22.8 | 85.5 → 38.8 | 64.5 → 29.1 |
+| Chromium / 8 | 854.9 → 746.4 (0.895) | 108.5 → 38.6 | 139.6 → 66.7 | 128.2 → 54.3 |
+| Firefox / 4 | 714.6 → 711.1 (0.997) | 24.3 → 9.7 | 28.0 → 14.0 | 26.3 → 12.6 |
+| Firefox / 8 | 1209.0 → 1172.6 (0.969) | 72.2 → 26.1 | 94.0 → 45.3 | 85.4 → 33.8 |
+
+**Read-path result:** per-reader service medians were 2.5–2.8× lower in all four configurations; pooled descriptive p95 was 2.0–2.2× lower. Group publication medians were 2.1–2.5× lower. First all-reader useful-result medians were near parity to 10.5% faster (paired ratios 0.895–0.997); this is not a comparable 2× startup win. All six paired trials favored paged group-publication time. The query mix is the stated two spatial aggregates plus 128 point reads; do not generalize to arbitrary keyed lookups or other schemas.
+
+The owner arena counters were stable across measured trials: used-prefix bytes fell from 6,115,520 (SharedList columns) to 3,725,548 (paged table), 39.1% lower; capacity fell from 6,160,384 to 4,194,304, 31.9% lower. These are owner arena allocation/capacity counters, not process memory or RSS.
+
+**Memory caveat:** do not use this run's `peakSampledProcessTreePssKiB` as whole-process PSS. The exact imported helper blob `478ed746d8f01d2896f4ff3e844a43e68695be83` initializes `seen` with the owner PID but leaves `pids` empty, then sums descendants only. It also filters incomplete samples rather than failing a trial. This source-level defect is independently documented in [the #103 audit](https://github.com/natanelia/zerocopy/pull/103#issuecomment-7515672656). The latency/correctness and arena-counter results remain usable; the PSS comparison does not.
+
+**Decision:** retain the paged-table prototype as a promising fixed-width read/query candidate for this 100k road workload, not a production default. The four browser cells establish a real DedicatedWorker result beyond the Node screen, but only for six scalar fields, 100k rows, 256-row blocks and the tested query mix. The workflow pinned main `84ad23a76ee197f45cbc7316017f28b5bbe93d6c`; current main has advanced to `8992df3af782c0ab3c5cd8925ba1e6b1dcef0aec`, so this is historical proof evidence, not a current-main rerun. Do not repeat this browser matrix merely to fix PSS; a corrected owner-inclusive, complete-sample memory qualification should be a separate targeted job if memory evidence is needed.
