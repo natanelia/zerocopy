@@ -144,6 +144,8 @@ An object view remembers the byte position of the last field it found and reuses
 
 All three provide `set(key, value)`, `get(key)`, `has(key)`, `delete(key)`, `entries()`, `keys()`, `values()`, `forEach(fn)`, and `size`. Map callbacks receive `(value, key)`.
 
+`SharedMap.toEntriesArray()` returns a fresh mutable array of `[key, value]` pairs in the same order as `entries()`. Modifying a pair or the array leaves the snapshot unchanged. Use `entries()` for lazy iteration.
+
 `SharedMap` also provides `setMany(entries)`, `getMany(keys)`, and `deleteMany(keys)` for batch work. Missing keys return `undefined` from `get`.
 
 <!-- example: ordered-map -->

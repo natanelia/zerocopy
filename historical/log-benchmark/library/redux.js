@@ -12,13 +12,13 @@ import {
   Snapshot,
   Arena,
   primitiveReadProtocol
-} from "./chunk-cysc89gt.js";
+} from "./chunk-7fvhc17n.js";
 import {
   SharedMap2
-} from "./chunk-9fjv2rwv.js";
+} from "./chunk-196cwvx7.js";
 import {
   SharedList2
-} from "./chunk-7ahfc4x8.js";
+} from "./chunk-eyr9fm2p.js";
 import {
   SharedSet2,
   SharedStack2,
@@ -34,10 +34,10 @@ import {
   SharedPriorityQueue2,
   compactMany2,
   getWorkerData2
-} from "./chunk-f51qvzrs.js";
+} from "./chunk-jkaqx2bz.js";
 import {
   createSharedSession2
-} from "./chunk-1sbg9czc.js";
+} from "./chunk-xt2gvdv7.js";
 
 // redux-heap-codec.ts
 function readReduxHeap(heap, encode) {
@@ -1020,14 +1020,20 @@ var zerocopyImmutableCheck = Object.freeze({
   }
 });
 var zerocopyMiddlewareOptions = Object.freeze({ serializableCheck: zerocopySerializableCheck, immutableCheck: zerocopyImmutableCheck });
+function checkedMapArena(map) {
+  if (map && typeof map === "object" && Object.isFrozen(map) && Object.getPrototypeOf(map) === SharedMap2.prototype) {
+    try {
+      return arenaOf(map);
+    } catch {}
+  }
+  throw new TypeError("Expected a frozen SharedMap");
+}
 function createSharedMapEntrySelector(selectMap, selectKey) {
   let lastArena, lastLeaf = -1, lastType;
   let lastValue;
   return (state, ...args) => {
     const map = selectMap(state, ...args), key = selectKey(state, ...args);
-    if (sharedCollectionKind(map) !== "SharedMap")
-      throw new TypeError("Expected a frozen SharedMap");
-    const arena = arenaOf(map), leaf = arena.find(map.root, key);
+    const arena = checkedMapArena(map), leaf = arena.find(map.root, key);
     if (arena !== lastArena || leaf !== lastLeaf || map.valueType !== lastType) {
       lastValue = leaf ? arena.leafValue(map.valueType, leaf) : undefined;
       lastArena = arena;
@@ -1041,8 +1047,7 @@ function createSharedMapValueSelector(selectMap, selectKey) {
   return createSharedMapEntrySelector(selectMap, selectKey);
 }
 function setSharedMapValue(map, key, value, equals = Object.is) {
-  if (sharedCollectionKind(map) !== "SharedMap")
-    throw new TypeError("Expected a frozen SharedMap");
+  checkedMapArena(map);
   return map.has(key) && equals(map.get(key), value) ? map : map.set(key, value);
 }
 function sanitizeZerocopyState(state) {
