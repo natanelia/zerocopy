@@ -169,3 +169,16 @@ describe('checkpoint validation', () => {
     expect(() => serializeZerocopyState(set)).toThrow(/custom comparator/);
   });
 });
+
+it('checkpoint arena text matches the canonical encoding across chunk and padding boundaries', () => {
+  for (const size of [0, 1, 2, 24575, 24576, 24577, 131075]) {
+    const text = '道路\0🙂' + 'x'.repeat(size);
+    const packet = encodeZerocopyState(new SharedList('string').push(text));
+    for (const { base64, used } of packet.arenas) {
+      const bytes = atob(base64);
+      expect(bytes.length).toBe(used);
+      expect(btoa(bytes)).toBe(base64);
+    }
+    expect(decodeZerocopyState<SharedList<'string'>>(packet).get(0)).toBe(text);
+  }
+});
