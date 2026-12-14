@@ -2,37 +2,15 @@ import { Arena, Snapshot, arenaOf, vectorDepth, primitiveReadProtocol, popcount 
 import { parseNestedType } from './types';
 import { structureRegistry } from './codec';
 import { SharedMap, mapCompactionProtocol } from './shared-map';
-import { SharedList, listCompactionProtocol } from './shared-list';
-import { SharedSet } from './shared-set';
-import { SharedStack } from './shared-stack';
-import { SharedQueue, queueReadProtocol } from './shared-queue';
 import { visitRaw } from './shared-block-sequence';
-import { SharedLinkedList } from './shared-linked-list';
-import { SharedDoublyLinkedList } from './shared-doubly-linked-list';
-import { SharedOrderedMap, orderedLeaves } from './shared-ordered-map';
-import { SharedOrderedSet } from './shared-ordered-set';
+import { listCompactionProtocol } from './shared-list';
+import { queueReadProtocol } from './shared-queue';
+import { orderedLeaves } from './shared-ordered-map';
 import { SharedSortedMap } from './shared-sorted-map';
 import { SharedSortedSet } from './shared-sorted-set';
-import { SharedPriorityQueue } from './shared-priority-queue';
+import { structureName, type SharedStructure } from './shared-registry';
 
-// The registry checks class identity, not its generic value parameter.
-// Explicit erasure avoids InstanceType inferring string (whose ValueOf is never).
-const classes = {
-  SharedMap: SharedMap<any>,
-  SharedList: SharedList<any>,
-  SharedSet: SharedSet<string | number>,
-  SharedStack: SharedStack<any>,
-  SharedQueue: SharedQueue<any>,
-  SharedLinkedList: SharedLinkedList<any>,
-  SharedDoublyLinkedList: SharedDoublyLinkedList<any>,
-  SharedOrderedMap: SharedOrderedMap<any>,
-  SharedOrderedSet: SharedOrderedSet<string | number>,
-  SharedSortedMap: SharedSortedMap<any>,
-  SharedSortedSet: SharedSortedSet<string | number>,
-  SharedPriorityQueue: SharedPriorityQueue<any>,
-};
-const classEntries = Object.entries(classes);
-export type Compactable = InstanceType<(typeof classes)[keyof typeof classes]>;
+export type Compactable = SharedStructure;
 
 /** Rebuild selected live data in one fresh arena. Never reset or edit a source.
  * Old arenas become reclaimable only when all their holders release them.
@@ -262,7 +240,7 @@ class Compactor {
   }
   snapshot<T extends Compactable>(source: T): T {
     if (!(source instanceof Snapshot)) throw new TypeError('Expected an immutable shared collection');
-    const kind = classEntries.find(([, C]) => source instanceof C)?.[0];
+    const kind = structureName(source);
     if (!kind) throw new TypeError('Unsupported shared collection');
     const a = arenaOf(source);
     // Preserve a local pure comparator. It cannot be serialized to workers.
