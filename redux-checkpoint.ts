@@ -33,7 +33,14 @@ function limits(options: ZerocopyCodecOptions): Limits {
   }
   return result;
 }
+// The standard byte codecs avoid a binary string. Node 22 can use a
+// Buffer view of the same exact range without importing a Node module.
+const nativeToBase64 = (Uint8Array.prototype as { toBase64?: () => string }).toBase64;
+const nativeFromBase64 = (Uint8Array as { fromBase64?: (text: string) => Uint8Array }).fromBase64;
+const byteBuffer = typeof Buffer !== 'undefined' && typeof Buffer.from === 'function' ? Buffer : undefined;
 function toBase64(bytes: Uint8Array): string {
+  if (typeof nativeToBase64 === 'function') return nativeToBase64.call(bytes);
+  if (byteBuffer) return byteBuffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
   // A multiple of three keeps padding out of all intermediate chunks.
   const parts: string[] = [];
   for (let start = 0; start < bytes.length; start += 24576) {
@@ -41,14 +48,13 @@ function toBase64(bytes: Uint8Array): string {
   }
   return parts.join('');
 }
-const nativeFromBase64 = (Uint8Array as { fromBase64?: (text: string) => Uint8Array }).fromBase64;
 function fromBase64(text: string, length: number): Uint8Array {
   if (text.length !== Math.ceil(length / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) fail('invalid base64 arena');
   // Buffer also accepts nonstandard input, so retain the validation above.
   // A getter can return a string-like object after the initial type check.
   let bytes: Uint8Array;
   if (typeof text === 'string' && typeof nativeFromBase64 === 'function') bytes = nativeFromBase64.call(Uint8Array, text);
-  else if (typeof text === 'string' && typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') bytes = Buffer.from(text, 'base64');
+  else if (typeof text === 'string' && byteBuffer) bytes = byteBuffer.from(text, 'base64');
   else {
     const raw = atob(text);
     if (raw.length !== length) fail('arena length does not match its data');
