@@ -1,17 +1,20 @@
-import { memoryDescriptor } from './memory';
+import { memoryDescriptor, NATIVE_LITTLE_ENDIAN, typedArrayBuffer, typedArrayOffset, typedArrayTag } from './memory';
 import { ReadCache } from './read-cache';
 import { decodeUtf8, encodeUtf8ForWrite } from './utf8';
 import { loadWasm } from './wasm-utils';
 import { structureRegistry } from './codec';
 import { parseNestedType } from './types';
-import { freezeJSON } from './freeze-json';
+import { freezeParsedJSON } from './freeze-json';
 export { freezeJSON } from './freeze-json';
 
 const module = new WebAssembly.Module(loadWasm('persistent-core.wasm') as BufferSource);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 let nextId = 0;
+const MAX_DECODED_RECORDS = 2048;
+const MAX_DECODED_BYTES = 2 * 1024 * 1024;
 const PRESENT = Symbol("present; primitive value not decoded");
+interface DecodedRecord { value: unknown; jsonLength: number }
 interface KeyToken { bytes: Uint8Array | undefined; length: number; hash: number; ptr: number | undefined; readRoot?: number; readValue?: number }
 const realmId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 export const FORMAT_VERSION = 4;
@@ -48,6 +51,9 @@ export function vectorDepth(size: number): number {
   return depth;
 }
 export function validIndex(index: number, size: number): boolean { return typeof index === 'number' && (index >>> 0) === index && index < size; }
+export function validListRange(start: number, end: number, size: number): boolean {
+  return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= size;
+}
 export function checkedSize(size: number): number {
   if (typeof size !== 'number' || (size >>> 0) !== size || size > MAX_SIZE) throw new RangeError(`Size must be between 0 and ${MAX_SIZE}`);
   return size;
@@ -72,6 +78,23 @@ export function createArenaRegistry(arenas: Map<string, Arena>): ArenaRegistry {
   return registry;
 }
 
+// A renewed publication can carry a distinct JS wrapper for the producer's
+// memory. IDs and addresses select candidates; only identical bytes qualify.
+function sameRecordBytes(bytes: Uint8Array, oldBytes: Uint8Array, words: Uint32Array, oldWords: Uint32Array, start: number, length: number): boolean {
+  const end = start + length;
+  if (end > bytes.length || end > oldBytes.length) return false;
+  // Both records start at the same address. Compare the unaligned edges as
+  // bytes and use native 32-bit loads for the aligned middle.
+  let p = start;
+  while (p < end && (p & 3)) {
+    if (bytes[p] !== oldBytes[p]) return false;
+    p++;
+  }
+  for (; p + 4 <= end; p += 4) if (words[p >>> 2] !== oldWords[p >>> 2]) return false;
+  for (; p < end; p++) if (bytes[p] !== oldBytes[p]) return false;
+  return true;
+}
+
 /** A single-writer, append-only allocation lifetime. Published bytes never change.
  * Reset is implemented by replacing the Arena, not by reusing its addresses.
  * Attached arenas are read-only: their allocator and scratch cannot race a writer.
@@ -79,6 +102,7 @@ export function createArenaRegistry(arenas: Map<string, Arena>): ArenaRegistry {
 export class Arena {
   readonly memory: WebAssembly.Memory;
   readonly wasm: any;
+  readonly #nativeWasm: any;
   readonly id: string;
   readonly readOnly: boolean;
   private dependencyLookup = new Map<string, Arena>();
@@ -147,7 +171,13 @@ export class Arena {
       this.valueMap.delete(key); this.valueMapChars -= key.length; this.valueMapBytes -= oldBytes;
     }
   }
-  private readonly objects = new Map<number, unknown>();
+  private readonly objects = new Map<number, DecodedRecord>();
+  private previousReader: WeakRef<Arena> | undefined;
+  private words: Uint32Array | undefined;
+  private objectRoot = 0;
+  private objectCode = 0;
+  private objectKeys: Map<string, unknown> | undefined;
+  private objectKeyChars = 0;
   private readonly keys = new Map<string, KeyToken>();
   private keyBytes = 0;
   private objectBytes = 0;
@@ -160,22 +190,32 @@ export class Arena {
   private readonly scalar = new Uint8Array(8);
   private readonly scalarView = new DataView(this.scalar.buffer);
 
-  constructor(options: { memory?: WebAssembly.Memory; copy?: Uint8Array; used?: number; id?: string; readOnly?: boolean; registry?: ArenaRegistry } = {}) {
+  constructor(options: { memory?: WebAssembly.Memory; copy?: Uint8Array; used?: number; id?: string; readOnly?: boolean; registry?: ArenaRegistry; previous?: Arena } = {}) {
     this.memory = options.memory ?? new WebAssembly.Memory(memoryDescriptor(options.copy?.byteLength, options.readOnly));
     if (options.copy) new Uint8Array(this.memory.buffer).set(options.copy);
-    this.wasm = new WebAssembly.Instance(module, { env: { memory: this.memory } }).exports;
+    this.wasm = this.#nativeWasm = new WebAssembly.Instance(module, { env: { memory: this.memory } }).exports;
     if (options.used !== undefined) this.wasm.setHeapEnd(options.used);
     this.readOnly = options.readOnly ?? false;
     if (this.readOnly && options.registry) this.dependencyLookup = options.registry.arenas;
     this.id = options.id ?? `${realmId}-${++nextId}`;
+    if (this.readOnly && options.previous?.readOnly && options.previous.id === this.id && typeof WeakRef === 'function') {
+      // Retaining a later snapshot must not pin every earlier reader and cache.
+      this.previousReader = new WeakRef(options.previous);
+    }
     this.buffer = this.memory.buffer;
     this.bytes = new Uint8Array(this.buffer);
     this.view = new DataView(this.buffer);
   }
+  /** Internal: specialized readers must not bypass replaced WASM kernels. */
+  static hasNativeWasm(arena: Arena): boolean {
+    return #nativeWasm in arena && Object.getOwnPropertyDescriptor(arena, 'wasm')?.value === arena.#nativeWasm;
+  }
   get buf(): Uint8Array { this.refresh(); return this.bytes; }
   get dv(): DataView { this.refresh(); return this.view; }
+  private get wordView(): Uint32Array { return this.words ??= new Uint32Array(this.buffer); }
   refresh(): void {
     if (this.buffer !== this.memory.buffer) {
+      this.words = undefined;
       this.buffer = this.memory.buffer;
       this.bytes = new Uint8Array(this.buffer);
       this.view = new DataView(this.buffer);
@@ -258,7 +298,7 @@ export class Arena {
       // Cached JSON and nested snapshots are immutable. A hit needs neither
       // the record length nor a refreshed view after shared memory growth.
       const cached = this.objects.get(raw + 4);
-      if (cached !== undefined) return cached;
+      if (cached !== undefined) return cached.value;
     }
     return this.decodeAt(type, raw + 4, this.dv.getUint32(raw, true));
   }
@@ -267,9 +307,19 @@ export class Arena {
     if (type === 'boolean') return this.buf[ptr] !== 0;
     if (type === 'string') return this.string(ptr, len);
     const cached = this.objects.get(ptr);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) return cached.value;
     this.refresh();
-    const parsed = JSON.parse(decodeUtf8(decoder, this.bytes.subarray(ptr, ptr + len)));
+    if (type === 'object' && this.previousReader && this.objects.size < MAX_DECODED_RECORDS && this.objectBytes + len <= MAX_DECODED_BYTES) {
+      const prior = this.previousReader.deref();
+      const record = prior?.objects.get(ptr);
+      if (prior && record?.jsonLength === len && (this.memory === prior.memory || sameRecordBytes(this.bytes, prior.bytes, this.wordView, prior.wordView, ptr, len))) {
+        this.objects.set(ptr, record);
+        this.objectBytes += len;
+        return record.value;
+      }
+    }
+    const text = decodeUtf8(decoder, this.bytes.subarray(ptr, ptr + len));
+    const parsed = JSON.parse(text);
     const nested = parseNestedType(type);
     let result: any;
     if (nested) {
@@ -278,15 +328,19 @@ export class Arena {
       const source = parsed.__a === this.id ? this : this.dependencyLookup.get(parsed.__a);
       if (!source) throw new Error('Missing nested arena in worker data');
       result = factory.fromWorkerData({ ...parsed.__d, valueType: parsed.__d.valueType ?? parsed.__i }, source);
-    } else result = freezeJSON(parsed);
-    if (this.objects.size < 2048 && this.objectBytes + len <= 2097152) { this.objects.set(ptr, result); this.objectBytes += len; }
+    } else result = freezeParsedJSON(parsed, text);
+    if (this.objects.size < MAX_DECODED_RECORDS && this.objectBytes + len <= MAX_DECODED_BYTES) {
+      this.objects.set(ptr, { value: result, jsonLength: type === 'object' ? len : -1 });
+      this.objectBytes += len;
+    }
     return result;
   }
   string(ptr: number, len: number): string {
     if (!len) return '';
     const cached = this.strings.get(ptr);
     if (cached !== undefined) return cached;
-    this.refresh();
+    // Published bytes remain readable in the old shared view after growth.
+    if (ptr + len > this.bytes.length) this.refresh();
     let value = '';
     if (len <= 32) {
       for (let i = 0; i < len; i++) {
@@ -486,7 +540,7 @@ export class Arena {
     else if (token.ptr === undefined) token.ptr = this.view.getUint32(0, true) + 16;
     return next;
   }
-  leafKey(p: number): string { return this.string(p + 16, this.dv.getUint32(p + 8, true)); }
+  leafKey(p: number, dv: DataView = this.dv): string { return this.string(p + 16, dv.getUint32(p + 8, true)); }
   leafValue(type: string, p: number, prefix = 0, dv: DataView = this.dv): any {
     const ptr = p + 16 + dv.getUint32(p + 8, true) + prefix;
     if (type === 'number') return dv.getFloat64(ptr, true);
@@ -511,7 +565,19 @@ export class Arena {
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
     if (!root) return undefined;
     const code = (type === 'string' ? 1 : type === 'number' ? 2 : type === 'boolean' ? 3 : 0) + (prefix ? 4 : 0);
-    if (!sorted && code !== 0 && code !== 4 && (root === this.valueRoot || !this.valueRoot)) {
+    if (code === 0 || code === 4) {
+      if (!sorted && (root === this.objectRoot || !this.objectRoot)) {
+        if (!this.objectRoot) { this.objectRoot = root; this.objectCode = code; }
+        if (code === this.objectCode) {
+          const hit = this.objectKeys?.get(key);
+          if (hit !== undefined) return hit;
+          return this.readObject(root, key, type, prefix, code);
+        }
+      }
+      const leaf = sorted ? this.radixFind(root, key) : this.find(root, key);
+      return leaf ? this.leafValue(type, leaf, prefix) : undefined;
+    }
+    if (!sorted && (root === this.valueRoot || !this.valueRoot)) {
       if (!this.valueRoot) { this.valueRoot = root; this.valueCode = code; }
       else if (!this.valueCode) this.valueCode = code;
       if (code === this.valueCode) {
@@ -521,14 +587,38 @@ export class Arena {
       }
     }
     let slot = this.reads?.slot(key);
-    if (code !== 0 && code !== 4 && slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code) return this.reads.value(slot);
+    if (slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code) return this.reads.value(slot);
     const leaf = sorted ? this.radixFind(root, key) : this.find(root, key);
     // A root change can still resolve to the exact same immutable leaf.
     slot = this.reads?.slot(key);
-    if (code !== 0 && code !== 4 && slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code) return this.reads.value(slot);
+    if (slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code) return this.reads.value(slot);
     const result = leaf ? this.leafValue(type, leaf, prefix) : undefined;
-    if (code !== 0 && code !== 4 && slot !== undefined) this.reads.cacheValue(slot, code, result);
+    if (slot !== undefined) this.reads.cacheValue(slot, code, result);
     return result;
+  }
+  private readObject(root: number, key: string, type: string, prefix: number, code: number): any {
+    const map = this.objectKeys ??= new Map();
+    const leaf = this.findUncached(root, key);
+    if (!leaf) return undefined;
+    const ascii = this.lastReadAscii, view = this.dv;
+    const ptr = leaf + 16 + view.getUint32(leaf + 8, true) + prefix;
+    const value = this.leafValue(type, leaf, prefix, view);
+    // The address cache owns decoded values and its existing memory limits.
+    // A key only adds a reference to an accepted value, never another retained
+    // object graph. Its separate root leaves the primitive read cache intact.
+    if (value !== undefined && this.objects.get(ptr)?.value === value) {
+      const cacheKey = ascii ? key : normalizeKey(key);
+      if (this.objectRoot === root && this.objectCode === code && this.objectKeys === map) {
+        // A nested factory may reenter this arena while decoding. Account for
+        // the current entry instead of relying on its state before the call.
+        const present = map.has(cacheKey);
+        if (present || map.size < 2048 && this.objectKeyChars + cacheKey.length <= 131072) {
+          map.set(cacheKey, value);
+          if (!present) this.objectKeyChars += cacheKey.length;
+        }
+      }
+    }
+    return value;
   }
   private readPrimitive(root: number, key: string, type: string, prefix: number, code: number, present: boolean): any {
     this.valueMap ??= new Map();
@@ -665,10 +755,18 @@ export class Arena {
       }
       const prefix = hash & ((1 << this.prefixBits) - 1), word = prefix >>> 5, bit = 1 << (prefix & 31);
       if (!(this.prefixValid[word] & bit)) {
-        this.prefixChildren[prefix] = this.wasm.mapHashPrefix(root, hash >>> 0, this.prefixBits) >>> 0;
+        // A one-off prefix needs only the direct lookup. Materialize its
+        // reusable directory entry after another key actually needs it.
+        // Allocated addresses are below 0x7fff0000, so this is not a pointer.
+        this.prefixChildren[prefix] = 0xffffffff;
         this.prefixValid[word] |= bit;
+        candidate = this.wasm.mapHashCandidate(root, hash >>> 0) >>> 0;
+      } else {
+        if (this.prefixChildren[prefix] === 0xffffffff) {
+          this.prefixChildren[prefix] = this.wasm.mapHashPrefix(root, hash >>> 0, this.prefixBits) >>> 0;
+        }
+        candidate = this.wasm.mapHashCandidateFrom(this.prefixChildren[prefix], hash >>> 0, this.prefixBits) >>> 0;
       }
-      candidate = this.wasm.mapHashCandidateFrom(this.prefixChildren[prefix], hash >>> 0, this.prefixBits) >>> 0;
     } else candidate = this.wasm.mapHashCandidate(root, hash >>> 0) >>> 0;
     if (!candidate) return 0;
     const bucket = view.getUint32(candidate, true) === 2;
@@ -704,21 +802,22 @@ export class Arena {
   }
 
   *leaves(root: number): Generator<number> {
-    // Each iterator owns its continuation. No shared stack or scratch survives yield.
-    if (root && this.dv.getUint32(root, true) === 0xffffffff) {
-      const n = this.dv.getUint32(root + 12, true), base = this.dv.getUint32(root + 4, true);
-      for (let i = 0; i < n; i++) yield this.dv.getUint32(root + 16 + i * 4, true);
+    if (!root) return;
+    // Published nodes fit this view even if the arena grows between yields.
+    const dv = this.dv;
+    if (dv.getUint32(root, true) === 0xffffffff) {
+      const n = dv.getUint32(root + 12, true), base = dv.getUint32(root + 4, true);
+      for (let i = 0; i < n; i++) yield dv.getUint32(root + 16 + i * 4, true);
       for (const leaf of this.leaves(base)) {
-        const dv = this.dv;
         if (!this.wasm.journalFind(root, leaf + 16, dv.getUint32(leaf + 8, true), dv.getUint32(leaf + 4, true))) yield leaf;
       }
       return;
     }
-    const stack = root ? [root] : [];
+    const stack = [root];
     // These two small work arrays belong to this iterator, not shared memory.
     const lanes = new Uint32Array(16), patches: number[] = [];
     while (stack.length) {
-      const p = stack.pop()!, dv = this.dv, tag = dv.getUint32(p, true);
+      const p = stack.pop()!, tag = dv.getUint32(p, true);
       if (tag === 0) { yield p; continue; }
       if (tag & 0x80000000) {
         const bitmap = dv.getUint32(p + 8, true) >>> 16;
@@ -789,12 +888,53 @@ export class Arena {
       }
       return this.wasm.mapBatch(root, input, latest.size) >>> 0;
     }
-    const leaves: number[] = [];
-    for (const [key, value] of latest) leaves.push(this.leaf(type, key, value));
+    const leaves: number[] = latest.size >= 64 ? this.packedLeaves(type, latest) : [];
+    if (latest.size < 64) for (const [key, value] of latest) leaves.push(this.leaf(type, key, value));
     // All callbacks have finished; the 49152-byte writer stage fits 12288 pointers.
     const input = leaves.length > 0 && leaves.length <= 12288 ? 16384 : this.alloc(leaves.length * 4), dv = this.dv;
     for (let i = 0; i < leaves.length; i++) dv.setUint32(input + i * 4, leaves[i], true);
     return this.wasm.mapBatch(root, input, leaves.length) >>> 0;
+  }
+
+  private packedLeaves(type: string, latest: ReadonlyMap<string, any>): number[] {
+    const leaves: number[] = [];
+    // Keep one bounded byte stage, not all serialized values. Each invocation
+    // owns its stage so a toJSON/getter can recursively build another map.
+    const stage = new Uint8Array(Math.min(1048576, Math.max(65536, latest.size * 256))), view = new DataView(stage.buffer);
+    let length = 0, first = 0;
+    const flush = () => {
+      if (!length) return;
+      // mapLeaf preserves the existing four-byte record alignment.
+      const base = this.wasm.mapLeaf(0, length - 16) >>> 0;
+      this.refresh(); this.bytes.set(stage.subarray(0, length), base);
+      for (let i = first; i < leaves.length; i++) leaves[i] += base;
+      first = leaves.length; length = 0;
+    };
+    for (const [key, value] of latest) {
+      const text = this.text(type, value);
+      let valueBytes = encodeUtf8ForWrite(encoder, text), keyBytes: Uint8Array | undefined;
+      let keyLength = key.length;
+      for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) > 127) { keyBytes = encoder.encode(key); keyLength = keyBytes.length; break; }
+      const recordLength = Math.ceil((16 + keyLength + valueBytes.length) / 4) * 4;
+      if (recordLength > stage.length) {
+        flush();
+        leaves.push(this.leaf(type, key, value, undefined, encodeUtf8ForWrite(encoder, text)));
+        first = leaves.length; continue;
+      }
+      if (length + recordLength > stage.length) {
+        flush();
+        // Allocation hooks may reenter and reuse the UTF-8 encoding buffer.
+        valueBytes = encodeUtf8ForWrite(encoder, text);
+      }
+      let hash = 2166136261;
+      for (let i = 0; i < keyLength; i++) { const c = keyBytes ? keyBytes[i] : key.charCodeAt(i); stage[length + 16 + i] = c; hash = Math.imul(hash ^ c, 16777619); }
+      view.setUint32(length, 0, true); view.setUint32(length + 4, hash >>> 0, true);
+      view.setUint32(length + 8, keyLength, true); view.setUint32(length + 12, valueBytes.length, true);
+      stage.set(valueBytes, length + 16 + keyLength);
+      leaves.push(length); length += recordLength;
+    }
+    flush();
+    return leaves;
   }
 
   private vectorRoot = -1;
@@ -813,14 +953,27 @@ export class Arena {
     return this.vectorView!.getFloat64(this.vectorAddress + (index & 31) * 8, true);
   }
 
-  encodeRange(type: string, values: readonly any[], prefix = 0, length = 0): number {
+  encodeRange(type: string, values: readonly any[] | Float32Array | Float64Array, count: number, prefix: number, length: number): number {
     this.assertWritable();
     const raw = type === 'number' ? values : values.map(value => this.encode(type, value));
-    const input = this.alloc((length + raw.length) * 8), dv = this.dv;
+    const input = this.alloc((length + count) * 8), destination = input + length * 8;
     if (length) this.bytes.copyWithin(input, prefix, prefix + length * 8);
-    for (let i = 0; i < raw.length; i++) {
-      if (typeof raw[i] !== 'number') throw new TypeError('Expected a number');
-      dv.setFloat64(input + (length + i) * 8, raw[i], true);
+    // For short inputs the scalar loop costs less than setting up typed views.
+    if (count >= 512 && NATIVE_LITTLE_ENDIAN && type === 'number' && ArrayBuffer.isView(raw)) {
+      const kind = typedArrayTag.call(raw);
+      if (kind === 'Float64Array' || kind === 'Float32Array') {
+        const buffer = typedArrayBuffer.call(raw), offset = typedArrayOffset.call(raw);
+        // Fix the copied range at the submitted length even if a shared input grows.
+        if (kind === 'Float64Array') this.bytes.set(new Uint8Array(buffer, offset, count * 8), destination);
+        else new Float64Array(this.buffer, destination, count).set(new Float32Array(buffer, offset, count));
+        return input;
+      }
+    }
+    const view = this.dv;
+    for (let i = 0; i < count; i++) {
+      const value = raw[i];
+      if (typeof value !== 'number') throw new TypeError('Expected a number');
+      view.setFloat64(destination + i * 8, value, true);
     }
     return input;
   }
@@ -850,3 +1003,11 @@ export class Arena {
     }
   }
 }
+
+/** Internal identities for optional readers that specialize primitive decoding. */
+export const primitiveReadProtocol = Object.freeze({
+  decode: Arena.prototype.decode, view: Object.getOwnPropertyDescriptor(Arena.prototype, 'dv')!.get,
+  bytes: Object.getOwnPropertyDescriptor(Arena.prototype, 'buf')!.get, hasNativeWasm: Arena.hasNativeWasm,
+  leaves: Arena.prototype.leaves,
+  refresh: Arena.prototype.refresh, owner: Object.getOwnPropertyDescriptor(Snapshot.prototype, 'arena')!.get,
+});

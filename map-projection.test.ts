@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { arenaOf } from './arena';
-import { SharedOrderedMap, SharedSortedMap, SharedList, SharedOrderedSet, SharedSortedSet, resetOrderedMap, resetSortedMap, getWorkerData, initWorker } from './shared';
+import { SharedOrderedMap, SharedSortedMap, SharedList, SharedOrderedSet, SharedSortedSet, compact, resetOrderedMap, resetSortedMap, getWorkerData, initWorker } from './shared';
 
 beforeEach(() => { resetOrderedMap(); resetSortedMap(); });
 
@@ -10,7 +10,7 @@ for (const [name, make] of [
   ['sorted', () => new SharedSortedMap('object')],
   ['custom sorted', () => new SharedSortedMap('object', (a, b) => b.localeCompare(a))],
 ] as const) describe(`${name} map projection`, () => {
-  if (name !== 'ordered') test('sorted keys skip value decoding, including cold JSON larger than the cache', () => {
+  test('keys skip value decoding, including cold JSON larger than the cache', () => {
     let map = make();
     for (let i = 0; i < 2100; i++) map = map.set(`key-${i}`, { index: i, text: '🙂'.repeat(8) }) as typeof map;
     const a = arenaOf(map), read = vi.spyOn(a, 'leafValue');
@@ -50,7 +50,7 @@ for (const [name, make] of [
     expect(actual.every((value, i) => Object.is(value, expected[i]))).toBe(true);
   });
 
-  if (name === 'sorted') test('natural sorted values skip key decoding', () => {
+  test('values skip key decoding', () => {
     const map = make().set('a', 1).set('b', 2);
     const keyRead = vi.spyOn(arenaOf(map), 'leafKey');
     expect([...map.values()]).toEqual([1, 2]);
@@ -103,7 +103,6 @@ test.each([false, true])('cold nested projections keep read-only child snapshots
   for (const map of [readers.ordered, readers.sorted]) {
     const a = arenaOf(map), decode = vi.spyOn(a, 'leafValue');
     const keys = [...map.keys()];
-    // Keys project independently of cold nested payload reconstruction.
     expect(decode).not.toHaveBeenCalled();
     decode.mockRestore();
     const values = [...map.values()];
@@ -113,6 +112,43 @@ test.each([false, true])('cold nested projections keep read-only child snapshots
       expect(() => values[i].push(4)).toThrow(/read-only/);
     }
   }
+});
+
+test.each([false, true])('ordered traversal and compaction visit live leaves after churn (copy=%s)', async copy => {
+  let map = new SharedOrderedMap('number').set('🙂', 0).set('costarring', 1).set('liquid', 2);
+  const original = map;
+  for (let i = 0; i < 1024; i++) map = map.set('temporary', i).delete('temporary');
+  map = map.set('liquid', 4).delete('🙂').set('🙂', 5);
+  const { reader } = await initWorker(getWorkerData({ reader: map }, { copy }));
+  const arena = arenaOf(reader), wasm = arena.wasm, mapFind = vi.fn(wasm.mapFind);
+  Object.defineProperty(arena, 'wasm', { value: { ...wasm, mapFind } });
+  const expected = [['costarring', 1], ['liquid', 4], ['🙂', 5]];
+  const rebuilt = compact(reader);
+  expect(rebuilt.tail).toBe(3);
+  for (const snapshot of [map, reader, rebuilt]) {
+    const seen: [string, number][] = [];
+    snapshot.forEach((v, k) => seen.push([k, v]));
+    expect(seen).toEqual(expected);
+    expect([...snapshot.entries()]).toEqual(expected);
+    expect([...snapshot.keys()]).toEqual(['costarring', 'liquid', '🙂']);
+    expect([...snapshot.values()]).toEqual([1, 4, 5]);
+  }
+  expect(mapFind).not.toHaveBeenCalled();
+  expect([...original.entries()]).toEqual([['🙂', 0], ['costarring', 1], ['liquid', 2]]);
+});
+
+test('ordered projections honor overridden entries and close them on early exit', () => {
+  let closed = 0;
+  class Custom extends SharedOrderedMap<'number'> {
+    *entries(): Generator<[string, number]> {
+      try { yield ['custom', 7]; } finally { closed++; }
+    }
+  }
+  const map = new Custom('number');
+  expect([...map.keys()]).toEqual(['custom']);
+  expect([...map.values()]).toEqual([7]);
+  expect(() => map.forEach(() => { throw new Error('stop'); })).toThrow('stop');
+  expect(closed).toBe(3);
 });
 
 
