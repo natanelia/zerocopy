@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "11d324db0046a83413986f1b06fa4931408a18ec",
+  "sourceCommit": "3b8a4019da01fb3179c2d7f024e6957f0f33b10a",
   "version": "0.2.1",
   "dependencies": {
     "immutable": "5.1.9",
@@ -50,7 +50,7 @@
     "chunk-rknyyeee.js": "233dea6c7165aba36341aa8bae9d1aebf950a4559722bf084b55208f9e8cc6d4",
     "geometry.js": "9bdd25e4eb7681bdb360c84946219c8469b6fb4733127157e2a23b93d5e83bbc",
     "numeric.js": "82bd3d9847c73d13868124ae3558dcdc04c8ceab05fa4e9a5f5b2240885ef977",
-    "redux.js": "48b46c24e3a683eee9acacb3fae268759c50b55e26d1c999f97a70d12eeb43aa",
+    "redux.js": "5226c20255591fdc1338fed718e0382d6667ec16ba302f6c3e2fb428e18cc6cb",
     "shared.js": "ae6ef648c97d73193bd1359ad031fa0bf51a69bf430516cf1e2b188478b3546f",
     "state.js": "52dc6e0cee2290755ded40d34b579d3edd568d4fc2d549e25e191ed8d5056478",
     "tanstack-db-collection.js": "c07af7c0850b222931f56ecd3fed4b3f410dee582e92d55b2bf116fb16cb7ac3",

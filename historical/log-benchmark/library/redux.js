@@ -618,7 +618,13 @@ function limits(options) {
   }
   return result;
 }
+var nativeToBase64 = Uint8Array.prototype.toBase64;
+var byteBuffer = typeof Buffer !== "undefined" && typeof Buffer.from === "function" ? Buffer : undefined;
 function toBase64(bytes) {
+  if (typeof nativeToBase64 === "function")
+    return nativeToBase64.call(bytes);
+  if (byteBuffer)
+    return byteBuffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
   const parts = [];
   for (let start = 0;start < bytes.length; start += 24576) {
     parts.push(btoa(String.fromCharCode(...bytes.subarray(start, start + 24576))));
