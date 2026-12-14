@@ -10,6 +10,8 @@ export { freezeJSON } from './freeze-json';
 const module = new WebAssembly.Module(loadWasm('persistent-core.wasm') as BufferSource);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+const arrayMap = Array.prototype.map;
+const arraySpecies = Object.getOwnPropertyDescriptor(Array, Symbol.species)?.get;
 let nextId = 0;
 const MAX_DECODED_RECORDS = 2048;
 const MAX_DECODED_BYTES = 2 * 1024 * 1024;
@@ -965,13 +967,35 @@ export class Arena {
     return this.vectorView!.getFloat64(this.vectorAddress + (index & 31) * 8, true);
   }
 
+  // Allocate arena space only after running input getters and encoders. Respect
+  // per-array map overrides and subclasses that supply a custom result type.
+  private encodeFlags(values: readonly boolean[], count: number): Float64Array | undefined {
+    try {
+      if (Object.hasOwn(values, 'map') || Object.hasOwn(values, 'constructor') ||
+          Object.getPrototypeOf(values) !== Array.prototype || values.map !== arrayMap ||
+          values.constructor !== Array || !arraySpecies ||
+          Object.getOwnPropertyDescriptor(Array, Symbol.species)?.get !== arraySpecies) return;
+    } catch { return; } // A proxy may disallow inspection. Use its map method.
+    const flags = new Float64Array(count);
+    let valid = 0;
+    for (let i = 0; i < count; i++) {
+      if (!(i in values)) continue;
+      const item = values[i], value = this.encode('boolean', item);
+      if (typeof value === 'number') { flags[i] = value; valid++; }
+    }
+    if (valid !== count) throw new TypeError('Expected a number');
+    return flags;
+  }
+
   encodeRange(type: string, values: readonly any[] | Float32Array | Float64Array, count: number, prefix: number, length: number): number {
     this.assertWritable();
-    const raw = type === 'number' ? values : values.map(value => this.encode(type, value));
+    const flags = type === 'boolean' && count >= 1024 && NATIVE_LITTLE_ENDIAN && Array.isArray(values)
+      ? this.encodeFlags(values, count) : undefined;
+    const raw = flags ?? (type === 'number' ? values : values.map(value => this.encode(type, value)));
     const input = this.alloc((length + count) * 8), destination = input + length * 8;
     if (length) this.bytes.copyWithin(input, prefix, prefix + length * 8);
     // For short inputs the scalar loop costs less than setting up typed views.
-    if (count >= 512 && NATIVE_LITTLE_ENDIAN && type === 'number' && ArrayBuffer.isView(raw)) {
+    if (count >= 512 && NATIVE_LITTLE_ENDIAN && (type === 'number' || flags) && ArrayBuffer.isView(raw)) {
       const kind = typedArrayTag.call(raw);
       if (kind === 'Float64Array' || kind === 'Float32Array') {
         const buffer = typedArrayBuffer.call(raw), offset = typedArrayOffset.call(raw);
@@ -981,11 +1005,13 @@ export class Arena {
         return input;
       }
     }
-    const view = this.dv;
+    const view = NATIVE_LITTLE_ENDIAN && count >= 256 ? new Float64Array(this.buffer, destination, count) : null;
+    const dv = this.dv;
     for (let i = 0; i < count; i++) {
       const value = raw[i];
       if (typeof value !== 'number') throw new TypeError('Expected a number');
-      view.setFloat64(destination + i * 8, value, true);
+      if (view) view[i] = value;
+      else dv.setFloat64(destination + i * 8, value, true);
     }
     return input;
   }
