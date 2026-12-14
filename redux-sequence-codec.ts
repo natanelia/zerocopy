@@ -1,4 +1,4 @@
-import { Arena, Snapshot, arenaOf, primitiveReadProtocol } from './arena';
+import { hasNativeReads, Snapshot, arenaOf, primitiveReadProtocol } from './arena';
 import { SharedStack, stackReadProtocol } from './shared-stack';
 import { SharedQueue, queueReadProtocol } from './shared-queue';
 
@@ -20,11 +20,7 @@ export function readReduxPrimitiveSequence<R>(kind: 'SharedStack' | 'SharedQueue
     || Object.hasOwn(prototype, 'arena')
     || Object.getOwnPropertyDescriptor(Snapshot.prototype, 'arena')?.get !== primitiveReadProtocol.owner) return false;
   const arena = arenaOf(sequence);
-  if (Object.getPrototypeOf(arena) !== Arena.prototype
-    || Object.hasOwn(arena, 'decode') || Object.hasOwn(arena, 'dv') || Object.hasOwn(arena, 'refresh')
-    || Object.getOwnPropertyDescriptor(Arena.prototype, 'decode')?.value !== primitiveReadProtocol.decode
-    || Object.getOwnPropertyDescriptor(Arena.prototype, 'dv')?.get !== primitiveReadProtocol.view
-    || Object.getOwnPropertyDescriptor(Arena.prototype, 'refresh')?.value !== primitiveReadProtocol.refresh) return false;
+  if (!hasNativeReads(arena, 'decode')) return false;
 
   const isNumber = sequence.valueType === 'number';
   if (kind === 'SharedStack') {

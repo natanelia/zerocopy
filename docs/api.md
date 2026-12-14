@@ -132,7 +132,7 @@ product.get('stock');                // Still 12
 
 Views retain their immutable record and remain valid after collection updates and memory growth. They do not expose writable bytes or create a decoded object cache. View wrappers are small JavaScript objects; returning a selected string decodes that string, and decimal, exponent, or large integer tokens use JavaScript number conversion for the same rounding as normal JSON reads. Unselected values are not converted into JavaScript objects or frozen.
 
-An object view remembers the byte position of the last field it found and reuses it for the same name up to 256 UTF-16 code units. Each array view tracks its last position and can build sparse checkpoints for repeated seeks. Repeated reads of many fields can therefore favor an ordinary cached `get()`. Choose views when you need selected fields or predicates and want to avoid materializing the full record. `json<T>()` keeps its typed `get()` contract; a view exposes JSON value kinds.
+An object view remembers the byte position of the last field it found and reuses it for the same name up to 256 UTF-16 code units. After a backward lookup from more than 1,024 bytes into the object, it can also remember offsets for up to 64 successful field names of at most 64 UTF-16 code units each. These offsets stay local to the view. Each array view tracks its last position and can build sparse checkpoints for repeated seeks. Repeated reads of many fields can therefore favor an ordinary cached `get()`. Choose views when you need selected fields or predicates and want to avoid materializing the full record. `json<T>()` keeps its typed `get()` contract; a view exposes JSON value kinds.
 
 ## Maps
 

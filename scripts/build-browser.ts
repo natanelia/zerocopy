@@ -1,18 +1,37 @@
+import { minifySync } from 'rolldown/utils';
 import { readFileSync, rmSync } from 'node:fs';
 // The browser uses the same source and WASM as Bun. Embed WASM so this entry
 // does not need Node APIs, asynchronous module initialization, or a fetch URL.
-const encoded = readFileSync(new URL('../persistent-core.wasm', import.meta.url)).toString('base64');
-const numericScalar = readFileSync(new URL('../numeric-kernels.wasm', import.meta.url)).toString('base64');
-const numericSimd = readFileSync(new URL('../numeric-kernels-simd.wasm', import.meta.url)).toString('base64');
-const geometryEncoded = readFileSync(new URL('../geometry-kernels.wasm', import.meta.url)).toString('base64');
+const base64 = (name: string) => JSON.stringify(readFileSync(new URL('../' + name + '.wasm', import.meta.url)).toString('base64'));
+const embedded = (signature: string, source: string) => ({
+  contents: `function decode(data) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(data);
+    const text = atob(data), bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return bytes;
+  }
+  export function ${signature} { return decode(${source}); }`,
+  loader: 'js' as const,
+});
 rmSync('dist', { recursive: true, force: true });
 const result = await Bun.build({
-  entrypoints: ['shared.ts', 'tanstack-db-collection.ts', 'redux.ts', 'worker.ts', 'state.ts', 'numeric.ts', 'columnar.ts', 'geometry.ts'], outdir: 'dist', naming: '[name].js', target: 'browser', format: 'esm', splitting: true,
+  // Keep public function and class names intact for callers and stack traces.
+  minify: { whitespace: true, syntax: true },
+  entrypoints: ['shared.ts', 'tanstack-db-collection.ts', 'redux.ts', 'worker.ts', 'state.ts', 'numeric.ts', 'columnar.ts', 'geometry.ts'], naming: '[name].js', target: 'browser', format: 'esm', splitting: true,
   plugins: [{ name: 'embedded-wasm', setup(build) {
-    build.onLoad({ filter: /[\\/]wasm-utils\.ts$/ }, () => ({ contents: `export function loadWasm() { const text = atob(${JSON.stringify(encoded)}); const bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i); return bytes; }`, loader: 'js' }));
-    build.onLoad({ filter: /[\\/]numeric-wasm\.ts$/ }, () => ({ contents: `export function loadNumericWasm(simd) { const text = atob(simd ? ${JSON.stringify(numericSimd)} : ${JSON.stringify(numericScalar)}); const bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i); return bytes; }`, loader: 'js' }));
-    build.onLoad({ filter: /[\\/]geometry-wasm\.ts$/ }, () => ({ contents: `export function loadGeometryWasm() { const text = atob(${JSON.stringify(geometryEncoded)}); const bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i); return bytes; }`, loader: 'js' }));
+    build.onLoad({ filter: /[\\/]wasm-utils\.ts$/ }, () => embedded('loadWasm()', base64('persistent-core')));
+    build.onLoad({ filter: /[\\/]numeric-wasm\.ts$/ }, () => embedded('loadNumericWasm(simd)', `simd ? ${base64('numeric-kernels-simd')} : ${base64('numeric-kernels')}`));
+    build.onLoad({ filter: /[\\/]geometry-wasm\.ts$/ }, () => embedded('loadGeometryWasm()', base64('geometry-kernels')));
   } }],
 });
 if (!result.success) { for (const log of result.logs) console.error(log); process.exit(1); }
-console.log(`Built ${result.outputs.length} portable modules: ${result.outputs.reduce((n, file) => n + file.size, 0)} bytes`);
+let bytes = 0;
+for (const file of result.outputs) {
+  // Shorten locals only. Keep class, function and export names observable.
+  const { code, errors } = minifySync(file.path, await file.text(), {
+    module: true, compress: false, mangle: { toplevel: true, keepNames: true },
+  });
+  if (errors.length) throw new AggregateError(errors, file.path);
+  bytes += await Bun.write('dist/' + file.path, code);
+}
+console.log(`Built ${result.outputs.length} portable modules: ${bytes} bytes`);

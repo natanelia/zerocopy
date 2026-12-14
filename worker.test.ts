@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SharedMap, SharedList, SharedSet, resetMap, compact } from './shared';
 import { arenaOf } from './arena';
 import { createSharedState, createSharedSession, connectSharedSession, shareWithWorker, receiveShared, type SharedValue, type StateOptions } from './worker';
+import { listen } from './worker-protocol';
 import { bindRedux } from './worker-redux';
 
 // Deterministic protocol unit harness. Real structured cloning is tested separately
@@ -42,6 +43,22 @@ async function setup<T extends SharedValue>(initial: T, options: StateOptions = 
 }
 
 describe('shared state and session protocol', () => {
+  it.each(['messageerror', 'error', 'exit', 'close', 'start'])('rolls back partially installed listeners on %s failure', failed => {
+    const port = new Port(), app = () => {};
+    port.addEventListener('message', app);
+    function on(name: string, handler: (data: any) => void) {
+      Port.prototype.addEventListener.call(port, name, handler);
+      if (name === failed) throw new Error(failed);
+    }
+    const hybrid = Object.assign(port, {
+      addEventListener: on, on, off: port.removeEventListener,
+      start() { if (failed === 'start') throw new Error(failed); },
+    });
+    expect(() => listen(hybrid, app.bind(null), () => {})).toThrow(failed);
+    expect(port.count).toBe(1);
+    expect(port.handlers.get('message')?.has(app)).toBe(true);
+  });
+
   it('automatically publishes a single collection and preserves old snapshots', async () => {
     const { state, reader } = await setup(new SharedMap('number').set('a', 1));
     const old = reader.current;

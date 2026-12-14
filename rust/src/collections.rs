@@ -6,7 +6,7 @@ use crate::memory::*;
 #[no_mangle]
 pub unsafe extern "C" fn vecLeaf(mut root: u32, depth: u32, index: u32) -> u32 {
     let mut level = depth;
-    while level > 0 {
+    while level > 0 && root != 0 {
         root = load_u32(root + (index.wrapping_shr(level * 5) & 31) * 4);
         level -= 1;
     }
@@ -18,68 +18,76 @@ pub unsafe extern "C" fn vecGet(root: u32, depth: u32, index: u32) -> f64 {
     load_f64(vecLeaf(root, depth, index) + (index & 31) * 8)
 }
 
-unsafe fn vec_set_at(root: u32, depth: u32, index: u32, value: f64) -> u32 {
-    let bytes = if depth != 0 { 128 } else { 256 };
+#[inline(always)]
+unsafe fn copy_node(root: u32, bytes: u32) -> u32 {
     let p = alloc(bytes);
     if root != 0 { copy_bytes(p, root, bytes); } else { fill_zero(p, bytes); }
-    if depth == 0 {
-        store_f64(p + (index & 31) * 8, value);
-    } else {
-        let off = (index.wrapping_shr(depth * 5) & 31) * 4;
-        let child = if root != 0 { load_u32(root + off) } else { 0 };
-        store_u32(p + off, vec_set_at(child, depth - 1, index, value));
-    }
     p
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn vecSet(root: u32, depth: u32, index: u32, value: f64) -> u32 {
-    vec_set_at(root, depth, index, value)
-}
-
-unsafe fn vec_set_range(root: u32, depth: u32, input: u32, first: u32, end: u32) -> u32 {
-    let bytes = if depth != 0 { 128 } else { 256 };
-    let p = alloc(bytes);
-    if root != 0 { copy_bytes(p, root, bytes); } else { fill_zero(p, bytes); }
-    if depth == 0 {
-        let mut i = first;
-        while i < end {
-            let entry = input + i * 12;
-            store_f64(p + (load_u32(entry) & 31) * 8, load_f64(entry + 4));
-            i += 1;
-        }
-    } else {
-        let shift = depth * 5;
-        let mut first_child = first;
-        while first_child < end {
-            let slot = load_u32(input + first_child * 12).wrapping_shr(shift) & 31;
-            let mut last_child = first_child + 1;
-            while last_child < end && (load_u32(input + last_child * 12).wrapping_shr(shift) & 31) == slot {
-                last_child += 1;
-            }
-            let child = if root != 0 { load_u32(root + slot * 4) } else { 0 };
-            store_u32(p + slot * 4, vec_set_range(child, depth - 1, input, first_child, last_child));
-            first_child = last_child;
-        }
+pub unsafe extern "C" fn vecSet(root: u32, mut depth: u32, index: u32, value: f64) -> u32 {
+    let offset = (index & 31) * 8;
+    if root != 0 {
+        let leaf = vecLeaf(root, depth, index);
+        if leaf != 0 && load_u64(leaf + offset) == value.to_bits() { return root; }
     }
-    p
+    // Reserve the changed path in the same root-to-leaf order even when a
+    // later allocation fails. No published pointer changes on failure.
+    let mut old = root;
+    let next = copy_node(root, if depth == 0 { 256 } else { 128 });
+    let mut p = next;
+    while depth != 0 {
+        let slot = (index.wrapping_shr(depth * 5) & 31) * 4;
+        old = if old != 0 { load_u32(old + slot) } else { 0 };
+        depth -= 1;
+        let child = copy_node(old, if depth == 0 { 256 } else { 128 });
+        store_u32(p + slot, child);
+        p = child;
+    }
+    store_f64(p + offset, value);
+    next
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn vecSetMany(root: u32, depth: u32, input: u32, count: u32) -> u32 {
-    if count != 0 { vec_set_range(root, depth, input, 0, count) } else { root }
+    if depth == 0 { return tailSetMany(root, 32, input, count); }
+    // Keep the allocation order for changed branches. Only reserve a new
+    // branch once this range contains a replacement with different bits.
+    let mut i = 0;
+    while root != 0 && i < count {
+        let entry = input + i * 12;
+        let index = load_u32(entry);
+        let leaf = vecLeaf(root, depth, index);
+        if leaf == 0 || load_u64(leaf + (index & 31) * 8) != load_u64(entry + 4) { break; }
+        i += 1;
+    }
+    if i == count { return root; }
+    let p = copy_node(root, 128);
+    let shift = depth * 5;
+    while i < count {
+        let first = i;
+        let slot = load_u32(input + first * 12).wrapping_shr(shift) & 31;
+        i += 1;
+        while i < count && (load_u32(input + i * 12).wrapping_shr(shift) & 31) == slot { i += 1; }
+        let old = if root != 0 { load_u32(root + slot * 4) } else { 0 };
+        store_u32(p + slot * 4, vecSetMany(old, depth - 1, input + first * 12, i - first));
+    }
+    p
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn tailSetMany(tail: u32, length: u32, input: u32, count: u32) -> u32 {
-    if count == 0 { return tail; }
-    let p = alloc(length * 8);
-    copy_bytes(p, tail, length * 8);
-    let mut i = 0;
-    while i < count {
+    let mut p = tail;
+    for i in 0..count {
         let entry = input + i * 12;
-        store_f64(p + (load_u32(entry) & 31) * 8, load_f64(entry + 4));
-        i += 1;
+        let off = (load_u32(entry) & 31) * 8;
+        let bits = load_u64(entry + 4);
+        if p == tail {
+            if tail != 0 && bits == load_u64(tail + off) { continue; }
+            p = copy_node(tail, length * 8);
+        }
+        store_u64(p + off, bits);
     }
     p
 }
@@ -153,7 +161,8 @@ pub unsafe extern "C" fn tailAppend(tail: u32, length: u32, value: f64) -> u32 {
 
 #[no_mangle]
 pub unsafe extern "C" fn tailSet(tail: u32, length: u32, index: u32, value: f64) -> u32 {
-    let p = alloc(length * 8); copy_bytes(p, tail, length * 8);
+    if tail != 0 && index < length && load_u64(tail + index * 8) == value.to_bits() { return tail; }
+    let p = copy_node(tail, length * 8);
     store_f64(p + index * 8, value); p
 }
 
@@ -179,8 +188,7 @@ pub unsafe extern "C" fn tailRemove(tail: u32, length: u32, index: u32) -> u32 {
 
 unsafe fn link_range(root: u32, depth: u32, base: u32, start: u32, end: u32, input: u32, origin: u32) -> u32 {
     if depth == 0 { return input + (base - origin) * 8; }
-    let p = alloc(128);
-    if root != 0 { copy_bytes(p, root, 128); } else { fill_zero(p, 128); }
+    let p = copy_node(root, 128);
     let span = 1u32.wrapping_shl(depth * 5);
     let first = (start - base) / span; let last = (end - 1 - base) / span;
     let mut i = first;
@@ -241,15 +249,28 @@ unsafe fn block_prepend(root: u32, data: u32, length: u32) -> u32 {
     else { bnode(0, data, length, 0) }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn blockGet(mut root: u32, mut index: u32) -> f64 {
+#[inline(always)]
+unsafe fn block_cell(mut root: u32, mut index: u32) -> (u32, u32) {
     while root != 0 {
         let before = seq_size(sl(root)); let count = bn(root);
         if index < before { root = sl(root); }
         else if index >= before + count { index -= before + count; root = sr(root); }
-        else { return load_f64(bd(root) + (index - before) * 8); }
+        else { return (root, index - before); }
     }
     core::arch::wasm32::unreachable()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn blockGet(root: u32, index: u32) -> f64 {
+    let (node, local) = block_cell(root, index);
+    load_f64(bd(node) + local * 8)
+}
+
+// A node address and five-bit offset are exact in a single JS number.
+#[no_mangle]
+pub unsafe extern "C" fn blockSpan(root: u32, index: u32) -> f64 {
+    let (node, local) = block_cell(root, index);
+    node as f64 + local as f64 * 4294967296.0
 }
 
 #[no_mangle]

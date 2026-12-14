@@ -1,17 +1,9 @@
-import {
-  SharedMap, SharedList, SharedSet, SharedStack, SharedQueue,
-  SharedLinkedList, SharedDoublyLinkedList, SharedOrderedMap,
-  SharedOrderedSet, SharedSortedMap, SharedSortedSet, SharedPriorityQueue,
-} from './shared';
 import { arenaOf } from './arena';
+import { collectionConstructors } from './shared-registry';
 
-export const collectionConstructors = Object.freeze({
-  SharedMap, SharedList, SharedSet, SharedStack, SharedQueue,
-  SharedLinkedList, SharedDoublyLinkedList, SharedOrderedMap,
-  SharedOrderedSet, SharedSortedMap, SharedSortedSet, SharedPriorityQueue,
-});
+export { collectionConstructors };
 export type CollectionKind = keyof typeof collectionConstructors;
-export type SharedCollection = InstanceType<(typeof collectionConstructors)[CollectionKind]>;
+export type SharedCollection = InstanceType<(typeof import('./shared'))[CollectionKind]>;
 const prototypes = new Map<object, CollectionKind>(
   Object.entries(collectionConstructors).map(([name, C]) => [C.prototype, name as CollectionKind]),
 );
@@ -32,19 +24,4 @@ export function collectionKind(value: unknown): CollectionKind | undefined {
 
 export function isZerocopyCollection(value: unknown): value is SharedCollection {
   return collectionKind(value) !== undefined;
-}
-
-export function isSerializable(value: unknown): boolean {
-  if (isZerocopyCollection(value)) {
-    // This is fixed-size metadata, not iteration. Custom comparators cannot be
-    // reconstructed from data and must not silently pass a serializability check.
-    try { value.toWorkerData(); return true; } catch { return false; }
-  }
-  return value == null || ['string', 'boolean', 'number'].includes(typeof value)
-    || Array.isArray(value) || isPlainRecord(value);
-}
-
-/** Collection payloads are encoded and immutable already. Never inspect WASM, caches, or entries. */
-export function getEntries(value: unknown): [string, unknown][] {
-  return isZerocopyCollection(value) || value == null ? [] : Object.entries(value);
 }

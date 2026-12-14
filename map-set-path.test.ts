@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Arena, arenaOf } from './arena';
 import { SharedMap, resetMap } from './shared-map';
+import { SharedSortedMap } from './shared-sorted-map';
 import { SharedOrderedMap } from './shared-ordered-map';
 import { SharedList } from './shared-list';
 
@@ -14,6 +15,57 @@ function content(map: SharedMap<any>) { return [...map.entries()].sort(([a], [b]
 // The directory is writer-private. These checks always use actual stored values,
 // including separate read-only instances that have no writer cache.
 describe('scalar map write path', () => {
+  it('preserves ordered positions across collisions, forks, overwrites and reinsertion', () => {
+    const first = new SharedOrderedMap('number').set('costarring', 1).set('center', 2).set('liquid', 3);
+    const a = arenaOf(first), before = a.buf.slice(65536, a.used);
+    const left = first.set('liquid', 4).set('costarring', 5);
+    const right = first.set('costarring', 6).set('liquid', 7);
+    const moved = right.delete('costarring').set('costarring', 8);
+    expect([left.head, left.tail, right.head, right.tail]).toEqual([first.head, 3, first.head, 3]);
+    expect(moved.tail).toBe(4);
+    const reader = new Arena({ memory: a.memory, used: a.used, readOnly: true });
+    const entries = (m: typeof first) => [...SharedOrderedMap.fromWorkerData(m.toWorkerData(), reader).entries()];
+    expect(entries(first)).toEqual([['costarring', 1], ['center', 2], ['liquid', 3]]);
+    expect(entries(left)).toEqual([['costarring', 5], ['center', 2], ['liquid', 4]]);
+    expect(entries(right)).toEqual([['costarring', 6], ['center', 2], ['liquid', 7]]);
+    expect(entries(moved)).toEqual([['center', 2], ['liquid', 7], ['costarring', 8]]);
+    expect(a.buf.slice(65536, 65536 + before.length)).toEqual(before);
+  });
+
+  it('skips identical writes only for the matching root, key and primitive value', () => {
+    for (const map of [new SharedOrderedMap('number'), new SharedSortedMap('number')]) {
+      const base = map.set('field', -0), a = arenaOf(base), before = a.used;
+      expect(base.set('field', -0)).toBe(base);
+      expect(a.used).toBe(before);
+      const changed = base.set('field', 0);
+      expect(changed.get('field')).toBe(0);
+      expect(base.get('field')).toBe(-0);
+      const nan = changed.set('field', NaN);
+      expect(nan.set('field', NaN)).toBe(nan);
+      expect(base.set('other', NaN).get('field')).toBe(-0);
+      expect(() => base.set(undefined as never, -0)).toThrow(TypeError);
+      const reader = new Arena({ memory: a.memory, used: a.used, readOnly: true });
+      const attached = nan instanceof SharedSortedMap ? SharedSortedMap.fromWorkerData(nan.toWorkerData(), reader)
+        : SharedOrderedMap.fromWorkerData(nan.toWorkerData(), reader);
+      expect(attached.get('field')).toBeNaN();
+      expect(() => attached.set('field', NaN)).toThrow(/read-only/);
+    }
+  });
+
+  it('deletes only the requested leaf across colliding keys, overwrites and oversized keys', () => {
+    resetMap();
+    const before = new SharedMap('number').set('costarring', 1).set('liquid', 2);
+    const a = arenaOf(before), stale = a.find(before.root, 'liquid');
+    const after = before.set('liquid', 3);
+    expect(a.wasm.mapDeleteLeaf(after.root, stale)).toBe(after.root);
+    expect(a.wasm.mapDeleteLeaf(after.root, a.find(after.root, 'liquid'))).toBe(a.find(after.root, 'costarring'));
+    const key = '🙂'.repeat(13000);
+    const large = after.set(key, 4);
+    expect(content(large.delete(key))).toEqual(content(after));
+    expect(large.get(key)).toBe(4);
+    expect(before.get('liquid')).toBe(2);
+  });
+
   it('preserves every retained root while adding and replacing distinct keys', () => {
     resetMap(); let map = new SharedMap('number');
     const saved: { map: SharedMap<'number'>; expected: Map<string, number> }[] = [];
@@ -162,4 +214,95 @@ describe('scalar map write path', () => {
     expect(() => new SharedMap('string').set('a', 7 as any)).toThrow(TypeError);
     expect(map.size).toBe(1); expect(map.get('a')).toBe(1);
   });
+});
+
+it('avoids repeated numeric writes before the first read and keeps forks isolated', () => {
+  const arena = new Arena(), empty = new SharedMap('number', 0, 0, arena);
+  const a = empty.set('costarring', NaN), end = arena.used;
+  expect(a.set('costarring', NaN)).toBe(a);
+  expect(arena.used).toBe(end);
+  const b = a.set('liquid', NaN).set('costarring', -0);
+  expect(b.size).toBe(2);
+  expect(b.set('costarring', -0)).toBe(b);
+  const c = b.set('costarring', 0);
+  expect(attached(c).get('costarring')).toBe(0);
+  expect(attached(b).get('costarring')).toBe(-0);
+  expect(attached(a).get('costarring')).toBeNaN();
+  expect(() => attached(c).set('costarring', 0)).toThrow(/read-only/);
+  expect(a.set('costarring', 0).get('costarring')).toBe(0);
+  expect(() => c.set(undefined as never, 0)).toThrow(TypeError);
+});
+
+it('keeps read-after-write hits and repeated misses local to each root', () => {
+  const source = new SharedMap('number', 0, 0, new Arena()).set('costarring', 1);
+  const before = arenaOf(source).used;
+  for (let i = 0; i < 5; i++) {
+    expect(source.get('liquid')).toBeUndefined();
+    expect(source.has('liquid')).toBe(false);
+    expect(source.get('costarring')).toBe(1);
+  }
+  expect(arenaOf(source).used).toBe(before);
+  const next = source.set('liquid', -0), fork = source.set('liquid', 7);
+  const removed = next.delete('liquid'), reader = attached(next);
+  for (const map of [source, next, removed, fork, reader, removed, source, reader]) {
+    const value = map === source || map === removed ? undefined : map === fork ? 7 : -0;
+    expect(map.get('liquid')).toBe(value);
+    expect(map.has('liquid')).toBe(value !== undefined);
+    expect(map.get('costarring')).toBe(1);
+  }
+  const empty = source.delete('costarring');
+  expect(empty.get('costarring')).toBeUndefined();
+  expect(removed.set('liquid', 2).get('liquid')).toBe(2);
+  expect(() => reader.set('liquid', -0)).toThrow(/read-only/);
+});
+
+it('matches only the submitted numeric key across normalization, forks and growth', () => {
+  const a = new Arena(), root = new SharedMap('number', 0, 0, a);
+  const first = root.set('\ud800', -0);
+  expect(first.get('\ud800')).toBe(-0);
+  expect(first.get('\ufffd')).toBe(-0);
+  const second = first.set('\ufffd', NaN);
+  expect(second.get('\ud800')).toBeNaN();
+  a.memory.grow(1);
+  expect(first.get('\ufffd')).toBe(-0);
+  expect(second.get('\ufffd')).toBeNaN();
+  expect(() => second.get(undefined as never)).toThrow(TypeError);
+  const other = root.set('different', 3);
+  expect(other.get('\ufffd')).toBeUndefined();
+  expect(first.get('different')).toBeUndefined();
+  expect(attached(other).get('different')).toBe(3);
+});
+
+it('shares the fast numeric read path across radix and hash roots without crossing snapshots', () => {
+  const a = new Arena();
+  const base = new SharedSortedMap('number', undefined, 0, 0, a).set('key', 1).set('\ud800', -0);
+  expect(base.get('key')).toBe(1);
+  expect(base.get('\ufffd')).toBe(-0);
+  const fork = base.set('\ufffd', 11), removed = fork.delete('key');
+  const other = new SharedMap('number', 0, 0, a).set('key', NaN);
+  const before = a.used;
+  for (let i = 0; i < 4; i++) {
+    expect(base.get('\ud800')).toBe(-0);
+    expect(removed.get('key')).toBeUndefined();
+    expect(fork.get('\ud800')).toBe(11);
+    expect(other.get('key')).toBeNaN();
+    expect(fork.get('key')).toBe(1);
+  }
+  expect(a.used).toBe(before);
+});
+
+it('splits radix paths before and inside a common prefix without changing retained roots', () => {
+  const common = '界'.repeat(12);
+  const keys = ['ab', 'aba', 'abb', 'abc', 'abcf', 'abcdef', 'a', '', 'z', 'a\0', common, common + '0', common + '1', '届'];
+  let map = new SharedSortedMap('number', undefined, 0, 0, new Arena());
+  const retained = keys.map((key, i) => map = map.set(key, i));
+  const fork = map.set('aba', -1).delete('ab').set('ab', -2);
+  expect(fork.get('aba')).toBe(-1);
+  expect(fork.get('ab')).toBe(-2);
+  expect(fork.size).toBe(keys.length);
+  for (const [index, snapshot] of retained.entries()) {
+    expect(snapshot.size).toBe(index + 1);
+    expect([...snapshot.keys()]).toEqual(keys.slice(0, index + 1).sort());
+    for (const [i, key] of keys.entries()) expect(snapshot.get(key)).toBe(i <= index ? i : undefined);
+  }
 });

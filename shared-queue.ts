@@ -1,26 +1,13 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, checkedSize } from './arena';
+import { Arena, Snapshot, vectorDepth, checkedSize, createDefaultArena } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
-// Registering a collection must not allocate an unused writer in every reader.
-let current: Arena | undefined;
-/** Legacy live bindings are populated on first use, explicit reset, or attachment. */
+
 export let sharedMemory: WebAssembly.Memory;
 export let sharedBuffer: SharedArrayBuffer;
-function publishCurrent(): void { sharedMemory = current!.memory; sharedBuffer = current!.memory.buffer as unknown as SharedArrayBuffer; }
-function defaultArena(): Arena {
-  if (!current) { current = new Arena(); publishCurrent(); }
-  return current;
-}
-export function resetQueue(): void { current = new Arena(); publishCurrent(); }
-export function getAllocState() { return defaultArena().state(); }
-export function getBufferCopy(): Uint8Array { return defaultArena().copy(); }
-export function getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; }
-export function attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
-  current = new Arena({ memory, used: state?.heapEnd, readOnly: true }); publishCurrent();
-}
-export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
-  current = new Arena({ copy, used: state.heapEnd, readOnly: true }); publishCurrent();
-}
+const defaults = createDefaultArena((memory, buffer) => { sharedMemory = memory; sharedBuffer = buffer; });
+const { defaultArena } = defaults;
+export const { getAllocState, getBufferCopy, getBuffer, attachToMemory, attachToBufferCopy } = defaults;
+export function resetQueue(): void { defaults.reset(); }
 
 export type SharedQueueType = import('./types').ValueType;
 /** Persistent block vector and a read offset. No old queue link is changed. */
@@ -35,7 +22,8 @@ export class SharedQueue<T extends string = SharedQueueType> extends Snapshot {
     super(source); this.valueType = type; this.head = head; this.tail = tail; this.size = checkedSize(size); checkedSize(tail + size); this.block = block; this.depth = depth; Object.freeze(this);
   }
   enqueue(value: ValueOf<T>): SharedQueue<T> {
-    const a = this.arena, raw = a.encode(this.valueType, value), end = checkedSize(this.tail + this.size), total = checkedSize(end + 1);
+    const a = this.arena, raw = a.encode(this.valueType, value), end = checkedSize(this.tail + this.size);
+    checkedSize(end + 1);
     const length = end ? ((end - 1) & 31) + 1 : 0;
     if (length < 32) return new SharedQueue(this.valueType, this.head, this.tail, this.size + 1, undefined, a, a.wasm.tailAppend(this.block, length, raw) >>> 0, this.depth);
     const depth = vectorDepth(end), head = a.wasm.vecLink(this.head, this.depth, depth, end - 32, this.block, 32) >>> 0;

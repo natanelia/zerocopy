@@ -1,26 +1,13 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, checkedSize } from './arena';
+import { Arena, Snapshot, createDefaultArena } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
-// Registering a collection must not allocate an unused writer in every reader.
-let current: Arena | undefined;
-/** Legacy live bindings are populated on first use, explicit reset, or attachment. */
+
 export let sharedMemory: WebAssembly.Memory;
 export let sharedBuffer: SharedArrayBuffer;
-function publishCurrent(): void { sharedMemory = current!.memory; sharedBuffer = current!.memory.buffer as unknown as SharedArrayBuffer; }
-function defaultArena(): Arena {
-  if (!current) { current = new Arena(); publishCurrent(); }
-  return current;
-}
-export function resetSortedMap(): void { current = new Arena(); publishCurrent(); }
-export function getAllocState() { return defaultArena().state(); }
-export function getBufferCopy(): Uint8Array { return defaultArena().copy(); }
-export function getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; }
-export function attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
-  current = new Arena({ memory, used: state?.heapEnd, readOnly: true }); publishCurrent();
-}
-export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
-  current = new Arena({ copy, used: state.heapEnd, readOnly: true }); publishCurrent();
-}
+const defaults = createDefaultArena((memory, buffer) => { sharedMemory = memory; sharedBuffer = buffer; });
+const { defaultArena } = defaults;
+export const { getAllocState, getBufferCopy, getBuffer, attachToMemory, attachToBufferCopy } = defaults;
+export function resetSortedMap(): void { defaults.reset(); }
 
 export type SharedSortedMapType = import('./types').ValueType;
 export type Comparator<K> = (a: K, b: K) => number;
@@ -33,10 +20,8 @@ export class SharedSortedMap<T extends string = SharedSortedMapType> extends Sna
     super(source); this.valueType = type; this.comparator = comparator; this.root = root; this.size = _size ?? source.wasm.radixSize(root); Object.freeze(this);
   }
   set(key: string, value: ValueOf<T>): SharedSortedMap<T> {
-    const a = this.arena; a.assertWritable();
-    if (a.sameValue(this.root, key, this.valueType, value, 0, true)) return this;
-    const root = (this.valueType === 'number' ? a.writeNumber(this.root, key, value as number, 2) : this.valueType === 'string' ? a.writeString(this.root, key, value as string, 2) : a.write(this.valueType, this.root, key, value, 2));
-    return new SharedSortedMap(this.valueType, this.comparator, root, a.writeSize, a);
+    const a = this.arena, root = a.setValue(this.valueType, this.root, key, value, this.size, 2);
+    return root === this.root ? this : new SharedSortedMap(this.valueType, this.comparator, root, a.writeSize, a);
   }
   get(key: string): ValueOf<T> | undefined { return this.arena.value(this.root, key, this.valueType, 0, true); }
   has(key: string): boolean { return this.arena.radixFind(this.root, key) !== 0; }

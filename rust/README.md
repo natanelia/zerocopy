@@ -31,9 +31,9 @@ Keep functions in scalar locals. A seemingly harmless address-taken local or agg
 
 | File | Responsibility |
 | --- | --- |
-| `maps.rs` | Hash/radix maps, ordered-map links, journal and staged writer commands |
+| `maps.rs` | Hash candidates, hash/radix maps, ordered-map links, journal and staged writer commands |
 | `collections.rs` | Vectors, tails, block sequences, cons cells and heaps |
-| `readers.rs` | Hash candidates and packed UTF-8 text predicates |
+| `readers.rs` | Packed UTF-8 text predicates |
 | `json.rs` | Bounded selectors over existing JSON UTF-8 records |
 | `numeric.rs` | Scalar and separately built SIMD range reductions |
 | `geometry.rs` | Scalar bounding boxes with instance-local extrema |

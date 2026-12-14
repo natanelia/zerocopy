@@ -1,30 +1,17 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, validListRange, checkedSize } from './arena';
+import { Arena, Snapshot, vectorDepth, validIndex, validListRange, checkedSize, createDefaultArena } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
 import { JsonView } from './json-view';
 import { NATIVE_LITTLE_ENDIAN, typedArrayBuffer, typedArrayLength, typedArrayOffset, typedArrayTag } from './memory';
 import { compileStringSearch, type TextSearchOptions } from './text-search';
 const arrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
-// Registering a collection must not allocate an unused writer in every reader.
-let current: Arena | undefined;
-/** Legacy live bindings are populated on first use, explicit reset, or attachment. */
+
 export let sharedMemory: WebAssembly.Memory;
 export let sharedBuffer: SharedArrayBuffer;
-function publishCurrent(): void { sharedMemory = current!.memory; sharedBuffer = current!.memory.buffer as unknown as SharedArrayBuffer; }
-function defaultArena(): Arena {
-  if (!current) { current = new Arena(); publishCurrent(); }
-  return current;
-}
-export function resetSharedList(): void { current = new Arena(); publishCurrent(); }
-export function getAllocState() { return defaultArena().state(); }
-export function getBufferCopy(): Uint8Array { return defaultArena().copy(); }
-export function getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; }
-export function attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
-  current = new Arena({ memory, used: state?.heapEnd, readOnly: true }); publishCurrent();
-}
-export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
-  current = new Arena({ copy, used: state.heapEnd, readOnly: true }); publishCurrent();
-}
+const defaults = createDefaultArena((memory, buffer) => { sharedMemory = memory; sharedBuffer = buffer; });
+const { defaultArena } = defaults;
+export const { getAllocState, getBufferCopy, getBuffer, attachToMemory, attachToBufferCopy } = defaults;
+export function resetSharedList(): void { defaults.reset(); }
 
 export type SharedListType = import('./types').ValueType;
 export function syncBuffer(): void { defaultArena().refresh(); }
@@ -48,6 +35,9 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     const a = this.arena, raw = a.encode(this.type, value), size = checkedSize(this.size + 1);
     const length = this.size ? ((this.size - 1) & 31) + 1 : 0;
     if (length < 32) return new SharedList(this.type, this.root, this.depth, size, a, a.wasm.tailAppend(this.tail, length, raw) >>> 0);
+    return this.#pushFull(a, size, raw);
+  }
+  #pushFull(a: Arena, size: number, raw: number) {
     const depth = vectorDepth(this.size);
     const root = a.wasm.vecLink(this.root, this.depth, depth, this.size - 32, this.tail, 32) >>> 0;
     return new SharedList(this.type, root, depth, size, a, a.wasm.tailAppend(0, 0, raw) >>> 0);
@@ -63,36 +53,40 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     const length = ((size - 1) & 31) + 1, treeSize = size - length;
     const depth = vectorDepth(treeSize), start = this.size - oldLength;
     const root = treeSize === start ? this.root : a.wasm.vecLink(this.root, this.depth, depth, start, input, treeSize - start) >>> 0;
-    return new SharedList(this.type, root, depth, size, a, input + (treeSize - start) * 8);
+    const next = new SharedList(this.type, root, depth, size, a, input + (treeSize - start) * 8);
+    // No previously linked leaves. The old tail and batch are contiguous.
+    if (!start) {
+      next.#readAddress = input;
+      next.#readView = a.dv;
+      next.#readBlock = -2; // One contiguous range covers every index.
+    }
+    return next;
+  }
+  #raw(index: number): number {
+    const block = index & ~31;
+    if (block !== this.#readBlock && this.#readBlock !== -2) this.#move(index, block);
+    return this.#readView!.getFloat64(this.#readAddress + index * 8, true);
+  }
+  #move(index: number, block: number) {
+    const a = this.arena;
+    const address = block === ((this.size - 1) & ~31)
+      ? this.tail : a.wasm.vecLeaf(this.root, this.depth, index) >>> 0;
+    // Published addresses stay valid across growth of shared WASM memory.
+    this.#readAddress = address - block * 8;
+    this.#readView ??= a.dv;
+    this.#readBlock = block;
   }
   get(index: number): ValueOf<T> | undefined {
-    if (!validIndex(index, this.size)) return undefined;
-    const block = index >>> 5;
-    if (block !== this.#readBlock) {
-      const a = this.arena;
-      this.#readAddress = block === ((this.size - 1) >>> 5)
-        ? this.tail : a.wasm.vecLeaf(this.root, this.depth, index) >>> 0;
-      // Published addresses never move. Shared memory growth does not detach
-      // this view; every byte reachable from this snapshot already exists.
-      this.#readView ??= a.dv;
-      this.#readBlock = block;
-    }
-    const raw = this.#readView!.getFloat64(this.#readAddress + (index & 31) * 8, true);
+    if (typeof index !== 'number' || (index >>> 0) !== index || index >= this.size) return undefined;
+    const raw = this.#raw(index);
     return this.type === 'number' ? raw as ValueOf<T> : this.arena.decode(this.type, raw);
   }
-  /** Read selected JSON fields from shared bytes without decoding/freezing the whole value. */
+  /** Read selected JSON fields without decoding the rest of the record. */
   getView(this: T extends 'object' ? SharedList<T> : never, index: number): JsonView | undefined {
     if (this.type !== 'object') throw new TypeError('JSON views require an object list');
     if (!validIndex(index, this.size)) return undefined;
-    const block = index >>> 5, a = this.arena;
-    if (block !== this.#readBlock) {
-      this.#readAddress = block === ((this.size - 1) >>> 5)
-        ? this.tail : a.wasm.vecLeaf(this.root, this.depth, index) >>> 0;
-      this.#readView ??= a.dv;
-      this.#readBlock = block;
-    }
-    const view = this.#readView!, pointer = view.getFloat64(this.#readAddress + (index & 31) * 8, true);
-    return new JsonView(a, pointer + 4, view.getUint32(pointer, true));
+    const pointer = this.#raw(index);
+    return new JsonView(this.arena, pointer + 4, this.#readView!.getUint32(pointer, true));
   }
   /** Compile a literal substring predicate bound to this immutable snapshot.
    * Valid indices match like get(index).includes(term), or lowercase/includes
@@ -137,9 +131,18 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
   }
   set(index: number, value: ValueOf<T>): SharedList<T> {
     if (!validIndex(index, this.size)) return this;
-    const a = this.arena, raw = a.encode(this.type, value), start = (this.size - 1) & ~31;
-    if (index >= start) return new SharedList(this.type, this.root, this.depth, this.size, a, a.wasm.tailSet(this.tail, this.size - start, index - start, raw) >>> 0);
-    return new SharedList(this.type, a.wasm.vecSet(this.root, this.depth, index, raw) >>> 0, this.depth, this.size, a, this.tail);
+    const a = this.arena, start = (this.size - 1) & ~31;
+    const raw = this.type === 'number' && typeof value === 'number' && !a.readOnly ? value : a.encode(this.type, value);
+    // A cached leaf can prove equality immediately. The kernel compares
+    // NaN payload bits, which Object.is cannot distinguish.
+    if ((this.#readBlock === -2 || this.#readBlock === (index & ~31)) && raw === raw &&
+        Object.is(raw, this.#readView!.getFloat64(this.#readAddress + index * 8, true))) return this;
+    let { root, tail } = this;
+    if (index >= start) tail = a.wasm.tailSet(tail, this.size - start, index - start, raw) >>> 0;
+    else root = a.wasm.vecSet(root, this.depth, index, raw) >>> 0;
+    if (root !== this.root || tail !== this.tail) return new SharedList(this.type, root, this.depth, this.size, a, tail);
+    this.#move(index, index & ~31);
+    return this;
   }
   /** Apply a batch without publishing intermediate versions. Invalid indexes
    * are ignored. The last value for each index wins; only those final values
@@ -162,7 +165,7 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     let position = 0;
     edits.forEach((value, index) => {
       indexes[position++] = index;
-      edits.set(index, a.encode(this.type, value));
+      if (this.type !== 'number' || typeof value !== 'number') edits.set(index, a.encode(this.type, value));
     });
     indexes.sort();
     const input = indexes.length <= 4096 ? 16384 : a.alloc(indexes.length * 12), view = a.dv;
@@ -170,7 +173,7 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     let treeCount = 0;
     for (let i = 0; i < indexes.length; i++) {
       const index = indexes[i];
-      // Every surviving value was replaced by encode's numeric result above.
+      // Numbers are already in their storage format. Other values were encoded above.
       const raw = edits.get(index) as number;
       view.setUint32(input + i * 12, index, true);
       view.setFloat64(input + i * 12 + 4, raw, true);
@@ -178,7 +181,7 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     }
     const root = a.wasm.vecSetMany(this.root, this.depth, input, treeCount) >>> 0;
     const tail = a.wasm.tailSetMany(this.tail, this.size - tailStart, input + treeCount * 12, indexes.length - treeCount) >>> 0;
-    return new SharedList(this.type, root, this.depth, this.size, a, tail);
+    return root === this.root && tail === this.tail ? this : new SharedList(this.type, root, this.depth, this.size, a, tail);
   }
   pop(): SharedList<T> {
     if (!this.size) return this;

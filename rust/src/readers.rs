@@ -1,35 +1,6 @@
-//! Scratch-free hash and text kernels. Query data stays in numeric arguments.
+//! Scratch-free text kernels. Query data stays in numeric arguments.
 
-use crate::maps::mapChild;
 use crate::memory::*;
-
-#[no_mangle]
-pub unsafe extern "C" fn mapHashCandidateFrom(mut root: u32, hash: u32, mut shift: u32) -> u32 {
-    while root != 0 {
-        let kind = load_u32(root);
-        if kind == 0 || kind == 2 { return if load_u32(root + 4) == hash { root } else { 0 }; }
-        root = mapChild(root, hash.wrapping_shr(shift) & 15);
-        shift += 4;
-    }
-    0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn mapHashCandidate(root: u32, hash: u32) -> u32 {
-    mapHashCandidateFrom(root, hash, 0)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn mapHashPrefix(mut root: u32, hash: u32, bits: u32) -> u32 {
-    let mut shift = 0;
-    while shift < bits && root != 0 {
-        let kind = load_u32(root);
-        if kind == 0 || kind == 2 { break; }
-        root = mapChild(root, hash.wrapping_shr(shift) & 15);
-        shift += 4;
-    }
-    root
-}
 
 const ONES: u64 = 0x0101010101010101;
 const HIGH: u64 = 0x8080808080808080;

@@ -88,7 +88,8 @@ export class JsonView {
   readonly #bound: number;
   #end: number | undefined;
   #lastField = 0;
-  #lastKey?: string;
+  #lastKey: string | undefined;
+  #positions?: Map<string, number>;
   #arrayCursor: ArrayCursor | undefined;
 
   /** @internal A retained arena keeps the published record alive. */
@@ -227,32 +228,45 @@ export class JsonView {
   #field(key: string): number {
     if (typeof key !== 'string') throw new TypeError('JSON field names must be strings');
     if (key === this.#lastKey) return this.#lastField;
-    if (this.#bytes[this.#start] !== 123) return 0;
-    const pointer = this.#locate(key);
+    if (!this.#lastField && this.#bytes[this.#start] !== 123) return 0;
+    const offsets = this.#positions, cached = offsets?.get(key);
+    if (cached !== undefined) return cached;
+    let lo = 0, hi = 0, ascii = key.length <= 8;
+    if (ascii) for (let i = 0; i < key.length; i++) {
+      const c = key.charCodeAt(i);
+      if (c > 127) { ascii = false; break; }
+      if (i < 4) lo |= c << (i * 8); else hi |= c << ((i - 4) * 8);
+    }
+    const pointer = ascii
+      ? this.#arena.wasm.jsonFieldAscii8(this.#start, this.#bound, key.length, lo, hi, this.#lastField) >>> 0
+      : this.#hashedField(key);
     if (pointer) {
+      // A rewind into a large object starts a bounded index of successful
+      // lookups. Sequential scans and small objects need only the cursor.
+      if (offsets && offsets.size < 64 && key.length <= 64) offsets.set(key, pointer);
+      else if (!offsets && pointer < this.#lastField && this.#lastField - this.#start > 1024) this.#positions = new Map();
       this.#lastKey = key.length <= 256 ? key : undefined;
       this.#lastField = pointer;
     }
     return pointer;
   }
 
-  #locate(key: string): number {
-    const bytes = this.#bytes;
-    const wasm = this.#arena.wasm;
-    if (key.length <= 8) {
-      let lo = 0, hi = 0, ascii = true;
-      for (let i = 0; i < key.length; i++) {
-        const c = key.charCodeAt(i);
-        if (c > 127) { ascii = false; break; }
-        if (i < 4) lo |= c << (i * 8); else hi |= c << ((i - 4) * 8);
-      }
-      if (ascii) return wasm.jsonFieldAscii8(this.#start, this.#bound, key.length, lo, hi, this.#lastField) >>> 0;
-    }
+  #hashedField(key: string): number {
+    const bytes = this.#bytes, wasm = this.#arena.wasm;
     let hash = 2166136261;
     for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+    // Like the short ASCII kernel, try a bounded continuation before scanning
+    // from the opening brace. Only a comma can continue the same object.
+    let nearby = 0;
+    if (this.#lastField >= this.#start + 128) {
+      const limit = Math.min(this.#bound, this.#lastField + 128);
+      const end = wasm.jsonValueEnd(this.#lastField, limit) >>> 0;
+      const comma = end && space(bytes, end, limit);
+      if (comma && comma < limit && bytes[comma] === 44) nearby = wasm.jsonFieldCandidate(comma + 1, limit, hash) >>> 0;
+    }
     let cursor = this.#start;
     while (cursor < this.#bound) {
-      const candidate = wasm.jsonFieldCandidate(cursor, this.#bound, hash >>> 0) >>> 0;
+      const candidate = nearby || wasm.jsonFieldCandidate(cursor, this.#bound, hash) >>> 0;
       if (!candidate) return 0;
       const keyEnd = wasm.jsonValueEnd(candidate, this.#bound) >>> 0;
       if (keyEnd <= candidate || keyEnd > this.#bound) throw new SyntaxError('Invalid JSON key');
@@ -262,6 +276,7 @@ export class JsonView {
       if (value >= this.#bound) throw new SyntaxError('Missing JSON value');
       if (stringEquals(bytes, candidate, keyEnd, key)) return value;
       // A matching hash is only a candidate, never an equality decision.
+      if (nearby) { nearby = 0; continue; }
       cursor = wasm.jsonValueEnd(value, this.#bound) >>> 0;
       if (cursor <= value || cursor > this.#bound) throw new SyntaxError('Invalid JSON member');
       cursor = space(bytes, cursor, this.#bound);

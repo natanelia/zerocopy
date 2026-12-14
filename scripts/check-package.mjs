@@ -18,6 +18,8 @@ try {
     for (const path of Object.values(conditions)) assert.ok(paths.has(path.replace(/^\.\//, '')), `Missing export: ${path}`);
   }
   for (const path of paths) {
+    if (path.endsWith('.ts')) assert.match(path, /^dist\/types\/.+\.d\.ts$/, path);
+    assert.doesNotMatch(path, /\.wasm$/, path);
     assert.doesNotMatch(path, /(?:^|\/)(?:node_modules|website|proofs|scripts|rust|\.github)\//, path);
     assert.doesNotMatch(path, /(?:\.test\.ts|\.as\.ts|\.wat|\.tgz)$|^tsconfig.*\.json$|^rust-toolchain\.toml$/, path);
   }

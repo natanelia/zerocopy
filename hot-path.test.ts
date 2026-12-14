@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SharedMap, SharedList, SharedOrderedMap, SharedSortedMap, SharedStack, getWorkerData, initWorker, compact } from './shared';
+import { SharedMap, SharedList, SharedLinkedList, SharedDoublyLinkedList, SharedOrderedMap, SharedSortedMap, SharedStack, getWorkerData, initWorker, compact } from './shared';
 import { Arena, arenaOf, HEAP_START } from './arena';
 
 describe('bounded hot paths preserve immutable snapshots', () => {
@@ -43,6 +43,32 @@ describe('bounded hot paths preserve immutable snapshots', () => {
     for (let i = 0; i < 20; i++) {
       expect(map.get('key')).toBe('plain'); expect(ordered.get('key')).toBe('ordered'); expect(number.get('key')).toBe(123);
     }
+  });
+  it('does not cache an outer result under a fork read during decoding', () => {
+    const owner = new Arena();
+    const first = new SharedSortedMap('string', undefined, 0, 0, owner).set('key', 'first');
+    const fork = first.set('key', 'fork');
+    const decode = owner.leafValue.bind(owner);
+    owner.leafValue = (...args) => {
+      owner.leafValue = decode;
+      expect(fork.get('key')).toBe('fork');
+      return decode(...args);
+    };
+    expect(first.get('key')).toBe('first');
+    expect(fork.get('key')).toBe('fork');
+    expect(first.get('key')).toBe('first');
+  });
+  it('reads oversized sorted keys without retaining them in a second cache', async () => {
+    const long = 'x'.repeat(131073);
+    const map = new SharedSortedMap('number').set(long, 1).set('🙂', 2);
+    const { reader } = await initWorker(getWorkerData({ reader: map }, { copy: false }));
+    expect(reader.get(long)).toBe(1);
+    expect(reader.get('🙂')).toBe(2);
+    expect(reader.get(long + 'x')).toBeUndefined();
+    const arena = arenaOf(reader) as any;
+    expect(arena.reads.slots.has(long)).toBe(false);
+    expect(arena.keys).toBeUndefined(); // No second key cache, including on the writer.
+    expect((arenaOf(map) as any).keys).toBeUndefined();
   });
   it('falls back correctly beyond the entry and string-value budgets', () => {
     let map = new SharedMap('string');
@@ -106,3 +132,159 @@ describe('bounded hot paths preserve immutable snapshots', () => {
     expect(b.pop().peek()).toEqual(a.peek());
   });
 });
+
+it('numeric batch reads survive nonsequential access, growth, tails and edited forks', () => {
+  const arena = new Arena(), values = Float64Array.from({ length: 4097 }, (_, i) => i === 32 ? -0 : i / 7);
+  const prefix = new SharedList('number', 0, 0, 0, arena).pushMany(values.subarray(0, 31));
+  const batch = prefix.pushMany(values.subarray(31));
+  const fork = batch.set(32, 8).set(4096, 12).push(13);
+  arena.memory.grow(2);
+  for (const i of [0, 33, 31, 32, 1024, 1, 4096, 4095, 32, 64, 96]) {
+    expect(batch.get(i)).toBe(values[i]);
+    expect(fork.get(i)).toBe(i === 32 ? 8 : i === 4096 ? 12 : values[i]);
+  }
+  expect(fork.get(4097)).toBe(13);
+  expect(batch.get(4097)).toBeUndefined();
+  expect(prefix.toArray()).toEqual(Array.from(values.subarray(0, 31)));
+});
+
+for (const [type, value] of [['number', -0], ['string', ''], ['boolean', false]] as const) {
+  it(`reuses a recent ${type} write only on the matching writable root`, async () => {
+    const arena = new Arena(), empty = new SharedMap(type, 0, 0, arena);
+    const first = empty.set('x', value), before = arena.used;
+    expect(first.set('x', value)).toBe(first);
+    expect(first.get('x')).toBe(value);
+    expect(arena.used).toBe(before);
+    expect((arena as any).valueMap).toBeUndefined();
+    expect(() => first.set('x', {} as any)).toThrow(TypeError);
+    expect(() => first.set(undefined as any, value)).toThrow(TypeError);
+    const fork = empty.set('y', value);
+    expect(fork.get('x')).toBeUndefined();
+    expect(first.get('y')).toBeUndefined();
+    expect(fork.set('x', value).size).toBe(2);
+    const { reader } = await initWorker(getWorkerData({ reader: first }));
+    expect(reader.get('x')).toBe(value);
+    expect(() => reader.set('x', value)).toThrow(/read-only/);
+  });
+}
+
+for (const C of [SharedMap, SharedOrderedMap, SharedSortedMap]) {
+  it(`${C.name} stages Unicode keys and handles oversized reentrant writes`, () => {
+    const start: any = new C('object'), key = '界'.repeat(16385);
+    const text = '🙂'.repeat(13000);
+    let sibling: any, calls = 0;
+    const first = start.set(key, { n: 1 }).set('other', { n: 2 });
+    const next = first.set(key, { toJSON() {
+      calls++;
+      sibling = first.set('雪', { text: '内' });
+      return { text };
+    } }).set('雪', { text: '外' });
+    expect(calls).toBe(1);
+    expect(next.size).toBe(3);
+    expect(next.get(key)).toEqual({ text });
+    expect(next.get('雪')).toEqual({ text: '外' });
+    expect(sibling.get('雪')).toEqual({ text: '内' });
+    expect(first.get(key)).toEqual({ n: 1 });
+    if (C === SharedOrderedMap) expect(Array.from(next.keys())).toEqual([key, 'other', '雪']);
+  });
+}
+
+describe('initial primitive batches', () => {
+  it('retains encoded keys and values across reads, writes, deletes and forks', () => {
+    const owner = new Arena();
+    const input: [string, string][] = [['', ''], ['\ud800', 'old'], ['\ufffd', '\udc00'],
+      ['\uFEFFkey', '\uFEFFtext'], ['😀', 'whole']];
+    const a = new SharedMap('string', 0, 0, owner).setMany(input);
+    input[2][1] = 'mutated';
+    expect(a.size).toBe(4);
+    expect(a.has('')).toBe(true);
+    expect(a.get('')).toBe('');
+    expect(a.get('\ufffd')).toBe('\ufffd');
+    expect(a.get('\ud800')).toBe('\ufffd');
+    expect(a.get('\uFEFFkey')).toBe('\uFEFFtext');
+    const b = a.set('😀', 'different'), c = a.delete('😀'), d = a.set('\udc00', 'new');
+    expect(a.get('😀')).toBe('whole');
+    expect(b.get('😀')).toBe('different');
+    expect(c.has('😀')).toBe(false);
+    expect(d.get('\ufffd')).toBe('new');
+    expect(a.get('\ufffd')).toBe('\ufffd');
+  });
+
+  it('distinguishes negative zero, NaN and false even on an immediate overwrite', () => {
+    const a = new SharedMap('number', 0, 0, new Arena()).setMany([['z', -0], ['n', NaN]]);
+    const b = a.set('z', 0), c = b.set('n', 42);
+    expect(a.get('z')).toBe(-0);
+    expect(b.get('z')).toBe(0);
+    expect(a.get('n')).toBeNaN();
+    expect(b.get('n')).toBeNaN();
+    expect(c.get('n')).toBe(42);
+    const flags = new SharedMap('boolean', 0, 0, new Arena()).setMany([['a', true], ['a', false]]);
+    expect(flags.has('a')).toBe(true);
+    expect(flags.get('a')).toBe(false);
+    expect(flags.set('a', true).get('a')).toBe(true);
+    expect(flags.get('a')).toBe(false);
+  });
+
+  it('keeps a second batch isolated until a historical lookup needs its cache budget', async () => {
+    const owner = new Arena();
+    const first = new SharedMap('number', 0, 0, owner).setMany([['same', -0]]);
+    const second = new SharedMap('string', 0, 0, owner).setMany([['same', ''], ['\ud800', '\udc00']]);
+    expect(second.has('\ufffd')).toBe(true);
+    expect(second.get('\ud800')).toBe('\ufffd');
+    expect(second.get('same')).toBe('');
+    expect(first.get('same')).toBe(-0);
+    expect(() => second.get(null as never)).toThrow(TypeError);
+    const flags = new SharedMap('boolean', 0, 0, owner).setMany([['same', false]]);
+    expect(flags.has('same')).toBe(true);
+    expect(flags.get('same')).toBe(false);
+    expect((owner as any).batch.root).toBe(flags.root);
+    expect(second.get('same')).toBe('');
+    expect((owner as any).batch).toBeUndefined();
+    const fork = flags.set('same', true);
+    const copy = await initWorker(getWorkerData({ first, second, flags, fork }, { copy: true }));
+    for (const snapshots of [{ first, second, flags, fork }, copy]) {
+      expect(snapshots.first.get('same')).toBe(-0);
+      expect(snapshots.second.get('\ud800')).toBe('\ufffd');
+      expect(snapshots.flags.get('same')).toBe(false);
+      expect(snapshots.fork.get('same')).toBe(true);
+    }
+  });
+
+  it('respects entry, key and value limits before keeping batch storage', () => {
+    for (const input of [
+      [['x'.repeat(131073), 'key']],
+      [['value', 'v'.repeat(524289)]],
+      Array.from({ length: 16385 }, (_, i) => [String(i), 'v']),
+    ] as [string, string][][]) {
+      const owner = new Arena();
+      const map = new SharedMap('string', 0, 0, owner).setMany(input);
+      expect((owner as any).valueMap).toBeUndefined();
+      expect(map.get(input[0][0])).toBe(input[0][1]);
+    }
+  });
+});
+
+for (const List of [SharedLinkedList, SharedDoublyLinkedList] as const) {
+  it(`${List.name} bounds cached spans by root and actual block length`, async () => {
+    const a = new Arena();
+    let base = new List('number', 0, 0, 0, a);
+    for (let i = 0; i < 1100; i++) base = base.append(i);
+    const split = base.insertAfter(15, -1), shorter = base.removeFirst();
+    const shared = await initWorker(getWorkerData({ base, split, shorter }, { copy: false }));
+    for (const versions of [{ base, split, shorter }, shared]) {
+      const before = a.buf.slice();
+      for (let pass = 0; pass < 2; pass++) {
+        for (const i of [0, 15, 16, 17, 31, 32, 33, 63, 62, 64, 1024, 1098, 0]) {
+          expect(versions.base.get(i)).toBe(i);
+          expect(versions.split.get(i)).toBe(i === 16 ? -1 : i < 16 ? i : i - 1);
+          expect(versions.shorter.get(i)).toBe(i + 1);
+        }
+      }
+      expect(a.buf).toEqual(before);
+      a.memory.grow(1);
+    }
+    expect(base.get(31)).toBe(31);
+    expect(shared.split.get(16)).toBe(-1);
+    expect(() => shared.split.append(1)).toThrow(/read-only/);
+  });
+}
