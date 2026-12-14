@@ -367,3 +367,40 @@ test('cancellation that precedes call delivery does not start a future-revision 
   a.hook = undefined;
   assert.equal(await executor.run.get('lane'), 1);
 });
+
+test('an abort during source refresh settles without dispatching the task', async t => {
+  const { a, b } = pair(), state = model(), controller = new AbortController();
+  let refreshing = false;
+  const source = {
+    getSnapshot() {
+      if (refreshing) controller.abort(new Error('aborted while reading state'));
+      return state.getSnapshot();
+    },
+    subscribe: listener => state.subscribe(listener),
+  };
+  const stop = await serve(tasks, { endpoint: b });
+  const executor = await connect(a, { state: source, memory: 'share' });
+  t.after(() => { executor.dispose(); stop(); state.dispose(); });
+  refreshing = true;
+  const pending = executor.run.get('lane', { signal: controller.signal });
+  await assert.rejects(pending, /aborted while reading state/);
+  await pending.settled;
+  assert.equal(a.sent.some(data => data.kind === 'call'), false);
+  assert.equal(await executor.run.get('lane'), 1);
+});
+
+test('copy-only endpoints and ordinary calls never receive a shared cancellation flag', async t => {
+  for (const memory of ['copy', 'share']) {
+    const { a, b } = pair(), state = model();
+    const stop = await serve(tasks, { endpoint: b });
+    const executor = await connect(a, { state, memory });
+    t.after(() => { executor.dispose(); stop(); state.dispose(); });
+    await executor.run.get('lane');
+    await executor.run.get('lane', { timeoutMs: 1000 });
+    await executor.run.get('lane', { signal: new AbortController().signal });
+    const calls = a.sent.filter(data => data.kind === 'call');
+    assert.equal(calls.length, 3);
+    assert.equal('cancelBuffer' in calls[0], false);
+    for (const call of calls.slice(1)) assert.equal('cancelBuffer' in call, memory === 'share');
+  }
+});
