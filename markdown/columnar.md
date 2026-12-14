@@ -44,8 +44,12 @@ For one snapshot, pass `table.descriptor()` to `ColumnTable.attach`. A shared re
 
 Shared memory requires [browser isolation](https://natanelia.github.io/zerocopy/docs/transport/) in browsers. Share descriptors only with trusted peers. Anyone with the memory can access its bytes, including other revisions. Reader validation checks bounds and alignment and keeps private directory addresses. It cannot prevent a peer with raw memory access from modifying payloads.
 
+Repeated aggregates can reuse results for immutable blocks. A change to any filter column or the sum column invalidates the affected block. For floating-point sums and large integer sums, the running total entering a block must also match. This preserves row-order rounding across edits, forks and earlier snapshots.
+
 ## Budget memory
 
 `blockRows` defaults to 256 and accepts integers from 32 to 65,536. Each batch copies each changed column block once, plus affected address pages and a root. `usedBytes` is the prefix for a snapshot. On a writer, `allocatedBytes` includes every revision in its arena, including forks. `capacityBytes` measures allocated WebAssembly pages. All three exclude JavaScript objects and temporary arrays.
+
+Each writer or attached reader can remember up to eight recent aggregate queries. Each entry uses at most 64 KiB of typed array data, including its directory addresses. The cache is local to that reader or writer and is excluded from arena byte counts. Small tables, queries with more than 16 conditions, and tables over the metadata budget use a direct scan.
 
 `maximumBytes` defaults to 256 MiB per table and must be a multiple of 65,536 between 65,536 and 2,147,418,112. Dropping a snapshot does not reclaim individual blocks. To bound a long edit history, periodically rebuild the rows you need in a fresh arena and release old handles and descriptors.

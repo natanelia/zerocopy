@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "f6a05b8cf4cf111597b22b70573d8505d5d17f1b",
+  "sourceCommit": "9197e846c7a88186438bdad94d667703a917debe",
   "version": "0.2.1",
   "dependencies": {
     "immutable": "5.1.9",
@@ -55,7 +55,7 @@
     "chunk-asg0a4bf.js": "9e48dd1e743c009e51a9933bd58988e905d4ef09c84a38236ca5a4d228af4a60",
     "chunk-s621n6s3.js": "cab38debeb43a6a90205e5cf16361f3b7835b29ba3271673c2673b0e402dd8b3",
     "chunk-w4ztyrg2.js": "9b90a32c003d6d2657778c6a0244f47978941ba785e8cd11860d87aa6d9e3e06",
-    "columnar.js": "50f282febc78a0d2e6260a52ee218dfd69bcef7aa7dbac66e53d2805442abbcd",
+    "columnar.js": "e6411efef5b66578b3e6dc3009fb4ddaeaaf7b67d34ca67197c9b201ffaa3319",
     "geometry.js": "a3c053a11200b27cd5e21c2e2bb5d759aa4423d38c4e8c1f6640c2e2267a128e",
     "numeric.js": "12ee96987e53d25a8fd25851e175f5193487fc5b8733fda1c802d510173271ba",
     "redux.js": "3ec90a9bf2eaf9c64130d0da0091982db5a0beba44a5cb2a8836dc2d5ebdd602",
