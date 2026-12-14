@@ -91,7 +91,7 @@ test('copied readers own their bytes and can forward private snapshots', () => {
   expect(() => openPublisher(reader)).toThrow();
   expect(() => ColumnTable.attach(d)).toThrow();
   expect(() => ColumnTable.attach({ ...d, copy: d.copy!.subarray(1) })).toThrow();
-  expect(() => ColumnTable.attach({ ...d, memory: build().descriptor().memory })).toThrow();
+  expect(() => ColumnTable.attach({ ...d, memory: build().descriptor().memory! })).toThrow();
 });
 
 test('root publications handle growth, skips, forks and history without changing old readers', () => {
@@ -123,4 +123,45 @@ test('incoming pages are checked even when the preceding reader saw the same add
   top[0] = root;
   expect(() => reader.accept(publisher.publish(a))).toThrow(/page/);
   expect(reader.snapshot.row(0)).toEqual(rows[0]);
+});
+
+test('aggregates preserve addition order when edits change the total entering an unchanged block', () => {
+  const x = new Float64Array(1025), flags = new Uint8Array(x.length).fill(1);
+  x[0] = 1e16; x[32] = -1e16; x[33] = 1;
+  const a = ColumnTable.fromColumns({ x: 'float64', live: 'boolean', tag: 'uint8' },
+    { x, live: flags, tag: flags }, { blockRows: 32 });
+  const b = a.editMany([[0, { x: 0 }]]), c = a.editMany([[32, { live: false }]]);
+  const d = b.editMany([[1024, { x: Infinity }]]), e = d.editMany([[33, { x: -Infinity }]]);
+  const publisher = openPublisher(a), reader = openReader(publisher.initial());
+  const query = [{ column: 'live', eq: true }] as const;
+  for (const source of [a, b, c, d, e, a, c, a]) {
+    const view = reader.accept(publisher.publish(source));
+    const selected = Array.from(x, (_, i) => i).filter(i => source.get(i, 'live'));
+    const expected = { count: selected.length, total: selected.reduce((total, i) => total + source.get(i, 'x')!, 0) };
+    for (const table of [source, view]) {
+      const result = table.aggregate(query, 'x');
+      expect(result).toEqual(expected);
+      result.total = 99;
+      expect(table.aggregate(query, 'x')).toEqual(expected);
+    }
+  }
+  expect(a.aggregate(query, 'x').total).toBe(1);
+});
+
+test('changing filters and cycling past the aggregate cache limit keep snapshots independent', () => {
+  const a = build(), altered = a.editMany([[31, { id: 800 }], [4096, { id: 1, live: true }]]);
+  const filter = { column: 'id' as const, min: 0, max: 4096 };
+  for (const source of [a, altered, a]) {
+    for (const min of [0, 1, 31, 32, 267, 0, 256, 512, 600, 700, 900, 1024, 0]) {
+      filter.min = min;
+      const selected = rows.filter(({ id }) => source.get(id, 'id')! >= min && source.get(id, 'live'));
+      const terms = [filter, { column: 'live' as const, eq: true }];
+      for (const name of ['id', 'x'] as const) {
+        const expected = selected.reduce((sum, { id }) => sum + source.get(id, name)!, 0);
+        expect(source.aggregate(terms, name)).toEqual({ count: selected.length, total: expected });
+      }
+    }
+  }
+  expect(() => a.aggregate([{ ...filter, min: NaN }], 'id')).toThrow();
+  expect(() => a.aggregate({} as never, 'id')).toThrow(TypeError);
 });

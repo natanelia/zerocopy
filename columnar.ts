@@ -43,10 +43,11 @@ function shape(schema: ColumnSchema, rows: number, blockRows: number) {
   let end = 8;
   const fields = entries.map(([name, type], i) => {
     if (!name || typeof type !== 'string' || !Object.hasOwn(types, type)) throw new TypeError('Invalid column ' + name);
-    const ArrayType = types[type], width = ArrayType.BYTES_PER_ELEMENT;
-    const start = align(end, width);
+    const ArrayType = types[type], width = ArrayType.BYTES_PER_ELEMENT, start = align(end, width);
     end = start + rows * width;
-    return { name, type, ArrayType, width, start, slot: i * blocks, i };
+    // Assigned by Store.refresh before use and rebound after every growth.
+    let view!: Vector;
+    return { name, type, ArrayType, width, start, slot: i * blocks, shift: Math.log2(width), view };
   });
   const slots = blocks * fields.length, pages = Math.ceil(slots / SLOTS);
   const root = align(end) + slots * 4, used = root + pages * 4;
@@ -61,6 +62,13 @@ function shape(schema: ColumnSchema, rows: number, blockRows: number) {
 }
 type Layout = ReturnType<typeof shape>;
 type Field = Layout['fields'][number];
+type Condition = { f: Field; min: number; max: number };
+type Scan = {
+  sum: Field; conditions: Condition[];
+  pages: Uint32Array[] | undefined; count: number; total: number;
+  counts: Uint32Array; totals: Float64Array;
+  inputs: Float64Array | undefined;
+};
 
 function scalar(type: ColumnType, value: unknown): number {
   if (type === 'boolean') {
@@ -81,7 +89,34 @@ class Store {
   readonly shared: boolean;
   used: number;
   words!: Uint32Array;
-  views!: Vector[];
+  // Entries belong to this store only. A page address is meaningful only in
+  // the memory and schema in which it was published.
+  private scans?: Scan[];
+  scan(sum: Field, conditions: Condition[]) {
+    const { rows, blocks, slots } = this.layout;
+    // At most eight entries and 64 KiB of block metadata per query.
+    if (rows < 512 || conditions.length > 16 || slots * 4 + blocks * 20 > PAGE) return;
+    const scans = this.scans ??= new Array<Scan>();
+    queries: for (const scan of scans) {
+      if (scan.sum !== sum || scan.conditions.length !== conditions.length) continue;
+      for (let i = 0; i < conditions.length; i++) {
+        const a = scan.conditions[i], b = conditions[i];
+        if (a.f !== b.f || a.min !== b.min || a.max !== b.max) continue queries;
+      }
+      return scan;
+    }
+    // At most 2^21 unsigned 32-bit terms fit exactly. For wider totals
+    // remember the incoming sum as well as the outgoing sum for each block.
+    const exact = sum.width <= 2 || (sum.type === 'int32' || sum.type === 'uint32') && rows <= 0x200000;
+    const old = scans.length === 8 ? scans.shift() : undefined;
+    const scan: Scan = {
+      sum, conditions, pages: undefined, count: 0, total: 0,
+      counts: old?.counts ?? new Uint32Array(blocks), totals: old?.totals ?? new Float64Array(blocks),
+      inputs: exact ? undefined : old?.inputs ?? new Float64Array(blocks),
+    };
+    scans.push(scan);
+    return scan;
+  }
   constructor(readonly layout: Layout, readonly memory: WebAssembly.Memory, readonly maximum = 0) {
     this.shared = typeof SharedArrayBuffer !== 'undefined' && memory.buffer instanceof SharedArrayBuffer;
     this.used = layout.used;
@@ -90,7 +125,7 @@ class Store {
   refresh() {
     const buffer = this.memory.buffer;
     this.words = new Uint32Array(buffer);
-    this.views = this.layout.fields.map(f => new f.ArrayType(buffer));
+    for (const f of this.layout.fields) f.view = new f.ArrayType(buffer);
   }
   reserve(end: number) {
     if (end > this.maximum) throw new RangeError('Column arena exhausted');
@@ -108,6 +143,7 @@ class Store {
 export class ColumnTable<S extends ColumnSchema> {
   readonly #store: Store;
   readonly #root: number;
+  readonly #shift: number;
   readonly #pages: Uint32Array[];
   readonly size: number;
   readonly usedBytes: number;
@@ -123,6 +159,7 @@ export class ColumnTable<S extends ColumnSchema> {
     this.size = store.layout.rows;
     this.schema = store.layout.schema as S;
     this.blockRows = store.layout.blockRows;
+    this.#shift = (this.blockRows & (this.blockRows - 1)) ? 0 : 31 - Math.clz32(this.blockRows);
     Object.freeze(this);
   }
 
@@ -144,8 +181,8 @@ export class ColumnTable<S extends ColumnSchema> {
         fields.some(f => !Object.hasOwn(columns, f.name) || columns[f.name].length !== count))) throw new RangeError('Columns must match the schema and length');
     const memory = new WebAssembly.Memory({ initial: Math.ceil(used / PAGE), maximum: maximumBytes / PAGE, shared: true });
     const store = new Store(layout, memory, maximumBytes), words = store.words, first = root / 4 - slots;
-    for (const { name, type, ArrayType, width, slot, start, i } of fields) {
-      const column = columns?.[name], out = store.views[i], offset = start / width;
+    for (const { name, type, ArrayType, width, slot, start, view: out } of fields) {
+      const column = columns?.[name], offset = start / width;
       const native = column && typedArrayTag.call(column) === ArrayType.name;
       if (native && type !== 'boolean') {
         // Bound the destination even for resizable arrays with a shadowed length.
@@ -170,24 +207,29 @@ export class ColumnTable<S extends ColumnSchema> {
 
   get allocatedBytes(): number { return this.#store.maximum ? this.#store.used : this.usedBytes; }
   get capacityBytes(): number { return this.#store.memory.buffer.byteLength; }
+  #block(index: number): number {
+    return this.#shift ? index >>> this.#shift : Math.floor(index / this.blockRows);
+  }
   #offset(f: Field, block: number): number {
     const slot = f.slot + block;
-    return this.#pages[slot >>> 6][slot & 63] / f.width;
+    return this.#pages[slot >>> 6][slot & 63] >>> f.shift;
   }
   #read(f: Field, block: number, pos: number) {
-    const raw = this.#store.views[f.i][this.#offset(f, block) + pos];
+    const raw = f.view[this.#offset(f, block) + pos];
     return f.type === 'boolean' ? raw !== 0 : raw;
   }
   get<K extends keyof S & string>(index: number, name: K): ColumnRow<S>[K] | undefined {
     if (!valid(index, 0, this.size - 1)) return undefined;
-    return this.#read(this.#store.layout.field(name), Math.floor(index / this.blockRows), index % this.blockRows) as ColumnRow<S>[K];
+    const block = this.#block(index);
+    return this.#read(this.#store.layout.field(name), block, index - block * this.blockRows) as ColumnRow<S>[K];
   }
   row(index: number): ColumnRow<S> | undefined {
     if (!valid(index, 0, this.size - 1)) return undefined;
-    const block = Math.floor(index / this.blockRows), pos = index % this.blockRows;
+    const block = this.#block(index), pos = index - block * this.blockRows;
     // Spreading the schema creates own data properties, including "__proto__".
     const result: Record<string, unknown> = { ...this.schema };
-    for (const f of this.#store.layout.fields) result[f.name] = this.#read(f, block, pos);
+    const fields = this.#store.layout.fields;
+    for (let i = 0; i < fields.length; i++) result[fields[i].name] = this.#read(fields[i], block, pos);
     return Object.freeze(result) as ColumnRow<S>;
   }
 
@@ -195,15 +237,18 @@ export class ColumnTable<S extends ColumnSchema> {
   editMany(edits: Iterable<readonly [number, Partial<ColumnRow<S>>]>): ColumnTable<S> {
     const store = this.#store, { field, pages } = store.layout;
     if (!store.maximum) throw new TypeError('Read-only column table');
-    const changes = new Map<number, { f: Field; data: Vector; differences: number; address: number }>();
+    type Change = { f: Field; data: Vector; differences: number; address: number };
+    const changes = new Map<number, Change>();
+    let f = store.layout.fields[0];
     for (const [index, patch] of edits) {
       if (!valid(index, 0, this.size - 1)) throw new RangeError('Invalid row index');
       if (!patch || typeof patch !== 'object' || Object.getOwnPropertySymbols(patch).length) throw new TypeError('Invalid row patch');
-      const block = Math.floor(index / this.blockRows), pos = index % this.blockRows;
+      const block = this.#block(index), pos = index - block * this.blockRows;
       for (const name in patch) {
         if (!Object.hasOwn(patch, name)) continue;
-        const f = field(name), slot = f.slot + block, value = scalar(f.type, patch[name]);
-        const start = this.#offset(f, block), source = store.views[f.i], old = source[start + pos];
+        if (f.name !== name) f = field(name);
+        const slot = f.slot + block, value = scalar(f.type, patch[name]);
+        const start = this.#offset(f, block), source = f.view, old = source[start + pos];
         let change = changes.get(slot);
         if (!change) {
           if (Object.is(value, old)) continue;
@@ -231,7 +276,7 @@ export class ColumnTable<S extends ColumnSchema> {
     const used = root + pages * 4;
     store.reserve(used);
 
-    const { words, views } = store, directory = this.#pages.slice();
+    const { words } = store, directory = this.#pages.slice();
     const top = words.subarray(root / 4, used / 4);
     top.set(words.subarray(this.#root / 4, this.#root / 4 + pages));
     for (const k of dirty) {
@@ -242,7 +287,7 @@ export class ColumnTable<S extends ColumnSchema> {
       cursor += old.byteLength;
     }
     for (const [slot, { f, address, data }] of changes) {
-      views[f.i].set(data, address / f.width);
+      f.view.set(data, address / f.width);
       directory[slot >>> 6][slot & 63] = address;
     }
     const result = new ColumnTable<S>(store, root, used, directory);
@@ -250,40 +295,93 @@ export class ColumnTable<S extends ColumnSchema> {
     return result;
   }
 
+  // Include the sum column as well as every predicate. A new directory page
+  // can still refer to many unchanged immutable blocks.
+  #unchanged(pages: Uint32Array[], sum: Field, conditions: Condition[], block: number) {
+    for (let i = -1; i < conditions.length; i++) {
+      const slot = block + (i < 0 ? sum : conditions[i].f).slot;
+      if (this.#pages[slot >>> 6][slot & 63] !== pages[slot >>> 6][slot & 63]) return false;
+    }
+    return true;
+  }
+
   /** Filter one block at a time. Only row positions are staged. Sum in row order. */
   aggregate(filters: readonly ColumnFilter<S>[], sumColumn: keyof S & string): { count: number; total: number } {
-    const { layout, views } = this.#store, sum = layout.field(sumColumn), values = views[sum.i];
-    const conditions = filters.map(filter => {
-      const f = layout.field(filter.column as string);
+    const { layout } = this.#store, sum = layout.field(sumColumn), values = sum.view;
+    if (!Array.isArray(filters)) throw new TypeError('Expected an array of column filters');
+    const conditions: Condition[] = [];
+    for (let i = 0, n = filters.length; i < n; i++) {
+      const filter = filters[i], f = layout.field(filter.column as string);
       if ('eq' in filter) {
         const v = scalar(f.type, filter.eq);
-        return { f, min: v, max: v };
+        conditions.push({ f, min: v, max: v });
+      } else {
+        const { min, max } = filter;
+        if (f.type === 'boolean' || typeof min !== 'number' || typeof max !== 'number' || !(min <= max)) throw new TypeError('Invalid column range');
+        conditions.push({ f, min, max });
       }
-      const { min, max } = filter;
-      if (f.type === 'boolean' || typeof min !== 'number' || typeof max !== 'number' || !(min <= max)) throw new TypeError('Invalid column range');
-      return { f, min, max };
-    });
-    const matches = new Uint16Array(conditions.length ? Math.min(this.size, this.blockRows) : 0);
+    }
+    const scan = this.#store.scan(sum, conditions);
+    const previousPages = scan?.pages;
+    if (scan) {
+      if (previousPages === this.#pages) return { count: scan.count, total: scan.total };
+      scan.pages = undefined; // Publish new metadata only after a complete scan.
+    }
+    const matches = conditions.length > 1 ? new Uint16Array(Math.min(this.size, this.blockRows)) : undefined;
     let count = 0, total = 0;
     for (let b = 0; b < layout.blocks; b++) {
+      const before = total, previous = count;
+      if (scan && previousPages && (!scan.inputs || Object.is(scan.inputs[b], total)) &&
+          this.#unchanged(previousPages, sum, conditions, b)) {
+        total = scan.inputs ? scan.totals[b] : total + scan.totals[b];
+        count += scan.counts[b];
+        continue;
+      }
       const start = this.#offset(sum, b);
       let n = Math.min(this.blockRows, this.size - b * this.blockRows);
-      for (let k = 0; k < conditions.length && n; k++) {
-        const { f, min, max } = conditions[k], column = views[f.i], offset = this.#offset(f, b);
-        let found = 0;
-        for (let j = 0; j < n; j++) {
-          const i = k === 0 ? j : matches[j], v = column[offset + i];
-          // Compact in place. The output position never passes the input.
-          matches[found] = i;
-          found += +(v >= min) & +(v <= max);
-        }
-        n = found;
+      if (conditions.length === 1) {
+        const single = this.#single(b, start, values, conditions[0], n, total);
+        total = single.total; count += single.count;
+      } else {
+        if (matches) {
+          n = this.#matches(b, n, conditions, matches);
+          for (let j = 0; j < n; j++) total += values[start + matches[j]];
+        } else for (let j = 0; j < n; j++) total += values[start + j];
+        count += n;
       }
-      count += n;
-      if (conditions.length) for (let j = 0; j < n; j++) total += values[start + matches[j]];
-      else for (let j = 0; j < n; j++) total += values[start + j];
+      if (scan) {
+        scan.counts[b] = count - previous;
+        if (scan.inputs) scan.inputs[b] = before;
+        scan.totals[b] = scan.inputs ? total : total - before;
+      }
+    }
+    if (scan) { scan.pages = this.#pages; scan.count = count; scan.total = total; }
+    return { count, total };
+  }
+
+  #single(b: number, start: number, values: Vector, condition: Condition, n: number, total: number) {
+    let count = 0;
+    const { f, min, max } = condition, column = f.view, offset = this.#offset(f, b);
+    for (let i = 0; i < n; i++) {
+      const v = column[offset + i];
+      if (v >= min && v <= max) { total += values[start + i]; count++; }
     }
     return { count, total };
+  }
+
+  #matches(b: number, n: number, conditions: Condition[], matches: Uint16Array) {
+    for (let k = 0; k < conditions.length && n; k++) {
+      const { f, min, max } = conditions[k], column = f.view, offset = this.#offset(f, b);
+      let found = 0;
+      for (let j = 0; j < n; j++) {
+        const i = k === 0 ? j : matches[j], v = column[offset + i];
+        // Compact in place. The output position never passes the input.
+        matches[found] = i;
+        found += +(v >= min) & +(v <= max);
+      }
+      n = found;
+    }
+    return n;
   }
 
   descriptor({ copy = !this.#store.shared } = {}): ColumnDescriptor<S> {
