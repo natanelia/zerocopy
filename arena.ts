@@ -828,27 +828,10 @@ export class Arena {
       return;
     }
     const stack = [root];
-    // These two small work arrays belong to this iterator, not shared memory.
-    const lanes = new Uint32Array(16), patches: number[] = [];
     while (stack.length) {
       const p = stack.pop()!, tag = dv.getUint32(p, true);
       if (tag === 0) { yield p; continue; }
-      if (tag & 0x80000000) {
-        const bitmap = dv.getUint32(p + 8, true) >>> 16;
-        patches.length = 0; let base = p;
-        while (dv.getUint32(base, true) & 0x80000000) {
-          patches.push(base); base = base - (dv.getUint32(base, true) & 16383) * 4;
-        }
-        const bits = dv.getUint32(base + 4, true); let offset = 0;
-        for (let d = 0; d < 16; d++) if (bits & (1 << d)) lanes[d] = dv.getUint32(base + 8 + offset++ * 4, true);
-        for (let i = patches.length - 1; i >= 0; i--) { const q = patches[i], t = dv.getUint32(q, true), distance = (t >>> 14) & 127;
-          lanes[dv.getUint32(q + 4, true) & 15] = distance ? q - distance * 4 : 0; }
-        for (let digit = 15; digit >= 0; digit--) if (bitmap & (1 << digit)) stack.push(lanes[digit]);
-        continue;
-      }
-      const dense = (tag & 3) === 1;
-      const count = dense ? popcount(dv.getUint32(p + 4, true)) : dv.getUint32(p + 8, true);
-      for (let i = count - 1; i >= 0; i--) stack.push(dv.getUint32(p + (dense ? 8 : 16) + i * 4, true));
+      pushMapChildren(this, dv, stack, p, tag);
     }
   }
   bulk(type: string, root: number, entries: readonly (readonly [string, any])[]): number {
@@ -1043,3 +1026,15 @@ export const primitiveReadProtocol = Object.freeze({
   leaves: Arena.prototype.leaves,
   refresh: Arena.prototype.refresh, owner: Object.getOwnPropertyDescriptor(Snapshot.prototype, 'arena')!.get,
 });
+
+/** Push children in reverse order so iterators and callbacks visit the same leaves. */
+export function pushMapChildren(a: Arena, dv: DataView, stack: number[], p: number, tag: number): void {
+  if (tag & 0x80000000) {
+    const bits = dv.getUint32(p + 8, true) >>> 16;
+    for (let digit = 15; digit >= 0; digit--) if (bits & (1 << digit)) stack.push(a.wasm.mapChild(p, digit) >>> 0);
+    return;
+  }
+  const dense = (tag & 3) === 1;
+  const count = dense ? popcount(dv.getUint32(p + 4, true)) : dv.getUint32(p + 8, true);
+  for (let i = count - 1; i >= 0; i--) stack.push(dv.getUint32(p + (dense ? 8 : 16) + i * 4, true));
+}

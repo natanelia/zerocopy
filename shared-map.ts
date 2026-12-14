@@ -1,4 +1,4 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, checkedSize } from './arena';
+import { Arena, Snapshot, arenaOf, primitiveReadProtocol, pushMapChildren } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
 import { JsonView } from './json-view';
@@ -103,7 +103,16 @@ export class SharedMap<T extends string = ValueType> extends Snapshot {
   forEach(fn: (value: ValueOf<T>, key: string) => void): void {
     if (!this.root) return;
     const a = this.arena, view = a.dv;
-    for (const leaf of a.leaves(this.root)) fn(a.leafValue(this.valueType, leaf, 0, view), a.leafKey(leaf, view));
+    const leaves = a.leaves;
+    if (leaves !== primitiveReadProtocol.leaves || view.getUint32(this.root, true) === 0xffffffff) {
+      for (const leaf of Reflect.apply(leaves, a, [this.root])) fn(a.leafValue(this.valueType, leaf, 0, view), a.leafKey(leaf, view));
+      return;
+    }
+    const stack = [this.root];
+    while (stack.length) {
+      const leaf = stack.pop()!, tag = view.getUint32(leaf, true);
+      if (tag) pushMapChildren(a, view, stack, leaf, tag); else fn(a.leafValue(this.valueType, leaf, 0, view), a.leafKey(leaf, view));
+    }
   }
   toWorkerData() { return Object.freeze({ root: this.root, valueType: this.valueType, size: this.size }); }
   static fromWorkerData<T extends string>(root: number, valueType: T, size?: number, source: Arena = defaultArena()): SharedMap<T> {
