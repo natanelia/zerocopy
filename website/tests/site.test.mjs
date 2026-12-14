@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { basePath, pages } from '../config.mjs';
+import { basePath, pages, searchTerms } from '../config.mjs';
+import { findResults, validateSearchIndex } from '../assets/search.mjs';
 import { highlight, renderMarkdown } from '../render.mjs';
 import { expectedChecksum, orderFor, summarize, validateConfig, verifyChecksums } from '../assets/bench-core.mjs';
 const out = fileURLToPath(new URL('../_site/', import.meta.url));
@@ -63,6 +64,22 @@ test('all static pages have metadata, one main heading, and functioning internal
   }
   assert.deepEqual(failures, []);
 });
+test('API names lead to the reference and runtime names lead to their starting guides', () => {
+  const entries = validateSearchIndex(JSON.parse(readFileSync(new URL('../_site/search.json', import.meta.url))));
+  for (const [key, terms] of Object.entries(searchTerms)) {
+    const [guide, fragment] = key.split('#');
+    const route = `docs/${guide}/` + (fragment ? '#' + fragment : '');
+    assert.equal(entries.find(entry => entry.route === route)?.keywords, terms, route);
+  }
+  for (const [query, target] of Object.entries({
+    SharedMap: 'collections/#maps', SharedSet: 'collections/#sets', SHAREDlist: 'collections/#lists-stacks-and-queues',
+    '.getView()': 'collections/#read-selected-json-fields', 'connectSharedSession()': 'sessions/#automatic-shared-state',
+    'Node.js': 'nodejs/', 'SharedArrayBuffer': 'mental-model/', 'COOP COEP': 'getting-started/#set-up-the-browser',
+    bboxXY: 'points/', countPointsInBox: 'points/', countInRange: 'numeric/', versions: 'builds/',
+    structuredClone: 'mental-model/#clone-transfer-or-share', redux: 'redux/', 'worker pool': 'workers/#use-a-worker-pool',
+  })) assert.equal(findResults(entries, query).results[0]?.route, 'docs/' + target, query);
+});
+
 test('docs are prerendered and search points to generated pages', () => {
   const index = JSON.parse(readFileSync(join(out, 'search.json'), 'utf8'));
   assert.equal(index.filter(entry => !entry.heading).length, pages.length);
@@ -79,8 +96,12 @@ test('docs are prerendered and search points to generated pages', () => {
 test('the introduction identifies the library and leads into a two-file worker example', () => {
   const home = readFileSync(join(out, 'index.html'), 'utf8');
   const intro = home.slice(home.indexOf('<div class="product-intro">'), home.indexOf('<figure class="worker-example"'));
-  assert.match(intro, /Immutable collections for Node\.js workers/);
-  assert.match(intro, /JavaScript and TypeScript library for sharing maps, lists, and sets across workers/);
+  assert.match(intro, /One dataset\.<br>Many workers\.<br><span>Zero copies\./);
+  assert.match(intro, /data-storage="shared" aria-pressed="true"/);
+  assert.match(intro, /data-storage="cloned" aria-pressed="false"/);
+  assert.match(intro, /three workers share one backing store/);
+  for (const key of ['owner', 'reader', 'update']) assert.ok(home.includes(`data-step="${key}"`));
+  assert.match(intro, /JavaScript and TypeScript library for sharing immutable maps, lists, and sets across workers/);
   assert.ok(intro.includes('npm i zerocopy'));
   assert.ok(intro.includes(`href="${meta.base}docs/getting-started/"`));
   assert.match(home, /node main\.mjs/);

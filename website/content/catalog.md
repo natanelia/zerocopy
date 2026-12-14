@@ -76,9 +76,11 @@ The benchmark's preserved legacy control measures the four baseline implementati
 
 SharedMap publishes shared descriptors and appears first. For the two edited-publication phases, full-copy Native Map, Immutable.js and Immer appear immediately after SharedMap, followed by the three incremental-copy baselines. Other phases show SharedMap and incremental-copy baselines only. Full-copy samples still load identical data and verify current and retained reader snapshots; they do not duplicate construction or query measurements. The owner performs the same collection update for both copy strategies.
 
-SharedMap uses generic object `setMany` for initial construction and replacement. This exercises object serialization and bulk object staging. The example uses the current production runtime; no unmerged optimization is included.
+SharedMap uses generic object `setMany` for initial construction and replacement. This exercises object serialization and bulk object staging. The demo runs the source build identified in the footer.
 
 ## Read the measurements
+
+> **Package support** The selective `getView()` and `toObject()` cases use the [source build](builds.md). With npm 0.2.1, use `get()` to read object values.
 
 The browser benchmark starts fresh owner and reader workers for every sample and API. Its primary charts distinguish full-object `.get()`, the immediate cached repeat, and an identical selective projection using either `.get()` or `getView()`. The selective query returns ID, name, price and revision for available books; it never computes a full-record fingerprint. Explicit mutable and frozen `toObject()` materialization appears separately.
 

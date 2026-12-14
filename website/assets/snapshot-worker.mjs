@@ -1,13 +1,16 @@
 import { connectSharedSession } from '../library/worker.js';
+
 try {
   const shared = await connectSharedSession({ onError: error => self.postMessage({ type: 'error', message: error.message }) });
-  const initial = shared.current;
+  const snapshots = [];
   function report(snapshot, version) {
-    // Every lookup here reads local shared memory. Only this display report is sent.
-    const current = snapshot.stock.get('headphones');
-    const retained = initial.stock.get('headphones');
-    self.postMessage({ type: 'snapshot', current, retained, version });
+    // Keep the original handle and at most six updates. Re-read every saved
+    // handle here so the demo proves that the older snapshots are still usable.
+    snapshots.push({ version, stock: snapshot.stock });
+    if (snapshots.length > 7) snapshots.splice(1, 1);
+    const readings = snapshots.map(({ version, stock }) => ({ version, units: stock.get('headphones') }));
+    self.postMessage({ type: 'snapshot', readings });
   }
-  report(initial, shared.version);
+  report(shared.current, shared.version);
   shared.subscribe(report);
 } catch (error) { self.postMessage({ type: 'error', message: error.message }); }

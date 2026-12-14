@@ -9,7 +9,7 @@ test('memory tables disclose Node, units, fixed workload, and shared backing acc
   const table=html.match(/aria-label="Recorded worker memory comparison">([\s\S]*?)<\/table>/)[1];
   assert.equal((table.match(/scope="row"/g)||[]).length,3);
   assert.equal((html.match(/data-memory-chart=/g)||[]).length,2);
-  assert.ok(html.includes('/zerocopy/docs/memory-comparison/'));
+  assert.ok(html.includes('/zerocopy/docs/historical-sharedlist-memory/'));
 });
 test('both comparison pages include the recorded table and its documentation route',()=>{
   for(const name of ['comparison-template.mjs','explorer-benchmark-template.mjs']) {

@@ -1,8 +1,10 @@
 # zerocopy documentation website
 
-A static product site, source-backed documentation, and real browser experiments. The homepage leads with shared collection storage and direct reads. Tasks remain optional.
+A static site for people learning to share immutable JavaScript collections across workers. The [homepage](https://natanelia.github.io/zerocopy/) opens with a three-dimensional storage diagram. Switch between shared and cloned storage to see what each worker holds. The walkthrough then shows the owner and reader code with a real example you can run in Node.js.
 
-The homepage leads with a runnable two-file Node.js example. Its code frame uses the original print texture in `assets/snapshot-monotype.webp`. Bricolage Grotesque is self-hosted, with its SIL Open Font License in `assets/`. A disclosure below the storage model opens a separate Singapore simulation. The illustration loads on opening, and each press of “Next step” advances a worker job. Without JavaScript, the disclosure links to the static island model. The catalog comparison and benchmark pages run actual workers.
+[Browse every guide](https://natanelia.github.io/zerocopy/docs/) or open the [snapshot playground](https://natanelia.github.io/zerocopy/playground/). The catalog comparison and benchmarks use real workers. The Singapore illustration is a separate step-by-step simulation that loads only when opened.
+
+![The shared-memory stack separates into a backing store for each thread](tests/screenshots/home-motion.webp)
 
 ## Local development
 
@@ -18,7 +20,9 @@ node website/build.mjs
 node website/serve.mjs
 ```
 
-Open `http://127.0.0.1:4173/`. The preview server supplies isolation headers. The site is written to `website/_site/`. Re-run the build after an edit. There is no runtime UI framework and no browser-side Markdown compiler.
+Open `http://127.0.0.1:4173/`. The preview server supplies isolation headers. The site is written to `website/_site/`. Re-run the build after an edit. Rendering, highlighting, ZIP creation and indexing happen in the build. The website uses ordinary HTML, CSS and JavaScript.
+
+The homepage scene projects textured surfaces onto a canvas. It pauses offscreen and respects reduced motion. After editing the artwork, run `node website/render-art.mjs` with Playwright Chromium installed, then rebuild. This refreshes the light and dark fallback images and the 1200 × 630 social preview. The normal build uses the checked-in assets.
 
 ## Content
 
@@ -26,13 +30,15 @@ Most guides are rendered from the existing files in `docs/`. Do not maintain a s
 
 `render.mjs` rewrites source links to site routes, creates heading links, and highlights code at build time with the project's TypeScript scanner. It renders only checked-in Markdown; do not pass user-supplied text to it. Search uses DOM text nodes, not HTML from a query.
 
-The homepage includes a two-file Node.js example. Its browser test copies the rendered files, runs them against the built package, and checks the original and updated map values. Real-world guides describe implementation patterns, not unverified customer deployments.
+The Node.js example on the homepage uses the code in `content/nodejs.md`. The browser test copies both displayed files, runs them against the built package and checks the original and updated counts. The browser and Node.js quickstarts each offer a ZIP containing the displayed example files and a package manifest with pinned dependencies. Update the corresponding guide to change the files or versions.
+
+`home-template.mjs`, `docs-template.mjs`, `use-cases-template.mjs` and `tools-template.mjs` share the shell in `templates.mjs`. `config.mjs` supplies guide order, titles, descriptions and direct search targets for API names. `guide-notes.mjs` places release differences beside the affected methods before rendering both HTML and Markdown. When updating the starter version, recheck those notes and [the package comparison](content/builds.md). The six illustrated design patterns show shared inputs and local results without claiming customer deployments.
 
 > The current primary demos use the product-catalog workload described under [Product catalog comparison](#product-catalog-comparison). The log-column sections below describe the preserved historical routes.
 
 ## Log explorer
 
-At `/historical/log-explorer/`, the flagship application loads up to 100,000 generated events in a dedicated owning worker. The UI receives read-only shared columns. A search worker and a summary worker read the same captured snapshot. The UI reads visible records directly. New events arrive in 2,000-event batches; freeze retains the current investigation without stopping ingestion.
+At `/historical/log-explorer/`, the archived log demo loads up to 100,000 generated events in a dedicated owning worker. The UI receives read-only shared columns. A search worker and a summary worker read the same captured snapshot. The UI reads visible records directly. New events arrive in 2,000-event batches; freeze retains the current investigation without stopping ingestion.
 
 The application caps a session at 200,000 events. Stop and navigation terminate owned workers and drop snapshots. It does not claim per-node reclamation. No user data is imported or uploaded. The homepage remains about shared collections across domains; the use-case index includes editors, tables, catalogs, graphs and simulations.
 
@@ -46,7 +52,7 @@ Two warm-ups precede seven samples per case. Order rotates, all 42 measured samp
 
 ## Playground
 
-At `/playground/`, start a real dedicated worker and update the owner state. The worker's latest snapshot changes; its retained initial snapshot does not. All collection reads use the actual library, with shared transport explicitly selected. Small worker reports exist only to display the result.
+At `/playground/`, start a real dedicated worker and update the owner state. The worker retains the first snapshot and the six most recent updates. It re-reads the stock from each retained map on every publication and sends the numbers to the UI. Select an earlier version to compare it with the live count. When a selected snapshot drops out of the window, the view returns to the first version. This limit bounds the displayed history. Compaction and arena lifetime are separate concerns.
 
 The demo is opt-in. Disconnect and page navigation remove the session and terminate the owned worker. It does not run on the marketing page.
 
@@ -80,7 +86,7 @@ Test this hosting path with `SITE_ISOLATED=false node website/serve.mjs`. Server
 
 `SITE_BASE=/zerocopy/` builds for a repository subpath. It defaults to `/`. Set `SITE_ORIGIN=https://natanelia.github.io` for canonical URLs and a sitemap. `SITE_COMMIT` or `GITHUB_SHA` records the actual build source; local builds use Git HEAD. Do not label an unverified npm version as the installed release.
 
-The build also provides local search, a 404 page, raw Markdown downloads, `llms.txt`, and a build manifest. All fonts use system stacks. No analytics, remote fonts, or remote runtime scripts are loaded. Immutable.js is served locally for the demos.
+The site serves local search, a 404 page, standalone Markdown guides, an agent index and a build manifest. Geist and Geist Mono are served locally with their SIL Open Font Licenses in `assets/`. Brand marks come from Simple Icons. Demos use local copies of Immutable.js and Immer. There are no analytics or third-party runtime requests.
 
 Local search indexes each guide introduction and every rendered section, using the renderer's actual heading IDs. Results link directly to sections and show matching text. The index is fetched only when search opens; a failed or outdated response can be retried. Arrow keys move through native result links, Enter opens a result, and Escape closes search.
 
@@ -91,6 +97,8 @@ On narrow screens, **Browse documentation** keeps the sidebar's groups and curre
 ```sh
 node --test website/tests/*.test.mjs
 node website/tests/docs-browser.mjs
+node website/tests/feature-browser.mjs
+node website/tests/memory-charts-browser.mjs
 node website/tests/isolation-browser.mjs
 node website/tests/browser.mjs
 node website/tests/explorer-browser.mjs
@@ -102,7 +110,7 @@ Build first. Browser tests use the root Playwright dependency with Chromium and 
 
 CI uploads the static output, test logs, and desktop/mobile screenshots. Existing library and Markdown checks remain separate and unchanged.
 
-`node --test website/tests/docs-navigation.test.mjs` checks search indexing, ranking, heading targets, and grouped navigation directly from source without building the site. `docs-browser.mjs` uses the built output and checks Chromium and WebKit search failure/retry, Close/reopen, keyboard activation, section scrolling, and no-JavaScript contents at 320px, 390px, and 1024px. The website workflow runs it at root, repository, and commit-preview prefixes.
+`node --test website/tests/docs-navigation.test.mjs` checks search indexing, ranking, heading targets and grouped navigation directly from source. The built site tests also check symbol and runtime shortcuts. `docs-browser.mjs` uses the built output and checks Chromium and WebKit search failure/retry, Close/reopen, keyboard activation, section scrolling, and no-JavaScript contents at 320px, 390px, and 1024px. CI exercises the full browser suite on the deployment target. The other hosting paths get the static suite and scoped worker checks.
 
 The hosted workflow separately runs `scripts/check-vite-quickstart.mjs` once. It extracts the quickstart's four marked files into a temporary application, installs the documented npm versions with lifecycle scripts disabled, and checks Vite development and production preview in Chromium and WebKit. It records isolation headers, visible snapshot counts, package versions, screenshots, and the resolved lockfile. This is distinct from checking Markdown worker examples against the repository's own bundles.
 
@@ -116,7 +124,7 @@ The `Documentation website` workflow now publishes tested **same-repository PRs*
 /zerocopy/previews/pr-<number>/<head-commit>/
 ```
 
-The workflow creates or updates one bot comment with links to the homepage, live comparison, explorer, and benchmark. The comment names both the PR head and the tested merge commit. It says **Preview ready** only after the public `build.json` matches the tested build. Failed or stale builds do not claim a working link. Closing a PR removes its preview files; reopening it builds a new preview.
+The workflow creates or updates one bot comment with links to the homepage, live comparison and benchmark. The comment names both the PR head and the tested merge commit. It says **Preview ready** only after the public `build.json` matches the tested build. Failed or stale builds do not claim a working link. Closing a PR removes its preview files; reopening it builds a new preview.
 
 The `gh-pages` branch stores static output only. It is separate from source branches. Updates preserve other previews and the production site. Git updates are non-forced and retry conflicts. Commit-specific URLs prevent old service workers or cached scripts from running under a new preview. Previews have a visible banner and `noindex` metadata.
 
@@ -128,23 +136,38 @@ Tested `main` builds publish the production documentation by default. Set the re
 
 ## Search indexing and repository discovery
 
-Production URL: `https://natanelia.github.io/zerocopy/`.
-Sitemap: `https://natanelia.github.io/zerocopy/sitemap.xml`.
+The [production site](https://natanelia.github.io/zerocopy/) exposes a [sitemap](https://natanelia.github.io/zerocopy/sitemap.xml) and a linked [guide directory](https://natanelia.github.io/zerocopy/docs/). Every page has a distinct title and description. Production HTML includes canonical URLs and social previews. The homepage associates the repository with the npm package through `SoftwareSourceCode`. The directory and guides use `CollectionPage`, `TechArticle` and breadcrumb markup. The 404 page, compatibility redirects and PR previews carry `noindex,nofollow`. Preview builds omit the sitemap, site verification, IndexNow key and structured data.
 
-The homepage names `natanelia/zerocopy` in its title and visible repository link, so readers can distinguish it from other projects called zerocopy. Its `SoftwareSourceCode` JSON-LD connects the source repository, npm package, and license. This is project identity metadata, not a promise of a Google rich result or ranking. Local builds without an origin, PR previews, and other pages omit it.
+GitHub Pages serves this site under `/zerocopy/`. [Crawlers use the host's root robots.txt](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec). A file under `/zerocopy/` cannot announce the sitemap to the whole host. Submit the full sitemap URL through each search provider.
 
-Production guides contain static HTML, unique titles and descriptions, canonical URLs, and Open Graph metadata. The sitemap lists only production pages. PR previews and the 404 page carry `noindex,nofollow`; previews do not generate a sitemap. Crawlers may fetch previews so they can see the exclusion directive.
+### Verify ownership and submit the sitemap
 
-GitHub Pages project sites cannot control the host's `/robots.txt` from a repository subdirectory. `/zerocopy/robots.txt` is not the robots policy for `natanelia.github.io`. Submit the sitemap directly instead of relying on its discovery through that subpath file. Do not block previews in a host-level robots file if you want crawlers to observe their `noindex` metadata.
+1. Add `https://natanelia.github.io/zerocopy/` as a URL-prefix property in [Google Search Console](https://search.google.com/search-console). Select [HTML tag verification](https://support.google.com/webmasters/answer/9008080?hl=en). In GitHub **Settings → Secrets and variables → Actions → Variables**, set `GOOGLE_SITE_VERIFICATION` to the tag's `content` value alone.
+2. [Bing Webmaster Tools](https://www2.bing.com/webmasters/help/add-and-verify-site-12184f8b) can import a verified Google property. For separate Bing verification, set `BING_SITE_VERIFICATION` to the `msvalidate.01` content value. Only use public verification tokens issued for this site. Keep account credentials out of the build.
+3. Publish the tested `main` build. Variables take effect on the next build. Run `node website/ci/discovery.mjs` to check the live manifest, sitemap, canonical links, crawler directives and Markdown files. Confirm the printed commit matches the deployment. This command only reads public pages by default.
+4. Complete verification and [submit the sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) at `https://natanelia.github.io/zerocopy/sitemap.xml`. Use URL Inspection for the homepage, quickstart and API guide. Look at the reported crawl date, chosen canonical and exclusion reason before changing the site again.
 
-After the changes reach `main` and the Documentation website workflow succeeds:
+Keep the repository About website and npm homepage pointed at the production URL. Leave verification variables configured so the tokens survive subsequent publishes. Search services decide if and when to list a page.
 
-1. Check that the public homepage serves the product documentation, not "zerocopy PR previews", and that the sitemap returns HTTP 200. Check `build.json` against the tested source commit.
-2. In GitHub's repository **About** settings, set the website to the production URL and describe the project as "Zero-copy immutable collections for JavaScript and TypeScript using SharedArrayBuffer and WebAssembly." Add relevant topics such as `typescript`, `javascript`, `webassembly`, `sharedarraybuffer`, `web-workers`, `immutable`, and `data-structures`. These remote settings are separate from the README and package metadata.
-3. Add a **URL-prefix property** for `https://natanelia.github.io/zerocopy/` in Google Search Console. Use Google's HTML-file verification method. The verification file must be included in future builds, not added only to `gh-pages`, where the next production publication would remove it. No verification token is shipped by default.
-4. Submit `sitemap.xml` in that property. Use URL Inspection to request indexing for the homepage and getting-started guide. Check the reported crawl/indexing reason before changing more metadata.
+### Optional IndexNow notification
 
-Google controls crawl timing, indexing, and ranking. Metadata and a sitemap do not guarantee inclusion or a particular position. `llms.txt` is for model readers, not a replacement for search indexing. Run `node --test website/tests/seo.test.mjs` after a production or preview build to check the indexing rules.
+The production workflow includes a public [IndexNow key](https://www.indexnow.org/documentation). To rotate it, override the default with the `INDEXNOW_KEY` Actions variable. A production build writes `indexnow.txt` at the project root. The notification specifies its full `keyLocation` so the key applies to the project path. Previews omit the key file.
+
+After publishing, specify only changed routes. For the initial redesign, `--all` in place of the routes submits every canonical page in the deployed sitemap.
+
+```sh
+node website/ci/discovery.mjs --submit-indexnow / docs/getting-started/ docs/collections/
+```
+
+The script checks the public site before sending anything. The normal build, CI and test suite never send IndexNow requests. Success means the endpoint received the request. Check Google separately in Search Console.
+
+### Documentation for AI readers
+
+[llms.txt](https://natanelia.github.io/zerocopy/llms.txt) groups the guides by topic. [llms-full.txt](https://natanelia.github.io/zerocopy/llms-full.txt) includes all guides in one request. Each guide advertises its own `index.md` and the shared index with [alternate and describedby links](https://llmstxt.org/). Old `markdown/<slug>.md` URLs remain available. The homepage's `index.md` includes both runnable Node.js files. All outputs use the build's origin and path prefix for internal links.
+
+These files help readers that support Markdown. [Google's AI search features](https://developers.google.com/search/docs/appearance/ai-features) still rely on ordinary search eligibility. For ChatGPT search, [OpenAI documents OAI-SearchBot separately from GPTBot](https://developers.openai.com/api/docs/bots/). Check the host's robots policy and HTTP responses if the site moves behind a CDN.
+
+Run `node --test website/tests/seo.test.mjs website/tests/discovery.test.mjs` after a production-path build. The tests follow internal links and verify Markdown, chart paths, linked source files and section IDs. They exercise the notification path using a simulated endpoint.
 
 ## Side-by-side comparison
 
@@ -220,7 +243,7 @@ Every sample creates fresh owner/reader workers. Two warm-ups and seven measured
 
 The export uses `zerocopy-product-catalog-browser/v4`. Its 99 read records (22 warm-ups and 77 measured samples) are separate from the nested legacy v3 workload's 63 records (14 warm-ups and 49 measured samples). All cases run sequentially in rotating order. Raw exports retain individual reader durations, per-sample totals, correctness results, execution order and failures. An incomplete run remains exportable but has no completed summary. Only the two edited-publication metrics are present for legacy full-copy cases; unrelated phase values are intentionally absent. These timing runs measure no browser memory.
 
-`build.json` identifies the source commit, every copied library/chunk hash, Wasm hashes, workload hashes and build tool versions. The page fetches and verifies library and workload hashes before enabling a run, and records browser versions and service-worker scope. This verifies fetched asset bytes; it does not attest already evaluated browser modules. The shipped service worker is network-only. Historical memory measurements keep their own dates, commits and environments; a rebuild does not refresh them. The decoded-cache byte budget counts serialized content, not retained JavaScript heap.
+`build.json` identifies the source commit, every copied library/chunk hash, Wasm hashes, workload hashes and build tool versions. The page reads the build metadata on load. Starting a benchmark fetches and verifies library, vendor and workload files before it runs the samples. The report includes browser versions and service-worker scope. This verifies fetched asset bytes; it does not attest already evaluated browser modules. The shipped service worker is network-only. Historical memory measurements keep their own dates, commits and environments; a rebuild does not refresh them. The decoded-cache byte budget counts serialized content, not retained JavaScript heap.
 
 The displayed historical memory charts use the earlier synthetic-record fixture and runtime with **incremental copy only** for native, Immutable.js and Immer replicas. They do not measure this product catalog or full-copy updates. Original data, source hashes, proof drivers and fixture modules remain unchanged. The separate catalog model prevents changing the old proof workload when the live example evolves. See [the catalog guide](content/catalog.md) and [recorded memory method](../docs/feature-map-memory.md).
 

@@ -145,7 +145,9 @@ These fixed-order workloads differ from the independent-process shuffled write s
 
 ### Evidence
 
-The [recorded summary](../proofs/results/map-set-index-summary.json) contains scalar-write medians, memory results, source and driver checksums, and test counts. The [raw archive](https://github.com/natanelia/zerocopy/actions/runs/34801792862/artifacts/10330799515) contains 1,800 paired scalar-write timing samples, 4,005 original-table samples, 1,080 first-use samples, 540 extra read-workload samples, 108 isolated memory measurements, and test logs. Artifact retention ends on December 13, 2026.
+The [recorded summary](../proofs/results/map-set-index-summary.json) contains scalar-write medians, memory results, source and driver checksums, and test counts. The [September 14 validation run](https://github.com/natanelia/zerocopy/actions/runs/34801792862) records the original workflow.
+
+The raw archive expired on December 13, 2026. It held 1,800 paired scalar-write timing samples, 4,005 original-table samples, 1,080 first-use samples, 540 extra read-workload samples, 108 isolated memory measurements, and test logs. The committed summary omits the individual timing samples and test logs.
 
 The [scalar-write report](../proofs/map-set-performance.md) explains the comparison with the same engine without the writer index. [Earlier experiments](../proofs/README.md) retain their own source versions, raw data, and results; they are not measurements of the current source.
 

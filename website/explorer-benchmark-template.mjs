@@ -1,10 +1,48 @@
 import { recordedMemory } from './memory-template.mjs';
-import { isolationNotice } from './templates.mjs';
+import { historyIntro } from './history-template.mjs';
+import { icon } from './icons.mjs';
+
 export function investigationBenchmark(base) {
-  return `<main id="main" class="wrap investigation-benchmark"><div class="page-intro"><span class="eyebrow">ONE WORKLOAD. SIX MEASURED CASES.</span><h1>Measure the trade-off.</h1><p>Search, summarize, and read a page of events. Then append a batch and do it again. Compare shared snapshots, Immutable.js List replicas and native-array replicas with both copy strategies, plus a single native data owner.</p><a class="text-link" href="${base}explorer/">Try the log explorer first →</a></div>${isolationNotice()}
-  <form id="investigation-bench-form" class="explorer-setup"><label for="investigation-size">Starting events<select id="investigation-size"><option value="1000">1,000</option><option value="10000" selected>10,000</option><option value="100000">100,000</option></select></label><button id="run-investigation-bench" class="button primary" disabled>Run comparison →</button><button id="stop-investigation-bench" class="button secondary" hidden type="button">Stop comparison</button><button id="export-investigation-bench" class="button secondary" disabled type="button">Download raw JSON ↓</button></form><p class="lab-small">Uses CPU and memory. Keep this tab visible. Two warm-ups and seven measured samples per case: 42 measured samples across six cases. No data leaves this browser.</p><p id="investigation-bench-status" role="status">No stored scores. Run it to measure on this device.</p>
-  <p class="lab-small"><strong>Both copy strategies run automatically.</strong> Results show shared snapshots first, full-copy alternatives next, and incremental-copy alternatives after that. Native arrays and Immutable.js Lists each have an <strong>incremental copy</strong> case that sends only the 2,000 appended events and a <strong>full copy</strong> case that sends all events to each reader on every update. Queries use data already attached. These labels describe worker data transfer, separate from local collection updates.</p>
-  <div class="architecture-cards"><article><h2>Shared snapshots</h2><p>One owner. Two readers attach shared columns. The UI reads visible rows directly.</p></article><article><h2>Immutable.js Lists</h2><p>Two workers keep persistent Lists. Batch updates with <code>withMutations</code>. Incremental copy sends new column values; full copy sends all columns and rebuilds each reader’s Lists.</p></article><article><h2>Native replicas</h2><p>Two workers keep native arrays. Both cases copy the initial columns. Incremental copy sends appended events; full copy replaces all columns on every update.</p></article><article><h2>One data owner</h2><p>A single worker owns native arrays, performs both calculations, and returns the first page of rows.</p></article></div>
-  <div id="investigation-bench-results"></div>
-  <section class="section method-section"><h2>What each phase means</h2><div class="method-grid"><div><h3>Initial sharing</h3><p>Send the existing input and await attachment in all readers. Native data is structured-cloned. Immutable.js includes plain-column encoding, structured clone, and List construction in readers. Shared view creation is included. No query in this phase.</p></div><div><h3>Query an attached dataset</h3><p>Run the same search and summary. Include worker messages and the first 50 materialized rows. Do not resend the dataset. All paths read collections directly; no List-to-array conversion is used for queries. Both scans yield periodically to keep cancellation possible.</p></div><div><h3>Append, publish, query</h3><p>Append 2,000 events, synchronize readers, and repeat the query. Incremental-copy cases send only the appended events. Full-copy cases send the complete updated dataset to both readers. Owner appends, suffix or full-column encoding, structured clone, reader updates or reconstruction, and the query are timed. Shared immutable appends and attachment are timed. The single data owner receives only the append batch.</p></div><div><h3>Boundaries and fairness</h3><p>A coordinator stands in for the UI, so timings exclude DOM rendering, user input, startup, and module loading. Construction is separate. Paths rotate. Each answer is checked against an independent native-array reference outside timing.</p></div></div><p>No universal winner is expected. For append-only data, native readers can also retain an earlier view by length. This workload does not prove a unique snapshot benefit. It does not measure process memory, arbitrary edits, SQL, or end-to-end UI latency.</p><p>Use the <a href="${base}lab/">snapshot transport lab</a> for the existing Map comparison, or read <a href="${base}docs/benchmarks/">all historical collection results</a>.</p></section>${recordedMemory(base)}</main>`;
+  return `<main id="main" class="wrap history-page investigation-benchmark">
+    ${historyIntro(base, 'benchmark')}
+    <form id="investigation-bench-form" class="history-setup">
+      <label for="investigation-size">Starting events
+        <select id="investigation-size">
+          <option value="1000">1,000</option><option value="10000" selected>10,000</option><option value="100000">100,000</option>
+        </select>
+      </label>
+      <button id="run-investigation-bench" class="button primary" disabled>${icon('play', 16)} Run comparison</button>
+      <button id="stop-investigation-bench" class="button secondary" hidden type="button">Stop comparison</button>
+      <button id="export-investigation-bench" class="button secondary" disabled type="button">${icon('download', 16)} Download raw JSON</button>
+    </form>
+    <p class="lab-small">Keep this tab visible. Each case uses two warm-ups and seven samples for a total of 42 measured samples. All data stays in your browser.</p>
+    <p id="investigation-bench-status" class="history-status" role="status">Run the comparison to measure on this device.</p>
+    <div id="investigation-bench-results"></div>
+    <section class="history-method">
+      <h2>What gets copied?</h2>
+      <p>Native arrays and Immutable.js Lists each run with two strategies. An <strong>incremental copy</strong> sends only the 2,000 new events. A <strong>full copy</strong> sends all events to each reader on every update. Queries use data already attached.</p>
+      <div class="architecture-cards">
+        <article><span class="eyebrow">${icon('layers', 16)} Shared</span><h3>Shared snapshots</h3><p>Two readers attach the same columns. The UI reads visible rows directly.</p></article>
+        <article><span class="eyebrow">${icon('copy', 16)} Local replicas</span><h3>Immutable.js Lists</h3><p>Two workers keep persistent Lists. They append with <code>withMutations</code> or rebuild the entire List.</p></article>
+        <article><span class="eyebrow">${icon('copy', 16)} Local replicas</span><h3>Native arrays</h3><p>Two workers hold native arrays. They append new values or replace all columns on update.</p></article>
+        <article><span class="eyebrow">${icon('chip', 16)} Centralized</span><h3>One data owner</h3><p>One worker owns native arrays, performs both calculations and returns the first page of rows.</p></article>
+      </div>
+      <h2>What each phase measures</h2>
+      <details><summary>Initial sharing</summary>
+        <p>Send the existing input and wait for attachment in all readers. Native data uses structured cloning. Immutable.js includes plain-column encoding, structured cloning and List construction in each reader. Shared view creation is included. Queries run separately.</p>
+      </details>
+      <details><summary>Query an attached dataset</summary>
+        <p>Run the same search and summary. Include worker messages and the first 50 materialized rows. The workers read the collections directly. Both scans yield periodically to allow cancellation.</p>
+      </details>
+      <details><summary>Append, publish and query</summary>
+        <p>Append 2,000 events, synchronize readers and repeat the query. We time owner appends, suffix or full-column encoding, structured cloning, reader updates or reconstruction, and the query. The shared case includes immutable appends and attachment. The single data owner receives only the append batch.</p>
+      </details>
+      <details><summary>Boundaries and checks</summary>
+        <p>A coordinator stands in for the UI. Timings exclude DOM rendering, user input, startup and module loading. Construction runs separately. Cases rotate and each answer is checked against an independent native-array reference outside the timed phase.</p>
+        <p>Native readers can also preserve an earlier view of append-only data by retaining a prefix length. These results apply only to this workload. Process memory, arbitrary edits, SQL and end-to-end UI latency are outside its scope.</p>
+      </details>
+      <p class="lab-small"><a href="${base}lab/">Map transport lab</a> · <a href="${base}docs/benchmarks/">Historical collection results</a></p>
+    </section>
+    ${recordedMemory(base)}
+  </main>`;
 }
