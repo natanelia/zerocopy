@@ -6,6 +6,7 @@ import { SharedList, listCompactionProtocol } from './shared-list';
 import { SharedSet } from './shared-set';
 import { SharedStack } from './shared-stack';
 import { SharedQueue, queueReadProtocol } from './shared-queue';
+import { visitRaw } from './shared-block-sequence';
 import { SharedLinkedList } from './shared-linked-list';
 import { SharedDoublyLinkedList } from './shared-doubly-linked-list';
 import { SharedOrderedMap } from './shared-ordered-map';
@@ -217,8 +218,7 @@ class Compactor {
     // memory, so reacquire the view after it returns.
     const values: number[] = [];
     if (sequence) {
-      for (const value of a.blocks(d.head)) values.push(this.raw(a, type, value));
-      for (let i = 0; i < d.tailSize; i++) values.push(this.raw(a, type, a.dv.getFloat64(d.tail + i * 8, true)));
+      visitRaw(d, a, value => values.push(this.raw(a, type, value)));
     } else {
       const total = size + (queue ? d.tail : 0), tailLen = total ? ((total - 1) & 31) + 1 : 0, prefix = total - tailLen;
       const root = queue ? d.head : d.root, tail = queue ? d.block : d.tail;

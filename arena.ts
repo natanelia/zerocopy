@@ -61,6 +61,18 @@ export function checkedSize(size: number): number {
 export function arenaOf(snapshot: object): Arena {
   return Snapshot.owner(snapshot as Snapshot);
 }
+/** In-order walk over immutable block addresses. The stack is local to each reader. */
+export function* blockNodes(view: DataView, root: number, reverse: boolean): Generator<number> {
+  const stack: number[] = [], first = reverse ? 4 : 0, second = reverse ? 0 : 4;
+  let node = root;
+  while (node || stack.length) {
+    while (node) { stack.push(node); node = view.getUint32(node + first, true); }
+    node = stack.pop()!;
+    yield node;
+    node = view.getUint32(node + second, true);
+  }
+}
+
 export abstract class Snapshot {
   readonly #owner: Arena;
   protected constructor(arena: Arena) { this.#owner = arena; }
@@ -982,16 +994,10 @@ export class Arena {
     // Published blocks already fit this view. Shared-memory growth cannot
     // detach it, including while a callback or another iterator is running.
     const dv = this.dv;
-    const stack: number[] = []; let node = root;
-    const first = reverse ? 4 : 0, second = reverse ? 0 : 4;
-    while (node || stack.length) {
-      while (node) { stack.push(node); node = dv.getUint32(node + first, true); }
-      node = stack.pop()!;
+    for (const node of blockNodes(dv, root, reverse)) {
       const data = dv.getUint32(node + 16, true), length = dv.getUint32(node + 20, true);
-      const next = dv.getUint32(node + second, true);
       if (reverse) for (let i = length - 1; i >= 0; i--) yield dv.getFloat64(data + i * 8, true);
       else for (let i = 0; i < length; i++) yield dv.getFloat64(data + i * 8, true);
-      node = next;
     }
   }
   *vector(root: number, depth: number, start: number, count: number): Generator<number> {
