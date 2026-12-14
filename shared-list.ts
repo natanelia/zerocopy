@@ -53,7 +53,7 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     return new SharedList(this.type, root, depth, size, a, a.wasm.tailAppend(0, 0, raw) >>> 0);
   }
   pushMany(values: readonly ValueOf<T>[] | ([T] extends ['number'] ? Float32Array | Float64Array : never)): SharedList<T> {
-    const count = values.length;
+    const count = checkedSize(values.length);
     if (!count) return this;
     const a = this.arena; a.assertWritable();
     const size = checkedSize(this.size + count);
@@ -62,7 +62,7 @@ export class SharedList<T extends string = SharedListType> extends Snapshot {
     const input = a.encodeRange(this.type, values, count, this.tail, oldLength);
     const length = ((size - 1) & 31) + 1, treeSize = size - length;
     const depth = vectorDepth(treeSize), start = this.size - oldLength;
-    const root = a.wasm.vecLink(this.root, this.depth, depth, start, input, treeSize - start) >>> 0;
+    const root = treeSize === start ? this.root : a.wasm.vecLink(this.root, this.depth, depth, start, input, treeSize - start) >>> 0;
     return new SharedList(this.type, root, depth, size, a, input + (treeSize - start) * 8);
   }
   get(index: number): ValueOf<T> | undefined {

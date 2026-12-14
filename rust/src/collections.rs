@@ -130,13 +130,23 @@ pub unsafe extern "C" fn heapPop(root: u32, isMax: u32) -> u32 {
     if root != 0 { heap_merge(load_u32(root + 16), load_u32(root + 20), isMax != 0) } else { 0 }
 }
 
+// Only extend a published tail when its last byte still ends at the writer
+// frontier. A fork or any intervening allocation needs a private prefix copy.
+#[no_mangle]
+pub unsafe extern "C" fn tailReserve(tail: u32, length: u32, bytes: u32) -> u32 {
+    let prefix = length * 8;
+    if length != 0 && tail + prefix == heap_end() {
+        alloc(bytes - prefix);
+        return tail;
+    }
+    let p = alloc(bytes);
+    if length != 0 { copy_bytes(p, tail, prefix); }
+    p
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn tailAppend(tail: u32, length: u32, value: f64) -> u32 {
-    if length != 0 && tail + length * 8 == heap_end() {
-        let p = alloc(8); store_f64(p, value); return tail;
-    }
-    let p = alloc((length + 1) * 8);
-    if length != 0 { copy_bytes(p, tail, length * 8); }
+    let p = tailReserve(tail, length, (length + 1) * 8);
     store_f64(p + length * 8, value);
     p
 }

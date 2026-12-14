@@ -56,6 +56,10 @@ export function validIndex(index: number, size: number): boolean { return typeof
 export function validListRange(start: number, end: number, size: number): boolean {
   return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= size;
 }
+function checkedNumber(value: unknown): number {
+  if (typeof value !== 'number') throw new TypeError('Expected a number');
+  return value;
+}
 export function checkedSize(size: number): number {
   if (typeof size !== 'number' || (size >>> 0) !== size || size > MAX_SIZE) throw new RangeError(`Size must be between 0 and ${MAX_SIZE}`);
   return size;
@@ -237,10 +241,11 @@ export class Arena {
   }
   get used(): number { return this.wasm.getHeapEnd() >>> 0; }
   assertWritable(): void { if (this.readOnly) throw new Error('Attached snapshots are read-only; update them in the owning writer'); }
-  alloc(bytes: number): number {
+  alloc(bytes: number): number { return this.reserve(bytes, 0, 0); }
+  private reserve(bytes: number, prefix: number, length: number): number {
     this.assertWritable();
     if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 0x7ffe0000) throw new RangeError('Allocation exceeds the arena limit');
-    const ptr = this.wasm.alloc(bytes) >>> 0;
+    const ptr = (length ? this.wasm.tailReserve(prefix, length, bytes) : this.wasm.alloc(bytes)) >>> 0;
     this.refresh();
     return ptr;
   }
@@ -284,7 +289,7 @@ export class Arena {
   }
   encode(type: string, value: any): number {
     this.assertWritable();
-    if (type === 'number') { if (typeof value !== 'number') throw new TypeError('Expected a number'); return value; }
+    if (type === 'number') return checkedNumber(value);
     if (type === 'boolean') { if (typeof value !== 'boolean') throw new TypeError('Expected a boolean'); return value ? 1 : 0; }
     if (type === 'string') {
       const cached = this.internedStrings?.get(value);
@@ -975,8 +980,9 @@ export class Arena {
     const flags = type === 'boolean' && count >= 1024 && NATIVE_LITTLE_ENDIAN && Array.isArray(values)
       ? this.encodeFlags(values, count) : undefined;
     const raw = flags ?? (type === 'number' ? values : values.map(value => this.encode(type, value)));
-    const input = this.alloc((length + count) * 8), destination = input + length * 8;
-    if (length) this.bytes.copyWithin(input, prefix, prefix + length * 8);
+    // Serialization may reenter the writer. Reserve after it finishes and
+    // before reading numeric getters, then refresh the view in case of growth.
+    const input = this.reserve((length + count) * 8, prefix, length), destination = input + length * 8;
     // For short inputs the scalar loop costs less than setting up typed views.
     if (count >= 512 && NATIVE_LITTLE_ENDIAN && (type === 'number' || flags) && ArrayBuffer.isView(raw)) {
       const kind = typedArrayTag.call(raw);
@@ -988,13 +994,12 @@ export class Arena {
         return input;
       }
     }
-    const view = NATIVE_LITTLE_ENDIAN && count >= 256 ? new Float64Array(this.buffer, destination, count) : null;
-    const dv = this.dv;
-    for (let i = 0; i < count; i++) {
-      const value = raw[i];
-      if (typeof value !== 'number') throw new TypeError('Expected a number');
-      if (view) view[i] = value;
-      else dv.setFloat64(destination + i * 8, value, true);
+    if (NATIVE_LITTLE_ENDIAN && count >= 256) {
+      const output = new Float64Array(this.buffer, destination, count);
+      for (let i = 0; i < count; i++) output[i] = checkedNumber(raw[i]);
+    } else {
+      const view = this.view;
+      for (let i = 0; i < count; i++) view.setFloat64(destination + i * 8, checkedNumber(raw[i]), true);
     }
     return input;
   }
