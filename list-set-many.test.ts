@@ -209,3 +209,62 @@ describe('SharedList.setMany', () => {
     expect(failures).toBeGreaterThan(0); expect(successes).toBeGreaterThan(0); expect(partialFailures).toBeGreaterThan(0);
   });
 });
+
+describe('unchanged list entries', () => {
+  it('shares unchanged paths across leaf, branch and tail boundaries', async () => {
+    const arena = new Arena(), source = new SharedList('number', 0, 0, 0, arena)
+      .pushMany(Float64Array.from({ length: 1057 }, (_, i) => i));
+    const fork = source.set(32, -1), used = arena.used;
+    for (const i of [0, 31, 32, 1023, 1024, 1055, 1056]) {
+      expect(source.set(i, i)).toBe(source);
+      expect(fork.set(i, i === 32 ? -1 : i)).toBe(fork);
+    }
+    expect(fork.setMany([[32, 100], [0, 0], [32, -1], [1056, 1056]])).toBe(fork);
+    expect(arena.used).toBe(used);
+    const edited = fork.setMany([[0, 0], [32, 32], [1024, 1024], [1056, 1056]]);
+    expect(arena.used - used).toBe(fork.depth * 128 + 256);
+    expect(edited.toArray()).toEqual(source.toArray());
+    expect(fork.get(32)).toBe(-1);
+    const { reader } = await initWorker(getWorkerData({ reader: edited }, { copy: false }));
+    expect(reader.get(32)).toBe(32);
+    expect(() => reader.set(32, 32)).toThrow(/read-only/);
+    expect(() => reader.setMany([[32, 32]])).toThrow(/read-only/);
+  });
+
+  it('distinguishes both signs of zero and compares NaN payloads in storage', () => {
+    // Use the raw typed-input path. A JS number read can canonicalize a NaN
+    // before the value even reaches the list writer.
+    const input = new Float64Array(513);
+    const bits = new BigUint64Array(input.buffer);
+    bits[0] = 0x7ff8000000001234n;
+    bits[512] = 0x7ff8000000005678n;
+    const arena = new Arena();
+    const a = new SharedList('number', 0, 0, 0, arena).pushMany(input), b = a.set(1, -0).setMany([[31, -0]]);
+    expect(a.get(1)).toBe(0);
+    expect(b.get(1)).toBe(-0);
+    expect(b.get(31)).toBe(-0);
+    expect(b.set(31, -0)).toBe(b);
+    expect(b.set(1, 0).get(1)).toBe(0);
+    const reference = new SharedList('number', 0, 0, 0, arena).push(NaN);
+    const canonical = arena.dv.getBigUint64(reference.tail, true);
+    const written = a.set(0, NaN).setMany([[512, NaN]]);
+    const first = (list: SharedList<'number'>) =>
+      arena.dv.getBigUint64(arena.wasm.vecLeaf(list.root, list.depth, 0), true);
+    expect(first(written)).toBe(canonical);
+    expect(arena.dv.getBigUint64(written.tail, true)).toBe(canonical);
+    expect(first(a)).toBe(bits[0]);
+    expect(arena.dv.getBigUint64(a.tail, true)).toBe(bits[512]);
+  });
+
+  it('can reuse a block even after the arena reaches its configured limit', () => {
+    const memory = new WebAssembly.Memory({ initial: 2, maximum: 3, shared: true });
+    const arena = new Arena({ memory });
+    const list = new SharedList('boolean', 0, 0, 0, arena).pushMany(Array(70).fill(true));
+    arena.alloc(3 * 65536 - arena.used);
+    expect(memory.buffer.byteLength).toBe(3 * 65536);
+    expect(list.set(10, true)).toBe(list);
+    expect(list.setMany([[15, true], [68, true]])).toBe(list);
+    expect(() => list.set(10, false)).toThrow(WebAssembly.RuntimeError);
+    expect(list.get(10)).toBe(true);
+  });
+});

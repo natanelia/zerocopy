@@ -68,11 +68,25 @@ pub unsafe fn set_heap_end_internal(end: u32) { state_store_u32(STATE_BASE, end)
 
 #[inline(always)]
 pub unsafe fn ensure_capacity(end: u32) {
-    if end <= state_load_u32(STATE_BASE + 4) { return; }
+    if end > state_load_u32(STATE_BASE + 4) { grow(end); }
+}
+
+#[cold]
+#[inline(never)]
+unsafe fn grow(end: u32) {
     if end > MAX_END { unreachable(); }
     let pages = (end + 65535) >> 16;
     let current = memory_size::<0>() as u32;
-    if pages > current && memory_grow::<0>((pages - current) as usize) == usize::MAX { unreachable(); }
+    if pages > current {
+        // Amortize single-page extensions. Large allocations request only
+        // what they need. A lower imported maximum can reject the spare pages.
+        let mask = if current < 4 { 1 } else if current < 16 { 3 } else { 7 };
+        let target = if pages == current + 1 { ((pages + mask) & !mask).min(MAX_END >> 16) } else { pages };
+        if memory_grow::<0>((target - current) as usize) == usize::MAX
+            && (target == pages || memory_grow::<0>((pages - current) as usize) == usize::MAX) {
+            unreachable();
+        }
+    }
     state_store_u32(STATE_BASE + 4, (memory_size::<0>() as u32).min(32767) << 16);
 }
 
@@ -108,16 +122,11 @@ pub unsafe fn copy_words(to: u32, from: u32, bytes: u32) {
 #[inline(always)]
 pub unsafe fn copy_bytes(to: u32, from: u32, count: u32) {
     if count == 0 || to == from { return; }
-    if count > 32 && to != 0 && from != 0 {
+    if to != 0 && from != 0 {
         ptr::copy(ptr::with_exposed_provenance::<u8>(from as usize), ptr::with_exposed_provenance_mut::<u8>(to as usize), count as usize);
-        return;
+    } else {
+        for i in 0..count { store_u8(to + i, load_u8(from + i)); }
     }
-    // Short record copies are disjoint in the collection kernels.
-    let mut i = 0;
-    while i + 8 <= count { store_u64(to + i, load_u64(from + i)); i += 8; }
-    if i + 4 <= count { store_u32(to + i, load_u32(from + i)); i += 4; }
-    if i + 2 <= count { store_u16(to + i, load_u16(from + i)); i += 2; }
-    if i < count { store_u8(to + i, load_u8(from + i)); }
 }
 
 #[inline(always)]

@@ -1,4 +1,4 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, primitiveReadProtocol, popcount } from './arena';
+import { Arena, Snapshot, arenaOf, vectorDepth, primitiveReadProtocol, hasNativeReads, popcount } from './arena';
 import { parseNestedType } from './types';
 import { structureRegistry } from './codec';
 import { SharedMap, mapCompactionProtocol } from './shared-map';
@@ -140,21 +140,10 @@ class Compactor {
     };
     return move(root);
   }
-  private index(leaves: number[], sorted: boolean): number {
-    if (!leaves.length) return 0;
-    const input = this.target.alloc(leaves.length * 4), dv = this.target.dv;
-    for (let i = 0; i < leaves.length; i++) dv.setUint32(input + i * 4, leaves[i], true);
-    return (sorted ? this.target.wasm.radixBuild(input, leaves.length) : this.target.wasm.mapBatch(0, input, leaves.length)) >>> 0;
-  }
   private primitiveVector(a: Arena, d: any, queue: boolean): number | undefined {
     // Native descriptors contain data properties. Keep customized descriptors,
     // views and kernels on the existing per-value path, without calling getters.
-    if (!primitiveReadProtocol.hasNativeWasm(a)
-      || Object.getPrototypeOf(a) !== Arena.prototype
-      || Object.hasOwn(a, 'buf') || Object.hasOwn(a, 'dv') || Object.hasOwn(a, 'refresh')
-      || Object.getOwnPropertyDescriptor(Arena.prototype, 'buf')?.get !== primitiveReadProtocol.bytes
-      || Object.getOwnPropertyDescriptor(Arena.prototype, 'dv')?.get !== primitiveReadProtocol.view
-      || Object.getOwnPropertyDescriptor(Arena.prototype, 'refresh')?.value !== primitiveReadProtocol.refresh) return undefined;
+    if (!primitiveReadProtocol.hasNativeWasm(a) || !hasNativeReads(a, 'buf')) return undefined;
     const start = queue ? d.tail : 0;
     // A public queue constructor can retain a coercible offset object. Reject
     // it before arithmetic so the original loop remains its only coercion.
@@ -262,13 +251,13 @@ class Compactor {
         leaves = [];
         for (const leaf of sourceLeaves()) leaves.push(this.leaf(a, type, leaf));
       }
-      next = { ...d, root: this.index(leaves, sorted), size: leaves.length };
+      next = { ...d, root: this.target.indexLeaves(leaves, sorted), size: leaves.length };
     } else if (kind === 'SharedOrderedMap' || kind === 'SharedOrderedSet') {
       const leaves: number[] = []; let head = 0;
       for (const leaf of orderedLeaves(a, a.dv, d)) {
         const copied = this.leaf(a, type, leaf, 4, leaves.length); leaves.push(copied); head = this.target.wasm.orderCons(head, copied) >>> 0;
       }
-      next = { ...d, root: this.index(leaves, false), head, tail: leaves.length, size: leaves.length, orderStable: true };
+      next = { ...d, root: this.target.indexLeaves(leaves), head, tail: leaves.length, size: leaves.length, orderStable: true };
     } else if (kind === 'SharedStack') {
       const nodes: number[] = []; let old = d.head, head = 0;
       while (old) {
@@ -340,11 +329,7 @@ export function compactMany<T extends Record<keyof T, Compactable> & Record<Extr
       && s.valueType === 'object' && Number.isSafeInteger(s.size) && s.size >= 50000 && !Object.hasOwn(s, 'toWorkerData'))) {
     const maps = entries.map(([, s]) => s as SharedMap<'object'>);
     const a = arenaOf(maps[0]);
-    if (Object.getPrototypeOf(a) === Arena.prototype && primitiveReadProtocol.hasNativeWasm(a)
-      && !Object.hasOwn(a, 'buf') && !Object.hasOwn(a, 'dv') && !Object.hasOwn(a, 'refresh') && !Object.hasOwn(a, 'leaves')
-      && Object.getOwnPropertyDescriptor(Arena.prototype, 'buf')?.get === primitiveReadProtocol.bytes
-      && Object.getOwnPropertyDescriptor(Arena.prototype, 'dv')?.get === primitiveReadProtocol.view
-      && Object.getOwnPropertyDescriptor(Arena.prototype, 'refresh')?.value === primitiveReadProtocol.refresh
+    if (primitiveReadProtocol.hasNativeWasm(a) && hasNativeReads(a, 'buf') && !Object.hasOwn(a, 'leaves')
       && Object.getOwnPropertyDescriptor(Arena.prototype, 'leaves')?.value === primitiveReadProtocol.leaves
       && maps.every(m => arenaOf(m) === a && Number.isSafeInteger(m.root) && m.root >= 65536
         && m.root + 16 <= a.buf.length && m.size === (a.wasm.mapSize(m.root) >>> 0)

@@ -358,6 +358,15 @@
         "f64"
       ]
     },
+    "blockSpan": {
+      "params": [
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "f64"
+      ]
+    },
     "blockInsert": {
       "params": [
         "i32",

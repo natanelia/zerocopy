@@ -150,65 +150,57 @@ unsafe fn escape_code(p: u32, end: u32) -> u32 {
 }
 
 #[inline(always)]
-unsafe fn ascii_key(start: u32, end: u32, length: u32, lo: u32, hi: u32) -> bool {
-    let mut p = start + 1;
-    let mut index = 0u32;
-    while p < end {
-        let mut c = load_u8(p) as u32;
-        p += 1;
-        if c == 34 { return index == length; }
-        if c == 92 {
-            c = escape_code(p, end);
-            if c == 0xffff_ffff { return false; }
-            p += if load_u8(p) == 117 { 5 } else { 1 };
-        }
-        if index >= length || c > 127 { return false; }
-        let word = if index < 4 { lo } else { hi };
-        if c != ((word >> ((index & 3) * 8)) & 255) { return false; }
-        index += 1;
-    }
-    false
-}
-
-#[inline(always)]
 fn append_hash(h: u32, code: u32) -> u32 { (h ^ code).wrapping_mul(16777619) }
 
-/// Hash semantic UTF-16 units, including escaped lone surrogates. Valid input
-/// is guaranteed by the writer; structural bounds are still checked here.
+/// Read the key once. Short ASCII queries compare packed bytes directly,
+/// others hash UTF-16 units, including escaped lone surrogates. A hash hit
+/// still requires an exact comparison by the caller.
 #[inline(always)]
-unsafe fn key_hash(start: u32, end: u32) -> u32 {
-    let mut h = 2166136261u32;
+unsafe fn scan_key<const ASCII: bool>(start: u32, end: u32, query: u32, lo: u32, hi: u32) -> (u32, bool) {
+    let mut hash = 2166136261u32;
+    let mut index = 0;
     let mut p = start + 1;
     while p < end {
-        let mut c = load_u8(p) as u32;
+        let byte = load_u8(p) as u32;
+        let mut c = byte;
         p += 1;
-        if c == 34 { return h; }
+        if c == 34 { return (p, if ASCII { index == query } else { hash == query }); }
         if c == 92 {
             c = escape_code(p, end);
-            if c == 0xffff_ffff { return h; }
+            if c == 0xffff_ffff { return (0, false); }
             p += if load_u8(p) == 117 { 5 } else { 1 };
-        } else if c >= 192 {
+        }
+        if ASCII {
+            let word = if index < 4 { lo } else { hi };
+            if index >= query || c > 127 || c != ((word >> ((index & 3) * 8)) & 255) {
+                return (string_end(p - 1, end), false);
+            }
+            index += 1;
+            continue;
+        }
+        // Escapes already produced a UTF-16 unit. Only decode raw UTF-8 here.
+        if byte >= 192 {
             if c < 224 {
-                if p >= end { return h; }
+                if p >= end { return (0, false); }
                 c = ((c & 31) << 6) | ((load_u8(p) as u32) & 63);
                 p += 1;
             } else if c < 240 {
-                if end - p < 2 { return h; }
+                if end - p < 2 { return (0, false); }
                 c = ((c & 15) << 12) | (((load_u8(p) as u32) & 63) << 6) | ((load_u8(p + 1) as u32) & 63);
                 p += 2;
             } else {
-                if end - p < 3 { return h; }
+                if end - p < 3 { return (0, false); }
                 c = ((c & 7) << 18) | (((load_u8(p) as u32) & 63) << 12)
                     | (((load_u8(p + 1) as u32) & 63) << 6) | ((load_u8(p + 2) as u32) & 63);
                 p += 3;
                 c = c.wrapping_sub(65536);
-                h = append_hash(h, 0xd800 | (c >> 10));
+                hash = append_hash(hash, 0xd800 | (c >> 10));
                 c = 0xdc00 | (c & 1023);
             }
         }
-        h = append_hash(h, c);
+        hash = append_hash(hash, c);
     }
-    h
+    (0, false)
 }
 
 #[inline(always)]
@@ -220,18 +212,25 @@ unsafe fn after_key(key_end: u32, end: u32) -> u32 {
     if value < end { value } else { 0 }
 }
 
+// Only a comma can advance to another member in the same container.
 #[inline(always)]
-unsafe fn field_ascii8(mut p: u32, end: u32, length: u32, lo: u32, hi: u32) -> u32 {
+unsafe fn next_member(value: u32, end: u32) -> u32 {
+    let next = jsonValueEnd(value, end);
+    if next == 0 { return 0; }
+    let comma = space(next, end);
+    if comma >= end || load_u8(comma) != 44 { return 0; }
+    space(comma + 1, end)
+}
+
+#[inline(always)]
+unsafe fn field<const ASCII: bool>(mut p: u32, end: u32, query: u32, lo: u32, hi: u32) -> u32 {
     while p < end && load_u8(p) == 34 {
-        let key_end = string_end(p, end);
+        let (key_end, found) = scan_key::<ASCII>(p, end, query, lo, hi);
+        if !ASCII && found { return p; }
         let value = after_key(key_end, end);
-        if value == 0 { return 0; }
-        if ascii_key(p, key_end, length, lo, hi) { return value; }
-        p = jsonValueEnd(value, end);
+        if found || value == 0 { return value; }
+        p = next_member(value, end);
         if p == 0 { return 0; }
-        p = space(p, end);
-        if p >= end || load_u8(p) != 44 { return 0; }
-        p = space(p + 1, end);
     }
     0
 }
@@ -245,16 +244,13 @@ pub unsafe extern "C" fn jsonFieldAscii8(start: u32, end: u32, length: u32, lo: 
     // Bound the extra work on out-of-order reads, misses and large values.
     if previous >= start + 128 && previous < end {
         let limit = previous + (end - previous).min(64);
-        let next = jsonValueEnd(previous, limit);
+        let next = next_member(previous, limit);
         if next != 0 {
-            let separator = space(next, limit);
-            if separator < limit && load_u8(separator) == 44 {
-                let found = field_ascii8(space(separator + 1, limit), limit, length, lo, hi);
-                if found != 0 { return found; }
-            }
+            let found = field::<true>(next, limit, length, lo, hi);
+            if found != 0 { return found; }
         }
     }
-    field_ascii8(space(start + 1, end), end, length, lo, hi)
+    field::<true>(space(start + 1, end), end, length, lo, hi)
 }
 
 /// Locate a hash candidate; caller MUST compare the actual key. `start` may
@@ -264,35 +260,13 @@ pub unsafe extern "C" fn jsonFieldAscii8(start: u32, end: u32, length: u32, lo: 
 pub unsafe extern "C" fn jsonFieldCandidate(start: u32, end: u32, hash: u32) -> u32 {
     let mut p = space(start, end);
     if p < end && load_u8(p) == 123 { p = space(p + 1, end); }
-    while p < end && load_u8(p) == 34 {
-        let key_end = string_end(p, end);
-        if key_end == 0 { return 0; }
-        if key_hash(p, key_end) == hash { return p; }
-        let value = after_key(key_end, end);
-        if value == 0 { return 0; }
-        p = jsonValueEnd(value, end);
-        if p == 0 { return 0; }
-        p = space(p, end);
-        if p >= end || load_u8(p) != 44 { return 0; }
-        p = space(p + 1, end);
-    }
-    0
+    field::<false>(p, end, hash, 0, 0)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn jsonArrayAt(start: u32, end: u32, mut index: u32) -> u32 {
+pub unsafe extern "C" fn jsonArrayAt(start: u32, end: u32, index: u32) -> u32 {
     if start >= end || load_u8(start) != 91 { return 0; }
-    let mut p = space(start + 1, end);
-    while p < end && load_u8(p) != 93 {
-        if index == 0 { return p; }
-        index -= 1;
-        p = jsonValueEnd(p, end);
-        if p == 0 { return 0; }
-        p = space(p, end);
-        if p >= end || load_u8(p) != 44 { return 0; }
-        p = space(p + 1, end);
-    }
-    0
+    jsonArrayAtFrom(space(start + 1, end), end, index)
 }
 
 /// Continue from a known element in the same immutable array. `index` is
@@ -304,11 +278,8 @@ pub unsafe extern "C" fn jsonArrayAtFrom(start: u32, end: u32, mut index: u32) -
     while p < end && load_u8(p) != 93 {
         if index == 0 { return p; }
         index -= 1;
-        p = jsonValueEnd(p, end);
+        p = next_member(p, end);
         if p == 0 { return 0; }
-        p = space(p, end);
-        if p >= end || load_u8(p) != 44 { return 0; }
-        p = space(p + 1, end);
     }
     0
 }

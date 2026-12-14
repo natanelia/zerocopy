@@ -6,7 +6,7 @@ import {
   SharedOrderedSet, SharedSortedMap, SharedSortedSet, SharedPriorityQueue,
   getWorkerData, initWorker,
 } from './shared';
-import { arenaOf, FORMAT_VERSION, HEAP_START, MAX_SIZE, hashBytes } from './arena';
+import { Arena, arenaOf, FORMAT_VERSION, HEAP_START, MAX_SIZE, hashBytes } from './arena';
 import { decodeZerocopyState, serializeZerocopyState } from './redux';
 
 // Use public writers to produce valid packets. Expected contents are ordinary
@@ -69,6 +69,17 @@ function rejectDescriptor(packet: any): void {
 }
 
 describe('checkpoint descriptors preserve data or reject malformed metadata', () => {
+  it('resolves nested references in a checkpoint with independent source arenas', () => {
+    const list = new SharedList('number', 0, 0, 0, new Arena()).pushMany([1, 2]);
+    const map = new SharedMap('SharedList<number>', 0, 0, new Arena()).set('child', list);
+    const stack = new SharedStack('SharedMap<SharedList<number>>', 0, 0, undefined, new Arena()).push(map);
+    const packet = rawPacketOf(stack);
+    expect(packet.arenas).toHaveLength(3);
+    const restored = decodeZerocopyState<typeof stack>(packet).peek()!.get('child')!;
+    expect(restored.push(3).toArray()).toEqual([1, 2, 3]);
+    expect(restored.toArray()).toEqual([1, 2]);
+  });
+
   it('rejects an omitted map root instead of successfully restoring an empty map', async () => {
     const original = new SharedMap('number').set('x', 1), fork = original.set('x', 2);
     const { attached } = await initWorker(getWorkerData({ attached: original }, { copy: true }));

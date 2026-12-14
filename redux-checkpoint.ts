@@ -1,4 +1,4 @@
-import { Arena, FORMAT_VERSION, HEAP_START, MAX_SIZE, freezeJSON, hashBytes, vectorDepth } from './arena';
+import { Arena, createArenaRegistry, FORMAT_VERSION, HEAP_START, MAX_SIZE, freezeJSON, hashBytes, vectorDepth } from './arena';
 import { compactMany, getWorkerData } from './shared';
 import { structureRegistry } from './codec';
 import { collectionConstructors, isPlainRecord, isZerocopyCollection } from './redux-internal';
@@ -233,99 +233,67 @@ export function decodeZerocopyState<T = unknown>(input: unknown, options: Zeroco
       || !validDescriptor(item.type as CollectionKind, item.data, copies.get(item.arena)!.used)) fail('invalid collection descriptor');
     descriptors.set(name, item as unknown as StructureRecord);
   }
-  // Validate the state tree before reading a single collection node.
   let nodes = 0;
-  const active = new WeakSet<object>();
-  // This first pass checks the same tags and budgets as reconstruction below,
-  // without constructing a second, discarded state tree. Keep their input-read
-  // order aligned: direct packet inputs can contain getters and array proxies.
-  const validate = (node: unknown, depth: number): void => {
-    if (++nodes > bound.maxNodes || depth > bound.maxDepth) fail('state tree exceeds codec limits');
-    if (!Array.isArray(node) || active.has(node)) fail('invalid or cyclic state node');
-    const tag = node[0], value = node[1];
-    if (tag === 'null' && node.length === 1) return;
-    if (tag === 'undefined' && node.length === 1) return;
-    if (node.length !== 2) fail('invalid state node length');
-    if (tag === 'string' && typeof value === 'string') return;
-    if (tag === 'boolean' && typeof value === 'boolean') return;
-    if (tag === 'number') {
-      if (typeof value === 'number' && Number.isFinite(value)) return;
-      if (value === 'NaN' || value === '+Infinity' || value === '-Infinity' || value === '-0') return;
-      fail('invalid number node');
-    }
-    if (tag === 'snapshot' && typeof value === 'string' && descriptors.has(value)) return;
-    const array = tag === 'array' && Array.isArray(value);
-    const object = (tag === 'object' || tag === 'null-object') && Array.isArray(value);
-    if (!array && !object) fail('unknown or invalid state node');
-    // Only containers can recurse. Keep the ancestor check above the getters,
-    // but avoid adding and removing each scalar leaf from the active set.
-    active.add(node);
-    try {
-      if (array) {
-        if (value.length > bound.maxNodes) fail('array exceeds codec limits');
-        const length = value.length;
-        // Preserve the native constructor error for proxy-reported lengths.
-        if (typeof length === 'number' && length !== (length >>> 0)) new Array(length);
-        for (let i = 0; i < value.length; i++) {
-          if (Array.isArray(value[i]) && value[i].length === 1 && value[i][0] === 'hole') { if (++nodes > bound.maxNodes) fail('state tree exceeds codec limits'); }
-          else validate(value[i], depth + 1);
-        }
-        return;
-      }
-      const keys = Object.create(null);
-      for (const pair of value) {
-        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || Object.hasOwn(keys, pair[0])) fail('invalid object entry');
-        const key = pair[0];
-        validate(pair[1], depth + 1);
-        // Coerce the key after visiting its child, as defineProperty does.
-        keys[key] = undefined;
-      }
-    } finally { active.delete(node); }
-  };
+  const active = new Set<object>();
+  // Both passes use the same checks, limits and getter order. Validate before
+  // constructing any WASM instance. Only the second pass builds frozen values.
   const walk = (node: unknown, depth: number, resolve?: Readonly<Record<string, SharedCollection>>): unknown => {
     if (++nodes > bound.maxNodes || depth > bound.maxDepth) fail('state tree exceeds codec limits');
     if (!Array.isArray(node) || active.has(node)) fail('invalid or cyclic state node');
+    const tag = node[0], value = node[1];
+    if (tag === 'null' && node.length === 1) return null;
+    if (tag === 'undefined' && node.length === 1) return undefined;
+    if (node.length !== 2) fail('invalid state node length');
+    if (tag === 'string' && typeof value === 'string') return value;
+    if (tag === 'boolean' && typeof value === 'boolean') return value;
+    if (tag === 'number') {
+      if (typeof value === 'number' && Number.isFinite(value)) return value;
+      if (value === 'NaN') return NaN;
+      if (value === '+Infinity') return Infinity;
+      if (value === '-Infinity') return -Infinity;
+      if (value === '-0') return -0;
+      fail('invalid number node');
+    }
+    if (tag === 'snapshot' && typeof value === 'string' && descriptors.has(value)) return resolve?.[value];
+    if ((tag !== 'array' && tag !== 'object' && tag !== 'null-object') || !Array.isArray(value)) fail('unknown or invalid state node');
     active.add(node);
     try {
-      const tag = node[0], value = node[1];
-      if (tag === 'null' && node.length === 1) return null;
-      if (tag === 'undefined' && node.length === 1) return undefined;
-      if (node.length !== 2) fail('invalid state node length');
-      if (tag === 'string' && typeof value === 'string') return value;
-      if (tag === 'boolean' && typeof value === 'boolean') return value;
-      if (tag === 'number') {
-        if (typeof value === 'number' && Number.isFinite(value)) return value;
-        if (value === 'NaN') return NaN;
-        if (value === '+Infinity') return Infinity;
-        if (value === '-Infinity') return -Infinity;
-        if (value === '-0') return -0;
-        fail('invalid number node');
-      }
-      if (tag === 'snapshot' && typeof value === 'string' && descriptors.has(value)) return resolve?.[value];
-      if (tag === 'array' && Array.isArray(value)) {
+      if (tag === 'array') {
         if (value.length > bound.maxNodes) fail('array exceeds codec limits');
-        const array = new Array(value.length);
+        const length = value.length;
+        // A proxy can report an invalid array length. Preserve the native error
+        // at the same read without allocating a throwaway array in validation.
+        if (!resolve && typeof length === 'number' && length !== (length >>> 0)) new Array(length);
+        const array = resolve ? new Array(length) : undefined;
         for (let i = 0; i < value.length; i++) {
-          if (Array.isArray(value[i]) && value[i].length === 1 && value[i][0] === 'hole') { if (++nodes > bound.maxNodes) fail('state tree exceeds codec limits'); }
-          else array[i] = walk(value[i], depth + 1, resolve);
+          if (Array.isArray(value[i]) && value[i].length === 1 && value[i][0] === 'hole') {
+            if (++nodes > bound.maxNodes) fail('state tree exceeds codec limits');
+          } else {
+            const child = walk(value[i], depth + 1, resolve);
+            if (array) array[i] = child;
+          }
         }
-        return Object.freeze(array);
+        return array && Object.freeze(array);
       }
-      if ((tag === 'object' || tag === 'null-object') && Array.isArray(value)) {
-        const object = tag === 'null-object' ? Object.create(null) : {};
-        for (const pair of value) {
-          if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || Object.hasOwn(object, pair[0])) fail('invalid object entry');
-          Object.defineProperty(object, pair[0], { value: walk(pair[1], depth + 1, resolve), enumerable: true, writable: true, configurable: true });
-        }
-        return Object.freeze(object);
+      const object = !resolve || tag === 'null-object' ? Object.create(null) : {};
+      for (const pair of value) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || Object.hasOwn(object, pair[0])) fail('invalid object entry');
+        // Read the key first, but coerce it only after visiting the child.
+        const key = pair[0], child = walk(pair[1], depth + 1, resolve);
+        if (resolve) Object.defineProperty(object, key, { value: child, enumerable: true, writable: true, configurable: true });
+        else object[key] = undefined;
       }
-      return fail('unknown or invalid state node');
+      return resolve && Object.freeze(object);
     } finally { active.delete(node); }
   };
-  validate(input.tree, 0);
+  walk(input.tree, 0);
   const arenas = new Map<string, Arena>();
-  for (const [id, data] of copies) arenas.set(id, new Arena({ ...data, id, readOnly: true }));
-  for (const arena of arenas.values()) for (const dependency of arenas.values()) if (arena !== dependency) arena.dependencies.set(dependency.id, dependency);
+  const registry = copies.size > 1 ? createArenaRegistry(arenas) : undefined;
+  for (const [id, data] of copies) {
+    const arena = new Arena({ ...data, id, readOnly: true, registry });
+    arenas.set(id, arena);
+    registry?.members.push(arena);
+  }
   const attached: Record<string, SharedCollection> = Object.create(null);
   for (const [name, item] of descriptors) attached[name] = structureRegistry[item.type].fromWorkerData(item.data, arenas.get(item.arena));
   const restored = descriptors.size ? compactMany(attached) : attached;

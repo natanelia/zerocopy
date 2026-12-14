@@ -1,28 +1,14 @@
-import { Arena, Snapshot, checkedSize, validIndex } from './arena';
+import { Arena, Snapshot, checkedSize, validIndex, createDefaultArena } from './arena';
 import { insertValue, removeValue, readValue, visitValues } from './shared-block-sequence';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
 
-// Registering a collection must not allocate an unused writer in every reader.
-let current: Arena | undefined;
-/** Legacy live bindings are populated on first use, explicit reset, or attachment. */
 export let sharedMemory: WebAssembly.Memory;
 export let sharedBuffer: SharedArrayBuffer;
-function publishCurrent(): void { sharedMemory = current!.memory; sharedBuffer = current!.memory.buffer as unknown as SharedArrayBuffer; }
-function defaultArena(): Arena {
-  if (!current) { current = new Arena(); publishCurrent(); }
-  return current;
-}
-export function resetDoublyLinkedList(): void { current = new Arena(); publishCurrent(); }
-export function getAllocState() { return defaultArena().state(); }
-export function getBufferCopy(): Uint8Array { return defaultArena().copy(); }
-export function getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; }
-export function attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
-  current = new Arena({ memory, used: state?.heapEnd, readOnly: true }); publishCurrent();
-}
-export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
-  current = new Arena({ copy, used: state.heapEnd, readOnly: true }); publishCurrent();
-}
+const defaults = createDefaultArena((memory, buffer) => { sharedMemory = memory; sharedBuffer = buffer; });
+const { defaultArena } = defaults;
+export const { getAllocState, getBufferCopy, getBuffer, attachToMemory, attachToBufferCopy } = defaults;
+export function resetDoublyLinkedList(): void { defaults.reset(); }
 
 export type SharedDoublyLinkedListType = import('./types').ValueType;
 /** Persistent block sequence with an append-only tail. */

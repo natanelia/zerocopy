@@ -86,6 +86,32 @@ describe('JSON shared-byte views', () => {
     expect(absent.has(second)).toBe(false);
   });
 
+  test('long field lookups resume locally, recheck collisions and stay inside the object', () => {
+    const first = 'collision-field/prb', second = 'collision-field/5cb0', huge = 'x'.repeat(300);
+    const { arena, view } = fromValue({
+      row: { [first]: 1, padding: 'x'.repeat(512), anchor: 2, [second]: 3, '地域🙂': 4, [huge]: 5 },
+      siblingField: 6,
+    });
+    const row = view.get('row') as JsonView;
+    const wasm = arena.wasm, candidate = vi.fn(wasm.jsonFieldCandidate);
+    Object.defineProperty(arena, 'wasm', { value: { ...wasm, jsonFieldCandidate: candidate } });
+    expect(row.get('anchor')).toBe(2);
+    expect(row.get(first)).toBe(1); // The nearby second key collides. Rewind to find the first.
+    expect(row.get('anchor')).toBe(2);
+    candidate.mockClear();
+    expect(row.get(second)).toBe(3);
+    expect(row.has(second)).toBe(true);
+    expect(row.equals(second, 3)).toBe(true);
+    expect(candidate).toHaveBeenCalledTimes(1);
+    const [start, end] = candidate.mock.calls[0]!;
+    expect(end - start).toBeLessThan(512);
+    expect(row.get('地域🙂')).toBe(4);
+    expect(row.get(huge)).toBe(5);
+    expect(row.has('siblingField')).toBe(false);
+    expect(row.get('地域🙂')).toBe(4);
+    expect(row.get(first)).toBe(1);
+  });
+
   test('handles escaped keys, nested decoys, whitespace and selected string escapes', () => {
     const text = ' { "decoy" : { "field": 9 }, "array": [ "}\\\"", { "field": 8 } ], "fi\\u0065ld" : -0, "\\u00e9": "\\uD800\\n🙂" } ';
     const { view } = fromText(text);
@@ -296,4 +322,33 @@ test('keeps the last field position local to each of thousands of records', () =
     }
   }
   for (const i of [0, 1638, 2047, 2048, 2051]) expect(list.getView(i)!.get('d')).toBe(i);
+});
+
+test('backward field reads reuse verified offsets without retaining decoded values', () => {
+  const first = 'collision-field/prb', second = 'collision-field/5cb0';
+  const fields = Object.fromEntries(Array.from({ length: 96 }, (_, i) => ['metric_' + i, i]));
+  const { view, arena } = fromValue({
+    first: 1, padding: 'x'.repeat(1500), [first]: { value: 1 }, [second]: 2,
+    ['__proto__']: null, '名"\\': 'ok', ...fields, end: true,
+  });
+  expect(view.get('end')).toBe(true);
+  expect(view.get('first')).toBe(1);
+  const candidate = vi.fn(arena.wasm.jsonFieldCandidate);
+  Object.defineProperty(arena, 'wasm', { value: { ...arena.wasm, jsonFieldCandidate: candidate } });
+  const nested = view.get(first) as JsonView;
+  expect(view.get(second)).toBe(2);
+  expect(view.has('__proto__')).toBe(true);
+  expect(view.get('名"\\')).toBe('ok');
+  expect(candidate).toHaveBeenCalled();
+  candidate.mockClear();
+  const repeated = view.get(first) as JsonView;
+  expect(repeated).not.toBe(nested);
+  expect(repeated.get('value')).toBe(1);
+  expect(view.get(second)).toBe(2);
+  expect(view.get('__proto__')).toBeNull();
+  expect(candidate).not.toHaveBeenCalled();
+  expect(view.has('missing-field')).toBe(false);
+  for (let i = 95; i >= 0; i--) expect(view.get('metric_' + i)).toBe(i);
+  expect(view.get(first)).toBeInstanceOf(JsonView);
+  expect(view.get(second)).toBe(2);
 });

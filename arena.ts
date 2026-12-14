@@ -16,27 +16,45 @@ let nextId = 0;
 const MAX_DECODED_RECORDS = 2048;
 const MAX_DECODED_BYTES = 2 * 1024 * 1024;
 const PRESENT = Symbol("present; primitive value not decoded");
+type Primitive = string | number | boolean | typeof PRESENT;
+function primitiveCode(type: string): number {
+  return type === 'number' ? 2 : type === 'string' ? 1 : type === 'boolean' ? 3 : 0;
+}
+function valueBytes(value?: Primitive): number {
+  return value === undefined ? 0 : typeof value === 'string' ? value.length * 2 : 8;
+}
 interface DecodedRecord { value: unknown; jsonLength: number }
-interface KeyToken { bytes: Uint8Array | undefined; length: number; hash: number; ptr: number | undefined; readRoot?: number; readValue?: number }
 const realmId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 export const FORMAT_VERSION = 4;
 export const HEAP_START = 65536;
+const WRITE_STAGE = 16384;
+const STAGE_BYTES = HEAP_START - WRITE_STAGE;
 export const MAX_SIZE = 0x3fffffff;
 
+const toWellFormed = (String.prototype as { toWellFormed?: (this: string) => string }).toWellFormed;
 export function normalizeKey(key: string): string {
   if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
-  // TextEncoder replaces unpaired UTF-16 surrogates. Use the same equivalence
-  // for scalar writes and bulk deduplication. Valid keys do not need a copy.
-  for (let i = 0; i < key.length; i++) {
-    const c = key.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff) {
-      const next = key.charCodeAt(i + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return decoder.decode(encoder.encode(key));
-      i++;
-    } else if (c >= 0xdc00 && c <= 0xdfff) return decoder.decode(encoder.encode(key));
-  }
-  return key;
+  // Use TextEncoder's replacement semantics when deduplicating keys. The
+  // Unicode-mode fallback matches lone surrogates and skips valid pairs.
+  return toWellFormed ? toWellFormed.call(key) : key.replace(/[\ud800-\udfff]/gu, '\ufffd');
 }
+
+function nonAsciiBytes(text: string): Uint8Array | undefined {
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 127) return encoder.encode(text);
+}
+
+// Copy and hash the same UTF-8 bytes. ASCII strings need no temporary buffer.
+function writeKey(dest: Uint8Array, start: number, key: string, encoded: Uint8Array | undefined): number {
+  const length = encoded?.length ?? key.length;
+  let hash = 2166136261;
+  for (let i = 0; i < length; i++) {
+    const c = encoded ? encoded[i] : key.charCodeAt(i);
+    dest[start + i] = c;
+    hash = Math.imul(hash ^ c, 16777619);
+  }
+  return hash >>> 0;
+}
+
 export function hashBytes(bytes: Uint8Array): number {
   let h = 2166136261;
   for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 16777619);
@@ -84,6 +102,32 @@ export abstract class Snapshot {
   protected constructor(arena: Arena) { this.#owner = arena; }
   static owner(snapshot: Snapshot): Arena { return snapshot.#owner; }
   protected get arena(): Arena { return this.#owner; }
+}
+
+/** Each collection module owns a lazy default. Replacing it updates the legacy
+ * live bindings without changing the owner of any existing snapshot. */
+export function createDefaultArena(publish: (memory: WebAssembly.Memory, buffer: SharedArrayBuffer) => void) {
+  let current: Arena | undefined;
+  function use(arena: Arena): Arena {
+    current = arena;
+    publish(arena.memory, arena.memory.buffer as unknown as SharedArrayBuffer);
+    return arena;
+  }
+  function defaultArena(): Arena { return current ?? use(new Arena()); }
+  return {
+    defaultArena,
+    reset(): void { use(new Arena()); },
+    getUsedBytes(): number { return current ? current.used - HEAP_START : 0; },
+    getAllocState() { return defaultArena().state(); },
+    getBufferCopy(): Uint8Array { return defaultArena().copy(); },
+    getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; },
+    attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
+      use(new Arena({ memory, used: state?.heapEnd, readOnly: true }));
+    },
+    attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
+      use(new Arena({ copy, used: state.heapEnd, readOnly: true }));
+    },
+  };
 }
 
 export interface ArenaRegistry { readonly arenas: Map<string, Arena>; readonly members: Arena[]; shared: boolean }
@@ -151,42 +195,78 @@ export class Arena {
   private buffer: ArrayBufferLike;
   private bytes: Uint8Array;
   private view: DataView;
+  // A 16 KiB table caches immutable block ranges. Check the root and the
+  // exact logical interval because insertions can shift or split blocks.
+  private treeBlocks?: Uint32Array;
+  private lastHead = 0;
+  blockValue(root: number, index: number): number {
+    const wasm = this.wasm;
+    if (wasm !== this.#nativeWasm) return wasm.blockGet(root, index);
+    const blocks = this.treeBlocks, slot = (((index >>> 5) ^ (root >>> 3)) & 1023) * 4;
+    if (blocks && blocks[slot] === root) {
+      const local = index - blocks[slot + 1];
+      if ((local >>> 0) < blocks[slot + 2]) return this.view.getFloat64(blocks[slot + 3] + local * 8, true);
+    }
+    return this.loadBlock(root, index, slot);
+  }
+  private loadBlock(root: number, index: number, slot: number): number {
+    if (!this.treeBlocks && root !== this.lastHead) {
+      this.lastHead = root;
+      return this.wasm.blockGet(root, index);
+    }
+    const view = this.dv;
+    // The low word identifies the node, and the high word is the offset within it.
+    const run = this.wasm.blockSpan(root, index);
+    const node = run >>> 0, local = Math.floor(run / 0x100000000);
+    const address = view.getUint32(node + 16, true);
+    const blocks = this.treeBlocks ??= new Uint32Array(4096);
+    blocks[slot] = root;
+    blocks[slot + 1] = index - local;
+    blocks[slot + 2] = view.getUint32(node + 20, true);
+    blocks[slot + 3] = address;
+    return view.getFloat64(address + local * 8, true);
+  }
   private reads: ReadCache | undefined;
+  // The second immutable batch can borrow the unused address-cache budget.
+  private batch?: { root: number; code: number; values: Map<string, Primitive> };
   private prefixRoot = 0;
   private prefixBits = 8;
   private prefixChildren: Uint32Array | undefined;
   private prefixValid: Uint32Array | undefined;
   private lastReadAscii = true;
+  // Match repeated primitive writes without creating a read cache for a writer.
+  // The one retained key belongs to valueRoot and is bounded independently.
+  private recentKey?: string;
+  private recentValue: number | string | boolean = 0;
+  // Drop a batch on its first edit unless a reader has started using it.
+  private batchRoot = 0;
   private valueRoot = 0;
   private valueCode = 0;
-  private valueMap: Map<string, string | number | boolean | typeof PRESENT> | undefined;
+  private valueMap: Map<string, Primitive> | undefined;
   private valueMapChars = 0;
   private valueMapBytes = 0;
-  private cacheRead(key: string, value: string | number | boolean | typeof PRESENT, present: boolean): void {
+  private cacheRead(key: string, value: Primitive, before?: Primitive): void {
     const map = this.valueMap!;
-    if (!present && (map.size >= 16384 || this.valueMapChars + key.length > 131072)) return;
-    const bytes = typeof value === 'string' ? value.length * 2 : 8;
-    const delta = bytes - (present ? 8 : 0);
-    if (this.valueMapBytes + delta > 1048576) return;
-    map.set(key, value); this.valueMapBytes += delta;
-    if (!present) this.valueMapChars += key.length;
+    if (before === undefined && (map.size >= 16384 || this.valueMapChars + key.length > 131072)) return;
+    const bytes = this.valueMapBytes + valueBytes(value) - valueBytes(before);
+    if (bytes <= 1048576) {
+      map.set(key, value); this.valueMapBytes = bytes;
+      if (before === undefined) this.valueMapChars += key.length;
+    } else if (before !== undefined && before !== PRESENT) {
+      map.delete(key); this.valueMapChars -= key.length; this.valueMapBytes -= valueBytes(before);
+    }
   }
-  private cachePrimitive(previous: number, next: number, key: string, value: string | number | boolean | typeof PRESENT, code: number): void {
-    if (previous !== this.valueRoot || code !== this.valueCode) {
+  private cachePrimitive(previous: number, next: number, key: string, value: Primitive, code: number): void {
+    if (previous !== this.valueRoot || code !== this.valueCode || this.batchRoot) {
+      this.batchRoot = 0;
       this.valueMap = undefined; this.valueMapChars = 0; this.valueMapBytes = 0;
     }
     this.valueRoot = next; this.valueCode = code;
     if (!this.valueMap) return;
-    key = normalizeKey(key);
-    const before = this.valueMap.get(key);
-    const bytes = typeof value === 'string' ? value.length * 2 : 8;
-    const oldBytes = before === undefined ? 0 : typeof before === 'string' ? before.length * 2 : 8;
-    if ((before !== undefined || this.valueMap.size < 16384 && this.valueMapChars + key.length <= 131072) && this.valueMapBytes - oldBytes + bytes <= 1048576) {
-      this.valueMap.set(key, value);
-      if (before === undefined) this.valueMapChars += key.length;
-      this.valueMapBytes += bytes - oldBytes;
-    } else if (before !== undefined) {
-      this.valueMap.delete(key); this.valueMapChars -= key.length; this.valueMapBytes -= oldBytes;
+    if ((code === 2 || code === 3) && this.valueMap.has(key)) this.valueMap.set(key, value);
+    else {
+      key = normalizeKey(key);
+      this.cacheRead(key, value, this.valueMap.get(key));
     }
   }
   private readonly objects = new Map<number, DecodedRecord>();
@@ -196,8 +276,6 @@ export class Arena {
   private objectCode = 0;
   private objectKeys: Map<string, unknown> | undefined;
   private objectKeyChars = 0;
-  private readonly keys = new Map<string, KeyToken>();
-  private keyBytes = 0;
   private objectBytes = 0;
   private stringBytes = 0;
   private readonly strings = new Map<number, string>();
@@ -264,11 +342,6 @@ export class Arena {
     }
     return encoder.encode(this.text(type, value));
   }
-  private prepareText(type: string, value: any): Uint8Array {
-    // Native serialization may reenter this arena or another arena. It must
-    // finish before the module's temporary encoding buffer is used.
-    return encodeUtf8ForWrite(encoder, this.text(type, value));
-  }
   private text(type: string, value: any): string {
     if (type === 'string') {
       if (typeof value !== 'string') throw new TypeError('Expected a string');
@@ -291,11 +364,14 @@ export class Arena {
     this.assertWritable();
     if (type === 'number') return checkedNumber(value);
     if (type === 'boolean') { if (typeof value !== 'boolean') throw new TypeError('Expected a boolean'); return value ? 1 : 0; }
+    return this.encodeText(type, value);
+  }
+  private encodeText(type: string, value: any): number {
     if (type === 'string') {
       const cached = this.internedStrings?.get(value);
       if (cached !== undefined) return cached;
     }
-    const bytes = this.prepareText(type, value);
+    const bytes = encodeUtf8ForWrite(encoder, this.text(type, value));
     const p = this.alloc(4 + bytes.length);
     this.view.setUint32(p, bytes.length, true); this.bytes.set(bytes, p + 4);
     if (type === 'string' && (this.internedStrings?.size ?? 0) < 2048) {
@@ -372,191 +448,98 @@ export class Arena {
     if (len && this.strings.size < 2048 && this.stringBytes + len <= 2097152) { this.strings.set(ptr, value); this.stringBytes += len; }
     return value;
   }
-  private rememberKey(key: string, token: KeyToken): KeyToken {
-    if (this.keys.size < 2048 && this.keyBytes + token.length <= 262144) {
-      if (!this.keys.has(key)) { this.keys.set(key, token); this.keyBytes += token.length; }
-    }
-    return token;
-  }
-  private key(key: string): KeyToken {
-    if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
-    const cached = this.keys.get(key);
-    if (cached) return cached;
-    let hash = 2166136261;
-    for (let i = 0; i < key.length; i++) {
-      const c = key.charCodeAt(i);
-      if (c > 127) {
-        const bytes = encoder.encode(key);
-        return this.rememberKey(key, { bytes, length: bytes.length, hash: hashBytes(bytes), ptr: undefined });
-      }
-      hash = Math.imul(hash ^ c, 16777619);
-    }
-    return this.rememberKey(key, { bytes: undefined, length: key.length, hash: hash >>> 0, ptr: undefined });
-  }
   leaf(type: string, key: string, value: any, ordinal?: number, prepared?: Uint8Array): number {
     this.assertWritable();
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
-    let token = this.keys.get(key);
-    if (!token) {
-      // Short ASCII keys need neither a TextEncoder allocation nor a JS byte
-      // copy. Their first immutable leaf becomes the key's interned byte token.
-      let hash = 2166136261, ascii = true;
-      for (let i = 0; i < key.length; i++) {
-        const c = key.charCodeAt(i);
-        if (c > 127) { ascii = false; break; }
-        hash = Math.imul(hash ^ c, 16777619);
-      }
-      token = ascii ? { bytes: undefined, length: key.length, hash: hash >>> 0, ptr: undefined } : this.key(key);
-    }
-    // Finish user serialization before writing bytes. It can run callbacks.
-    const number = type === 'number', boolean = type === 'boolean';
-    if (number && typeof value !== 'number' || boolean && typeof value !== 'boolean') throw new TypeError(`Expected a ${type}`);
-    const v = number || boolean ? undefined : prepared ?? this.prepareText(type, value);
-    const length = number ? 8 : boolean ? 1 : v!.length;
+    const payload = prepared ?? this.prepare(type, value);
+    const encoded = nonAsciiBytes(key), n = encoded?.length ?? key.length;
     const prefix = ordinal === undefined ? 0 : 4;
-    const p = this.wasm.mapLeaf(token.length, length + prefix) >>> 0;
+    const p = this.wasm.mapLeaf(n, payload.length + prefix) >>> 0;
     this.refresh();
-    if (token.ptr !== undefined) this.bytes.copyWithin(p + 16, token.ptr, token.ptr + token.length);
-    else if (token.bytes) this.bytes.set(token.bytes, p + 16);
-    else for (let i = 0; i < key.length; i++) this.bytes[p + 16 + i] = key.charCodeAt(i);
-    const valuePtr = p + 16 + token.length;
-    if (prefix) this.view.setUint32(valuePtr, ordinal!, true);
-    if (number) this.view.setFloat64(valuePtr + prefix, value, true);
-    else if (boolean) this.bytes[valuePtr + prefix] = value ? 1 : 0;
-    else this.bytes.set(v!, valuePtr + prefix);
-    this.view.setUint32(p + 4, token.hash, true);
-    if (token.ptr === undefined) token.ptr = p + 16;
-    this.rememberKey(key, token);
+    this.view.setUint32(p + 4, writeKey(this.bytes, p + 16, key, encoded), true);
+    if (prefix) this.view.setUint32(p + 16 + n, ordinal!, true);
+    this.bytes.set(payload, p + 16 + n + prefix);
     return p;
   }
-  setNumber(root: number, key: string, value: number, size: number): number {
-    this.assertWritable();
-    if (typeof key !== 'string' || typeof value !== 'number') throw new TypeError('Expected a string key and a number value');
-    let n = key.length;
-    if (n > 49144) return this.write('number', root, key, value);
+  // The writer stage fits in the first page, so growth never invalidates it.
+  private stage(text: string, length: number, offset = 0): number {
+    const n = text.length, start = WRITE_STAGE + offset, out = this.bytes;
+    if (n > length) return -1;
     for (let i = 0; i < n; i++) {
-      const c = key.charCodeAt(i);
+      const c = text.charCodeAt(i);
       if (c > 127) {
-        const bytes = encoder.encode(key); n = bytes.length;
-        if (n > 49144) return this.write('number', root, key, value);
-        this.bytes.set(bytes, 16384); break;
+        const bytes = encodeUtf8ForWrite(encoder, text);
+        if (bytes.length > length) return -1;
+        out.set(bytes, start);
+        return bytes.length;
       }
-      this.bytes[16384 + i] = c;
+      out[start + i] = c;
     }
-    this.view.setFloat64(16376, value, true);
-    const result = this.wasm.mapSetNumber(root, n, size), next = result & 0x7fffffff;
-    this.writeSize = size + (result >>> 31);
-    if (this.valueMap) this.cachePrimitive(root, next, key, value, 2);
-    else { this.valueRoot = next; this.valueCode = 2; }
-    return next;
+    return n;
   }
-  setString(root: number, key: string, value: string, size: number): number {
+
+  /** The kernel uses kind 0 for hash maps, 1 for ordered maps and 2 for radix trees. */
+  setValue(type: string, root: number, key: string, value: any, size: number, kind: 0 | 1 | 2 = 0, head = 0, count = 0): number {
     this.assertWritable();
-    if (typeof key !== 'string' || typeof value !== 'string') throw new TypeError('Expected a string key and a string value');
-    const n = key.length, v = value.length;
-    if (n + v > 49152) return this.write('string', root, key, value);
-    for (let i = 0; i < n; i++) {
-      const c = key.charCodeAt(i);
-      if (c > 127) return this.write('string', root, key, value);
-      this.bytes[16384 + i] = c;
-    }
-    for (let i = 0; i < v; i++) {
-      const c = value.charCodeAt(i);
-      if (c > 127) return this.write('string', root, key, value);
-      this.bytes[16384 + n + i] = c;
-    }
-    const result = this.wasm.mapSetBytes(root, n, v, size), next = result & 0x7fffffff;
-    this.writeSize = size + (result >>> 31);
-    if (this.valueMap) this.cachePrimitive(root, next, key, value, 1);
-    else { this.valueRoot = next; this.valueCode = 1; }
-    return next;
+    if (Object.is(this.recentValue, value) && root === this.valueRoot && this.recentKey === key &&
+        typeof key === 'string' && type === typeof value && (this.valueCode & 4) === (kind === 1 ? 4 : 0)) return root;
+    if ((this.valueMap || this.reads) && this.matchesRead(root, key, type, value, kind === 1 ? 4 : 0, kind === 2)) return root;
+    if (kind === 1) checkedSize(count + 1);
+    if (type === 'number') return this.#writeNumber(root, key, value, size, kind, head, count);
+    return this.#writeText(type, root, key, value, size, kind, head, count);
   }
-  writeNumber(root: number, key: string, value: number, kind = 0, head = 0, count = 0): number {
-    this.assertWritable();
+  #writeNumber(root: number, key: string, value: number, size: number, kind: number, head: number, count: number): number {
     if (typeof key !== 'string' || typeof value !== 'number') throw new TypeError('Expected a string key and a number value');
-    let n = key.length;
-    if (n > 49144) return this.write('number', root, key, value, kind, head, count);
-    // The scratch range exists in the initial memory. Shared-memory growth does
-    // not detach these old views, so this path needs no buffer refresh.
-    for (let i = 0; i < n; i++) {
-      const c = key.charCodeAt(i);
-      if (c > 127) {
-        const bytes = encoder.encode(key); n = bytes.length;
-        if (n > 49144) return this.write('number', root, key, value, kind, head, count);
-        this.bytes.set(bytes, 16384); break;
-      }
-      this.bytes[16384 + i] = c;
-    }
-    this.view.setFloat64(16376, value, true);
-    const next = (kind === 2 ? this.wasm.writeSortedNumber(root, n)
-      : kind === 1 ? this.wasm.writeOrderedNumber(root, n, head, count)
-      : this.wasm.writeMapNumber(root, n)) >>> 0;
-    this.writeSize = this.view.getUint32(8, true);
-    if (kind === 1) { this.writeHead = this.view.getUint32(4, true); this.writeCount = this.view.getUint32(12, true); }
-    if (this.valueMap) this.cachePrimitive(root, next, key, value, kind === 1 ? 6 : 2);
-    else { this.valueRoot = next; this.valueCode = kind === 1 ? 6 : 2; }
-    return next;
+    const n = this.stage(key, STAGE_BYTES - 8);
+    if (n < 0) return this.oversize('number', root, key, value, kind, head, count, '');
+    this.view.setFloat64(WRITE_STAGE - 8, value, true);
+    const result = kind === 0 ? this.wasm.mapSetNumber(root, n, size)
+      : kind === 1 ? this.wasm.writeOrderedNumber(root, n, head, count) : this.wasm.writeSortedNumber(root, n);
+    return this.finishWrite(root, key, value, size, kind, result, 2);
   }
-  writeString(root: number, key: string, value: string, kind = 0, head = 0, count = 0): number {
-    this.assertWritable();
-    if (typeof key !== 'string' || typeof value !== 'string') throw new TypeError('Expected a string key and a string value');
-    const length = key.length, valueLength = value.length;
-    if (length + valueLength > 49152) return this.write('string', root, key, value, kind, head, count);
-    // No encoding buffers for ASCII. Scratch is below the initial 64 KiB and
-    // shared-memory growth never detaches this view. Non-ASCII uses TextEncoder.
-    for (let i = 0; i < length; i++) {
-      const code = key.charCodeAt(i);
-      if (code > 127) return this.write('string', root, key, value, kind, head, count);
-      this.bytes[16384 + i] = code;
-    }
-    for (let i = 0; i < valueLength; i++) {
-      const code = value.charCodeAt(i);
-      if (code > 127) return this.write('string', root, key, value, kind, head, count);
-      this.bytes[16384 + length + i] = code;
-    }
-    const next = (kind === 1 ? this.wasm.writeOrderedBytes(root, length, valueLength, head, count)
-      : kind === 2 ? this.wasm.writeSortedBytes(root, length, valueLength)
-      : this.wasm.writeMapBytes(root, length, valueLength)) >>> 0;
-    this.writeSize = this.view.getUint32(8, true);
-    if (kind === 1) { this.writeHead = this.view.getUint32(4, true); this.writeCount = this.view.getUint32(12, true); }
-    if (this.valueMap) this.cachePrimitive(root, next, key, value, kind === 1 ? 5 : 1);
-    else { this.valueRoot = next; this.valueCode = kind === 1 ? 5 : 1; }
-    return next;
-  }
-  write(type: string, root: number, key: string, value: any, kind = 0, head = 0, count = 0): number {
-    this.assertWritable();
+  #writeText(type: string, root: number, key: string, value: any, size: number, kind: number, head: number, count: number): number {
+    if (type === 'string' && (typeof key !== 'string' || typeof value !== 'string')) throw new TypeError('Expected a string key and a string value');
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
-    const mode = type === 'number' ? 0 : type === 'boolean' ? 1 : 2;
-    if (mode < 2 && typeof value !== type) throw new TypeError(`Expected a ${type}`);
-    // Complete all possible user callbacks before using shared writer scratch.
-    const v = mode === 2 ? this.prepareText(type, value) : undefined;
-    let token = this.keys.get(key), n = token?.length ?? key.length;
-    let bytes: Uint8Array | undefined;
-    if (!token) for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) > 127) { bytes = encoder.encode(key); n = bytes.length; break; }
-    const valueLength = mode === 0 ? 8 : mode === 1 ? 1 : v!.length;
-    if (n + valueLength > 49152) {
-      const previous = kind === 1 ? this.find(root, key) : 0;
-      const ordinal = previous ? this.dv.getUint32(previous + 16 + n, true) : count;
-      const leaf = this.leaf(type, key, value, kind === 1 ? ordinal : undefined, v);
-      const next = (kind === 2 ? this.wasm.radixInsert(root, leaf) : this.wasm.mapInsert(root, leaf)) >>> 0;
-      this.writeHead = kind === 1 && !previous ? this.wasm.orderCons(head, leaf) >>> 0 : head;
-      this.writeCount = kind === 1 && !previous ? count + 1 : count;
-      this.writeSize = kind === 2 ? this.wasm.radixSize(next) : this.wasm.mapSize(next);
-      return next;
+    const flag = type === 'boolean';
+    if (flag && typeof value !== 'boolean') throw new TypeError('Expected a boolean');
+    // Finish all user callbacks before borrowing either writer buffer.
+    const text = flag ? '' : type === 'string' ? value : this.text(type, value);
+    const n = this.stage(key, STAGE_BYTES);
+    const length = n < 0 ? -1 : flag ? 1 : this.stage(text, STAGE_BYTES - n, n);
+    if (length < 0 || n + length > STAGE_BYTES) return this.oversize(type, root, key, value, kind, head, count, text);
+    if (flag) this.bytes[WRITE_STAGE + n] = +value;
+    // Only ASCII has exactly as many UTF-8 bytes as UTF-16 units.
+    const code = flag ? 3 : type === 'string' && length === text.length ? 1 : 0;
+    const result = kind === 0 ? this.wasm.mapSetBytes(root, n, length, size)
+      : kind === 1 ? this.wasm.writeOrderedBytes(root, n, length, head, count) : this.wasm.writeSortedBytes(root, n, length);
+    return this.finishWrite(root, key, value, size, kind, result, code);
+  }
+  private finishWrite(root: number, key: string, value: any, size: number, kind: number, result: number, code: number): number {
+    // Plain maps pack the insertion flag into the high bit of the result.
+    const next = result & 0x7fffffff;
+    this.writeSize = kind === 0 ? size + (result >>> 31) : this.view.getUint32(8, true);
+    if (kind === 1) { this.writeHead = this.view.getUint32(4, true); this.writeCount = this.view.getUint32(12, true); }
+    if (!code) return next;
+    const tag = code + (kind === 1 ? 4 : 0);
+    if (this.valueMap) {
+      this.recentKey = undefined;
+      this.cachePrimitive(root, next, key, value, tag);
+    } else {
+      this.valueRoot = next; this.valueCode = tag;
+      if (key.length <= 256 && (typeof value !== 'string' || value.length <= 256)) { this.recentValue = value; this.recentKey = key; }
+      else this.recentKey = undefined;
     }
-    this.refresh(); let hash = token?.hash ?? 2166136261;
-    if (token?.ptr !== undefined) this.bytes.copyWithin(16384, token.ptr, token.ptr + n);
-    else {
-      const source = token?.bytes ?? bytes;
-      hash = 2166136261;
-      for (let i = 0; i < n; i++) { const c = source ? source[i] : key.charCodeAt(i); this.bytes[16384 + i] = c; hash = Math.imul(hash ^ c, 16777619); }
-    }
-    if (v) this.bytes.set(v, 16384 + n);
-    const next = this.wasm.stagedWrite(root, n, valueLength, hash >>> 0, mode === 2 ? 0 : +value, mode, kind, head, count) >>> 0;
-    this.refresh();
-    this.writeHead = this.view.getUint32(4, true); this.writeSize = this.view.getUint32(8, true); this.writeCount = this.view.getUint32(12, true);
-    if (!token) token = this.rememberKey(key, { bytes, length: n, hash: hash >>> 0, ptr: this.view.getUint32(0, true) + 16 });
-    else if (token.ptr === undefined) token.ptr = this.view.getUint32(0, true) + 16;
+    return next;
+  }
+  private oversize(type: string, root: number, key: string, value: any, kind: number, head: number, count: number, text: string): number {
+    const bytes = type === 'number' || type === 'boolean' ? this.prepare(type, value) : encoder.encode(text);
+    const previous = kind === 1 ? this.find(root, key) : 0;
+    const ordinal = previous ? this.dv.getUint32(previous + 16 + this.dv.getUint32(previous + 8, true), true) : count;
+    const leaf = this.leaf(type, key, value, kind === 1 ? ordinal : undefined, bytes);
+    const next = (kind === 2 ? this.wasm.radixInsert(root, leaf) : this.wasm.mapInsert(root, leaf)) >>> 0;
+    this.writeHead = kind === 1 && !previous ? this.wasm.orderCons(head, leaf) >>> 0 : head;
+    this.writeCount = kind === 1 && !previous ? count + 1 : count;
+    this.writeSize = kind === 2 ? this.wasm.radixSize(next) : this.wasm.mapSize(next);
     return next;
   }
   leafKey(p: number, dv: DataView = this.dv): string { return this.string(p + 16, dv.getUint32(p + 8, true)); }
@@ -566,10 +549,9 @@ export class Arena {
     if (type === 'boolean') return dv.getUint8(ptr) !== 0;
     return this.decodeAt(type, ptr, dv.getUint32(p + 12, true) - prefix);
   }
-  sameValue(root: number, key: string, type: string, value: any, prefix = 0, sorted = false): boolean {
-    if (!this.valueMap && !this.reads) return false;
-    if (type !== 'string' && type !== 'number' && type !== 'boolean') return false;
-    const code = (type === 'string' ? 1 : type === 'number' ? 2 : 3) + (prefix ? 4 : 0);
+  private matchesRead(root: number, key: string, type: string, value: any, prefix: number, sorted: boolean): boolean {
+    const code = primitiveCode(type) + prefix;
+    if (code === prefix) return false;
     if (root === this.valueRoot && code === this.valueCode && this.valueMap) {
       const before = this.valueMap.get(key);
       if (before !== undefined && Object.is(before, value)) return true;
@@ -581,10 +563,30 @@ export class Arena {
     return leaf !== 0 && Object.is(this.value(root, key, type, prefix, sorted), value);
   }
   value(root: number, key: string, type: string, prefix = 0, sorted = false): any {
+    if (this.absentRoot === root && this.absentKey === key && typeof key === 'string') return undefined;
+    const code = primitiveCode(type) + prefix;
+    if (code !== prefix && root === this.valueRoot && code === this.valueCode) {
+      if (this.batchRoot === root) this.batchRoot = 0;
+      const hit = this.valueMap?.get(key);
+      if (hit !== undefined && hit !== PRESENT) return hit;
+      if (this.recentKey === key && typeof key === 'string') return this.recentValue;
+      if (typeof key === 'string' && key.length <= 131072)
+        return this.readPrimitive(root, key, type, prefix, code, hit === PRESENT, sorted);
+    }
+    const batch = this.batch;
+    if (batch && batch.root === root && batch.code === code && typeof key === 'string')
+      return batch.values.get(key) ?? batch.values.get(normalizeKey(key));
+    if (this.reads && root !== this.valueRoot && code !== prefix) {
+      const slot = this.reads.slot(key);
+      if (slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code)
+        return this.reads.value(slot);
+    }
+    return this.read(root, key, type, prefix, sorted, code);
+  }
+  private read(root: number, key: string, type: string, prefix: number, sorted: boolean, code: number): any {
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
     if (!root) return undefined;
-    const code = (type === 'string' ? 1 : type === 'number' ? 2 : type === 'boolean' ? 3 : 0) + (prefix ? 4 : 0);
-    if (code === 0 || code === 4) {
+    if (code === prefix) {
       if (!sorted && (root === this.objectRoot || !this.objectRoot)) {
         if (!this.objectRoot) { this.objectRoot = root; this.objectCode = code; }
         if (code === this.objectCode) {
@@ -593,33 +595,20 @@ export class Arena {
           return this.readObject(root, key, type, prefix, code);
         }
       }
-      const leaf = sorted ? this.radixFind(root, key) : this.find(root, key);
+      const leaf = this.find(root, key, sorted);
       return leaf ? this.leafValue(type, leaf, prefix) : undefined;
     }
-    if (!sorted && (root === this.valueRoot || !this.valueRoot)) {
-      if (!this.valueRoot) { this.valueRoot = root; this.valueCode = code; }
-      else if (!this.valueCode) this.valueCode = code;
-      if (code === this.valueCode) {
-        const hit = this.valueMap?.get(key);
-        if (hit !== undefined && hit !== PRESENT) return hit;
-        return this.readPrimitive(root, key, type, prefix, code, hit === PRESENT);
-      }
+    if ((!this.valueRoot || this.valueRoot === root && !this.valueCode) && key.length <= 131072) {
+      this.valueRoot = root; this.valueCode = code;
+      return this.readPrimitive(root, key, type, prefix, code, !!this.valueMap?.has(key), sorted);
     }
-    let slot = this.reads?.slot(key);
-    if (slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code) return this.reads.value(slot);
-    const leaf = sorted ? this.radixFind(root, key) : this.find(root, key);
-    // A root change can still resolve to the exact same immutable leaf.
-    slot = this.reads?.slot(key);
-    if (slot !== undefined && this.reads.root(slot) === root && this.reads.code(slot) === code) return this.reads.value(slot);
-    const result = leaf ? this.leafValue(type, leaf, prefix) : undefined;
-    if (slot !== undefined) this.reads.cacheValue(slot, code, result);
-    return result;
+    return this.lookup(root, key, sorted, type, prefix, code);
   }
   private readObject(root: number, key: string, type: string, prefix: number, code: number): any {
     const map = this.objectKeys ??= new Map();
     const leaf = this.findUncached(root, key);
     if (!leaf) return undefined;
-    const ascii = this.lastReadAscii, view = this.dv;
+    const ascii = this.lastReadAscii, view = this.view;
     const ptr = leaf + 16 + view.getUint32(leaf + 8, true) + prefix;
     const value = this.leafValue(type, leaf, prefix, view);
     // The address cache owns decoded values and its existing memory limits.
@@ -639,20 +628,19 @@ export class Arena {
     }
     return value;
   }
-  private readPrimitive(root: number, key: string, type: string, prefix: number, code: number, present: boolean): any {
-    this.valueMap ??= new Map();
-    const leaf = this.findUncached(root, key);
+  private readPrimitive(root: number, key: string, type: string, prefix: number, code: number, present: boolean, sorted: boolean): any {
+    const map = this.valueMap ??= new Map();
+    const leaf = this.findUncached(root, key, sorted);
     if (!leaf) return undefined;
-    const view = this.dv, ptr = leaf + 16 + view.getUint32(leaf + 8, true) + prefix;
+    const ascii = this.lastReadAscii, view = this.view, ptr = leaf + 16 + view.getUint32(leaf + 8, true) + prefix;
     const value = type === 'number' ? view.getFloat64(ptr, true) : type === 'boolean' ? this.bytes[ptr] !== 0
       : decodeUtf8(decoder, this.bytes.subarray(ptr, ptr + view.getUint32(leaf + 12, true) - prefix));
-    if (present || this.valueMap.size < 16384) {
-      if (this.lastReadAscii) this.cacheRead(key, value, present);
+    if (map === this.valueMap && this.valueRoot === root && (present || map.size < 16384)) {
+      if (ascii) this.cacheRead(key, value, present ? PRESENT : undefined);
       else this.cachePrimitive(root, root, key, value, code);
     }
     return value;
   }
-  number(root: number, key: string): number | undefined { return this.value(root, key, 'number'); }
 
   *radixLeaves(root: number): Generator<number> {
     // Published pointers stay within this view after shared-memory growth.
@@ -675,147 +663,136 @@ export class Arena {
       else for (let i = popcount(dv.getUint32(p + 4, true)) - 1; i >= 0; i--) stack.push(dv.getUint32(p + 16 + i * 4, true));
     }
   }
-  radixFind(root: number, key: string): number {
-    if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
-    if (!root) return 0;
-    this.reads ??= new ReadCache();
-    const slot = this.reads.slot(key);
-    if (slot !== undefined) {
-      if (this.reads.root(slot) === root) return this.reads.leaf(slot);
-      const keyLeaf = this.reads.keyLeaf(slot), view = this.dv;
-      const leaf = this.wasm.radixFind(root, keyLeaf + 16, view.getUint32(keyLeaf + 8, true)) >>> 0;
-      this.reads.update(slot, root, leaf); return leaf;
-    }
-    const leaf = this.radixFindUncached(root, key);
-    this.reads.remember(key, root, leaf); return leaf;
-  }
-  private radixFindUncached(root: number, key: string): number {
-    const token = this.key(key);
-    if (token.ptr !== undefined) return this.wasm.radixFind(root, token.ptr, token.length) >>> 0;
-    const bytes = token.bytes, length = token.length, dv = this.dv;
-    if (root && dv.getUint32(root, true) === 0xffffffff) {
-      for (let j = 0; j < dv.getUint32(root + 12, true); j++) {
-        const p = dv.getUint32(root + 16 + j * 4, true);
-        if (dv.getUint32(p + 4, true) !== token.hash || dv.getUint32(p + 8, true) !== length) continue;
-        let same = true; for (let i = 0; i < length; i++) if (this.bytes[p + 16 + i] !== (bytes ? bytes[i] : key.charCodeAt(i))) { same = false; break; }
-        if (same) { token.ptr = p + 16; return p; }
-      }
-      root = dv.getUint32(root + 4, true);
-    }
-    while (root && dv.getUint32(root, true)) {
-      const position = dv.getUint32(root, true) - 3, i = position >>> 1;
-      const digit = i < length ? (((bytes ? bytes[i] : key.charCodeAt(i)) >>> ((position & 1) ? 0 : 4)) & 15) + 1 : 0;
-      const bitmap = dv.getUint32(root + 4, true), bit = 1 << digit;
-      if (!(bitmap & bit)) return 0;
-      root = dv.getUint32(root + 16 + popcount(bitmap & (bit - 1)) * 4, true);
-    }
-    if (!root || dv.getUint32(root + 8, true) !== length) return 0;
-    for (let i = 0; i < length; i++) if (this.bytes[root + 16 + i] !== (bytes ? bytes[i] : key.charCodeAt(i))) return 0;
-    token.ptr = root + 16; return root;
-  }
+  radixFind(root: number, key: string): number { return this.find(root, key, true); }
   contains(root: number, key: string): boolean {
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
+    if (this.absentRoot === root && this.absentKey === key) return false;
     if (root && !this.valueRoot) this.valueRoot = root;
     if (root && root === this.valueRoot) {
+      if (this.batchRoot === root) this.batchRoot = 0;
       this.valueMap ??= new Map();
       if (this.valueMap.has(key)) return true;
       const leaf = this.findUncached(root, key);
       if (leaf && this.valueMap.size < 16384) {
-        if (this.lastReadAscii) this.cacheRead(key, PRESENT, false);
+        if (this.lastReadAscii) this.cacheRead(key, PRESENT);
         else this.cachePrimitive(root, root, key, PRESENT, this.valueCode);
       }
       return leaf !== 0;
     }
+    if (this.batch?.root === root) return this.batch.values.has(key) || this.batch.values.has(normalizeKey(key));
     return this.find(root, key) !== 0;
   }
-  find(root: number, key: string): number {
+  find(root: number, key: string, sorted = false): number {
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
-    if (!root) return 0;
-    this.reads ??= new ReadCache();
-    const slot = this.reads.slot(key);
-    if (slot !== undefined) {
-      if (this.reads.root(slot) === root) return this.reads.leaf(slot);
-      const keyLeaf = this.reads.keyLeaf(slot), view = this.dv;
-      const leaf = this.wasm.mapFind(root, keyLeaf + 16, view.getUint32(keyLeaf + 8, true), view.getUint32(keyLeaf + 4, true)) >>> 0;
-      this.reads.update(slot, root, leaf); return leaf;
-    }
-    const leaf = this.findUncached(root, key);
-    this.reads.remember(key, root, leaf); return leaf;
+    if (!root || this.absentRoot === root && this.absentKey === key) return 0;
+    return this.lookup(root, key, sorted);
   }
-  private findUncached(root: number, key: string): number {
+  // A single key lookup yields both the leaf address and its optional decoded
+  // primitive. A changed root may still point to the same immutable leaf.
+  private lookup(root: number, key: string, sorted: boolean, type?: string, prefix = 0, code = 0): any {
+    if (!this.reads) { this.batch = undefined; this.reads = new ReadCache(); }
+    const reads = this.reads;
+    let slot = reads.slot(key), leaf: number;
+    if (slot === undefined) {
+      leaf = this.findUncached(root, key, sorted);
+      slot = reads.remember(key, root, leaf);
+    } else {
+      if (reads.root(slot) !== root) {
+        const p = reads.keyLeaf(slot), view = this.dv, length = view.getUint32(p + 8, true);
+        const found = sorted ? this.wasm.radixFind(root, p + 16, length)
+          : this.wasm.mapFind(root, p + 16, length, view.getUint32(p + 4, true));
+        reads.update(slot, root, found >>> 0);
+      }
+      if (code && reads.code(slot) === code) return reads.value(slot);
+      leaf = reads.leaf(slot);
+    }
+    if (!code) return leaf;
+    const result = leaf ? this.leafValue(type!, leaf, prefix) : undefined;
+    // A custom decoder can reenter with the same key on another branch.
+    if (slot !== undefined && reads.leaf(slot) === leaf) reads.cacheValue(slot, code, result);
+    return result;
+  }
+  // Repeated misses on one immutable root must not fill the address cache.
+  private absentRoot = 0;
+  private absentKey?: string;
+  private findUncached(root: number, key: string, sorted = false): number {
+    const leaf = this.probe(root, key, sorted);
+    if (!leaf && key.length <= 256) { this.absentRoot = root; this.absentKey = key; }
+    return leaf;
+  }
+  private probe(root: number, key: string, sorted: boolean): number {
     let hash = 2166136261, encoded: Uint8Array | undefined;
-    for (let i = 0; i < key.length; i++) {
+    if (sorted) encoded = nonAsciiBytes(key);
+    else for (let i = 0; i < key.length; i++) {
       const code = key.charCodeAt(i);
       if (code > 127) { encoded = encoder.encode(key); hash = hashBytes(encoded); break; }
       hash = Math.imul(hash ^ code, 16777619);
     }
     this.lastReadAscii = !encoded;
-    const length = encoded?.length ?? key.length, view = this.dv, bytes = this.bytes;
+    const length = encoded?.length ?? key.length, view = this.prefixRoot === root ? this.view : this.dv;
     // The generic journal path is retained for low-level imported descriptors.
     if (root && view.getUint32(root, true) === 0xffffffff) {
-      for (let j = 0; j < view.getUint32(root + 12, true); j++) {
-        const leaf = view.getUint32(root + 16 + j * 4, true);
-        if (view.getUint32(leaf + 4, true) !== (hash >>> 0) || view.getUint32(leaf + 8, true) !== length) continue;
-        let i = 0; for (; i < length; i++) if (bytes[leaf + 16 + i] !== (encoded ? encoded[i] : key.charCodeAt(i))) break;
-        if (i === length) return leaf;
-      }
+      const hit = this.scanKeys(root, view.getUint32(root + 12, true), key, encoded, length);
+      if (hit) return hit;
       root = view.getUint32(root + 4, true);
     }
-    let candidate: number;
-    // Historical roots also need prefix reuse after their value cache fills.
-    // The exact-root check below invalidates the directory before any reuse.
-    if (root) {
-      if (this.prefixRoot !== root) {
-        const bits = this.wasm.mapSize(root) > 16384 ? 12 : 8;
-        if (!this.prefixChildren || bits !== this.prefixBits) {
-          this.prefixChildren = new Uint32Array(1 << bits); this.prefixValid = new Uint32Array((1 << bits) >>> 5);
-        } else this.prefixValid!.fill(0);
-        this.prefixBits = bits; this.prefixRoot = root;
+    if (sorted) {
+      while (root && view.getUint32(root, true)) {
+        const position = view.getUint32(root, true) - 3, i = position >>> 1;
+        const digit = i < length ? (((encoded ? encoded[i] : key.charCodeAt(i)) >>> ((position & 1) ? 0 : 4)) & 15) + 1 : 0;
+        const bitmap = view.getUint32(root + 4, true), bit = 1 << digit;
+        if (!(bitmap & bit)) return 0;
+        root = view.getUint32(root + 16 + popcount(bitmap & (bit - 1)) * 4, true);
       }
-      const prefix = hash & ((1 << this.prefixBits) - 1), word = prefix >>> 5, bit = 1 << (prefix & 31);
-      if (!(this.prefixValid[word] & bit)) {
-        // A one-off prefix needs only the direct lookup. Materialize its
-        // reusable directory entry after another key actually needs it.
-        // Allocated addresses are below 0x7fff0000, so this is not a pointer.
-        this.prefixChildren[prefix] = 0xffffffff;
-        this.prefixValid[word] |= bit;
-        candidate = this.wasm.mapHashCandidate(root, hash >>> 0) >>> 0;
-      } else {
-        if (this.prefixChildren[prefix] === 0xffffffff) {
-          this.prefixChildren[prefix] = this.wasm.mapHashPrefix(root, hash >>> 0, this.prefixBits) >>> 0;
-        }
-        candidate = this.wasm.mapHashCandidateFrom(this.prefixChildren[prefix], hash >>> 0, this.prefixBits) >>> 0;
-      }
-    } else candidate = this.wasm.mapHashCandidate(root, hash >>> 0) >>> 0;
-    if (!candidate) return 0;
-    const bucket = view.getUint32(candidate, true) === 2;
-    const count = bucket ? view.getUint32(candidate + 8, true) : 1;
-    for (let j = 0; j < count; j++) {
-      const leaf = bucket ? view.getUint32(candidate + 16 + j * 4, true) : candidate;
-      if (view.getUint32(leaf + 8, true) !== length) continue;
-      let i = 0; for (; i < length; i++) if (bytes[leaf + 16 + i] !== (encoded ? encoded[i] : key.charCodeAt(i))) break;
-      if (i === length) return leaf;
+    } else root = this.candidate(root, hash);
+    if (!root) return 0;
+    if (view.getUint32(root, true) !== 2) return this.matchesKey(root, key, encoded, length) ? root : 0;
+    return this.scanKeys(root, view.getUint32(root + 8, true), key, encoded, length);
+  }
+  private matchesKey(leaf: number, key: string, encoded: Uint8Array | undefined, length: number): boolean {
+    if (this.view.getUint32(leaf + 8, true) !== length) return false;
+    for (let i = 0; i < length; i++) if (this.bytes[leaf + 16 + i] !== (encoded ? encoded[i] : key.charCodeAt(i))) return false;
+    return true;
+  }
+  private scanKeys(root: number, count: number, key: string, encoded: Uint8Array | undefined, length: number): number {
+    for (let i = 0; i < count; i++) {
+      const p = this.view.getUint32(root + 16 + i * 4, true);
+      if (this.matchesKey(p, key, encoded, length)) return p;
     }
     return 0;
+  }
+  private candidate(root: number, hash: number): number {
+    // Historical roots also need prefix reuse after their value cache fills.
+    // The exact-root check below invalidates the directory before any reuse.
+    if (!root) return 0;
+    if (this.prefixRoot !== root) {
+      const bits = this.wasm.mapSize(root) > 16384 ? 12 : 8;
+      if (!this.prefixChildren || bits !== this.prefixBits) {
+        this.prefixChildren = new Uint32Array(1 << bits); this.prefixValid = new Uint32Array((1 << bits) >>> 5);
+      } else this.prefixValid!.fill(0);
+      this.prefixBits = bits; this.prefixRoot = root;
+    }
+    const prefix = hash & ((1 << this.prefixBits) - 1), word = prefix >>> 5, bit = 1 << (prefix & 31);
+    if (!(this.prefixValid[word] & bit)) {
+      // A one-off prefix needs only the direct lookup. Materialize its
+      // reusable directory entry after another key actually needs it.
+      // Allocated addresses are below 0x7fff0000, so this is not a pointer.
+      this.prefixChildren[prefix] = 0xffffffff;
+      this.prefixValid[word] |= bit;
+      return this.wasm.mapHashCandidate(root, hash >>> 0) >>> 0;
+    }
+    if (this.prefixChildren[prefix] === 0xffffffff) {
+      this.prefixChildren[prefix] = this.wasm.mapHashPrefix(root, hash >>> 0, this.prefixBits) >>> 0;
+    }
+    return this.wasm.mapHashCandidateFrom(this.prefixChildren[prefix], hash >>> 0, this.prefixBits) >>> 0;
   }
 
   delete(root: number, key: string): number {
     this.assertWritable();
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
     if (!root) return root;
-    let length = key.length;
-    if (length <= 49152) {
-      let encoded: Uint8Array | undefined;
-      for (let i = 0; i < length; i++) {
-        const c = key.charCodeAt(i);
-        if (c > 127) { encoded = encoder.encode(key); length = encoded.length; break; }
-        this.bytes[16384 + i] = c;
-      }
-      if (length <= 49152) {
-        if (encoded) this.bytes.set(encoded, 16384);
-        return this.wasm.mapDeleteBytes(root, length) >>> 0;
-      }
-    }
+    const length = this.stage(key, STAGE_BYTES);
+    if (length >= 0) return this.wasm.mapDeleteBytes(root, length) >>> 0;
     const leaf = this.find(root, key);
     return leaf ? this.wasm.mapDeleteLeaf(root, leaf) >>> 0 : root;
   }
@@ -844,58 +821,70 @@ export class Arena {
     if (!entries.length) return root;
     const latest = new Map<string, any>();
     for (const [key, value] of entries) latest.set(normalizeKey(key), value);
-    if (type === 'string') {
-      // Prepare UTF-8 only when it is needed. ASCII records go directly into
-      // one fresh allocation. No per-record WASM calls or encoding buffers.
-      const encodedKeys = new Map<string, Uint8Array>(), encodedValues = new Map<string, Uint8Array>();
-      let total = (latest.size * 4 + 7) & ~7;
+    if (type === 'string' || type === 'number' || type === 'boolean') {
+      // One allocation holds the leaf addresses and records. Keep the existing
+      // four-byte alignment for strings and eight-byte alignment for scalars.
+      const fixed = type === 'number' ? 8 : type === 'boolean' ? 1 : 0;
+      const header = Math.ceil(latest.size / 2) * 8;
+      let keys: Map<string, Uint8Array> | undefined, values: Map<string, Uint8Array> | undefined;
+      const mask = fixed ? 7 : 3;
+      let total = header, chars = 0, charge = 0;
       for (const [key, value] of latest) {
-        if (typeof value !== 'string') throw new TypeError('Expected a string');
-        let keyLength = key.length, valueLength = value.length;
-        for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) > 127) { const b = encoder.encode(key); encodedKeys.set(key, b); keyLength = b.length; break; }
-        for (let i = 0; i < value.length; i++) if (value.charCodeAt(i) > 127) { const b = encoder.encode(value); encodedValues.set(key, b); valueLength = b.length; break; }
-        total += Math.ceil((16 + keyLength + valueLength) / 4) * 4;
+        if (!fixed && typeof value !== 'string') throw new TypeError('Expected a string');
+        const k = nonAsciiBytes(key), v = fixed ? undefined : nonAsciiBytes(value);
+        if (k) (keys ??= new Map()).set(key, k);
+        if (v) (values ??= new Map()).set(key, v);
+        chars += key.length;
+        charge += fixed ? 8 : value.length * 2;
+        const length = 16 + (k?.length ?? key.length) + (fixed || (v?.length ?? value.length));
+        total += length + (-length & mask);
       }
       const input = this.alloc(total), dv = this.dv, bytes = this.bytes;
-      let p = input + ((latest.size * 4 + 7) & ~7), slot = input;
+      let p = input + header, slot = input;
       for (const [key, value] of latest) {
-        const k = encodedKeys.get(key), v = encodedValues.get(key);
-        const keyLength = k?.length ?? key.length, valueLength = v?.length ?? value.length;
-        let hash = 2166136261;
-        for (let i = 0; i < keyLength; i++) { const c = k ? k[i] : key.charCodeAt(i); bytes[p + 16 + i] = c; hash = Math.imul(hash ^ c, 16777619); }
-        if (v) bytes.set(v, p + 16 + keyLength);
-        else for (let i = 0; i < valueLength; i++) bytes[p + 16 + keyLength + i] = value.charCodeAt(i);
-        dv.setUint32(p, 0, true); dv.setUint32(p + 4, hash >>> 0, true); dv.setUint32(p + 8, keyLength, true); dv.setUint32(p + 12, valueLength, true);
-        dv.setUint32(slot, p, true); slot += 4; p += Math.ceil((16 + keyLength + valueLength) / 4) * 4;
+        if (typeof value !== type) throw new TypeError('Expected a ' + type);
+        const k = keys?.get(key), v = values?.get(key);
+        const n = k?.length ?? key.length, length = fixed || (v?.length ?? value.length), start = p + 16 + n;
+        const hash = writeKey(bytes, p + 16, key, k);
+        dv.setUint32(p, 0, true); dv.setUint32(p + 4, hash >>> 0, true);
+        dv.setUint32(p + 8, n, true); dv.setUint32(p + 12, length, true);
+        if (type === 'number') dv.setFloat64(start, value, true);
+        else if (type === 'boolean') bytes[start] = value ? 1 : 0;
+        else if (v) bytes.set(v, start);
+        else for (let i = 0; i < length; i++) bytes[start + i] = value.charCodeAt(i);
+        dv.setUint32(slot, p, true); slot += 4;
+        p = start + length;
+        p += -p & mask;
       }
-      return this.wasm.mapBatch(root, input, latest.size) >>> 0;
-    }
-    if (type === 'number' || type === 'boolean') {
-      const unicode = new Map<string, Uint8Array>(), length = type === 'number' ? 8 : 1;
-      let total = (latest.size * 4 + 7) & ~7;
-      for (const key of latest.keys()) {
-        let n = key.length;
-        for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) > 127) { const b = encoder.encode(key); unicode.set(key, b); n = b.length; break; }
-        total += (16 + n + length + 7) & ~7;
+      const next = this.wasm.mapBatch(root, input, latest.size) >>> 0;
+      // The private, normalized map already has the exact contents of an
+      // initial primitive batch. Retain it only within the read cache budget.
+      if (!root && next && (!this.valueRoot || !this.reads) && latest.size <= 16384 && chars <= 131072 && charge <= 1048576) {
+        if (values) for (const key of values.keys()) latest.set(key, normalizeKey(latest.get(key)));
+        if (this.valueRoot) this.batch = { root: next, code: primitiveCode(type), values: latest };
+        else {
+          this.batchRoot = this.valueRoot = next; this.valueCode = primitiveCode(type);
+          this.valueMap = latest; this.valueMapChars = chars; this.valueMapBytes = charge;
+        }
       }
-      const input = this.alloc(total), dv = this.dv, bytes = this.bytes;
-      let p = input + ((latest.size * 4 + 7) & ~7), slot = input;
-      for (const [key, value] of latest) {
-        if (typeof value !== type) throw new TypeError(`Expected a ${type}`);
-        const encoded = unicode.get(key), n = encoded?.length ?? key.length; let hash = 2166136261;
-        for (let i = 0; i < n; i++) { const c = encoded ? encoded[i] : key.charCodeAt(i); bytes[p + 16 + i] = c; hash = Math.imul(hash ^ c, 16777619); }
-        dv.setUint32(p, 0, true); dv.setUint32(p + 4, hash >>> 0, true); dv.setUint32(p + 8, n, true); dv.setUint32(p + 12, length, true);
-        if (type === 'number') dv.setFloat64(p + 16 + n, value, true); else bytes[p + 16 + n] = value ? 1 : 0;
-        dv.setUint32(slot, p, true); slot += 4; p += (16 + n + length + 7) & ~7;
-      }
-      return this.wasm.mapBatch(root, input, latest.size) >>> 0;
+      return next;
     }
     const leaves: number[] = latest.size >= 64 ? this.packedLeaves(type, latest) : [];
     if (latest.size < 64) for (const [key, value] of latest) leaves.push(this.leaf(type, key, value));
-    // All callbacks have finished; the 49152-byte writer stage fits 12288 pointers.
-    const input = leaves.length > 0 && leaves.length <= 12288 ? 16384 : this.alloc(leaves.length * 4), dv = this.dv;
-    for (let i = 0; i < leaves.length; i++) dv.setUint32(input + i * 4, leaves[i], true);
-    return this.wasm.mapBatch(root, input, leaves.length) >>> 0;
+    return this.indexLeaves(leaves, false, root);
+  }
+
+  // With no source root this is a rebuild. A batch with an explicit root
+  // still has to materialize a pending journal if the input iterator was empty.
+  indexLeaves(leaves: number[], sorted = false, root?: number): number {
+    this.assertWritable();
+    const count = leaves.length;
+    if (!count && root === undefined) return 0;
+    // Serialization is finished. Reuse the writer stage for up to 12,288 addresses.
+    const input = count && count <= STAGE_BYTES / 4 ? WRITE_STAGE : this.alloc(count * 4), view = this.dv;
+    if (NATIVE_LITTLE_ENDIAN) new Uint32Array(view.buffer, input, count).set(leaves);
+    else for (let i = 0; i < count; i++) view.setUint32(input + i * 4, leaves[i], true);
+    return (sorted ? this.wasm.radixBuild(input, count) : this.wasm.mapBatch(root ?? 0, input, count)) >>> 0;
   }
 
   private packedLeaves(type: string, latest: ReadonlyMap<string, any>): number[] {
@@ -914,9 +903,8 @@ export class Arena {
     };
     for (const [key, value] of latest) {
       const text = this.text(type, value);
-      let valueBytes = encodeUtf8ForWrite(encoder, text), keyBytes: Uint8Array | undefined;
-      let keyLength = key.length;
-      for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) > 127) { keyBytes = encoder.encode(key); keyLength = keyBytes.length; break; }
+      let valueBytes = encodeUtf8ForWrite(encoder, text);
+      const keyBytes = nonAsciiBytes(key), keyLength = keyBytes?.length ?? key.length;
       const recordLength = Math.ceil((16 + keyLength + valueBytes.length) / 4) * 4;
       if (recordLength > stage.length) {
         flush();
@@ -928,8 +916,7 @@ export class Arena {
         // Allocation hooks may reenter and reuse the UTF-8 encoding buffer.
         valueBytes = encodeUtf8ForWrite(encoder, text);
       }
-      let hash = 2166136261;
-      for (let i = 0; i < keyLength; i++) { const c = keyBytes ? keyBytes[i] : key.charCodeAt(i); stage[length + 16 + i] = c; hash = Math.imul(hash ^ c, 16777619); }
+      const hash = writeKey(stage, length + 16, key, keyBytes);
       view.setUint32(length, 0, true); view.setUint32(length + 4, hash >>> 0, true);
       view.setUint32(length + 8, keyLength, true); view.setUint32(length + 12, valueBytes.length, true);
       stage.set(valueBytes, length + 16 + keyLength);
@@ -937,22 +924,6 @@ export class Arena {
     }
     flush();
     return leaves;
-  }
-
-  private vectorRoot = -1;
-  private vectorLevel = -1;
-  private vectorBlock = -1;
-  private vectorAddress = 0;
-  private vectorView: DataView | undefined;
-  vectorValue(root: number, depth: number, index: number): number {
-    const block = index >>> 5;
-    if (root !== this.vectorRoot || depth !== this.vectorLevel || block !== this.vectorBlock) {
-      this.vectorAddress = this.wasm.vecLeaf(root, depth, index) >>> 0;
-      this.vectorRoot = root; this.vectorLevel = depth; this.vectorBlock = block; this.vectorView = this.dv;
-    }
-    // One pointer-path lookup serves up to 32 nearby reads. The cached leaf is
-    // immutable; a later memory grow cannot invalidate its shared byte view.
-    return this.vectorView!.getFloat64(this.vectorAddress + (index & 31) * 8, true);
   }
 
   // Allocate arena space only after running input getters and encoders. Respect
@@ -1014,14 +985,6 @@ export class Arena {
       else for (let i = 0; i < length; i++) yield dv.getFloat64(data + i * 8, true);
     }
   }
-  *vector(root: number, depth: number, start: number, count: number): Generator<number> {
-    let i = start, end = start + count;
-    while (i < end) {
-      const leaf = this.wasm.vecLeaf(root, depth, i) >>> 0;
-      const stop = Math.min(end, (Math.floor(i / 32) + 1) * 32);
-      while (i < stop) { const raw = this.dv.getFloat64(leaf + (i & 31) * 8, true); i++; yield raw; }
-    }
-  }
 }
 
 /** Internal identities for optional readers that specialize primitive decoding. */
@@ -1031,6 +994,18 @@ export const primitiveReadProtocol = Object.freeze({
   leaves: Arena.prototype.leaves,
   refresh: Arena.prototype.refresh, owner: Object.getOwnPropertyDescriptor(Snapshot.prototype, 'arena')!.get,
 });
+
+// Inspect descriptors without invoking a custom reader, even on a late import.
+export function hasNativeReads(arena: Arena, access: 'decode' | 'buf'): boolean {
+  const proto = Arena.prototype;
+  return Object.getPrototypeOf(arena) === proto
+    && !Object.hasOwn(arena, access) && !Object.hasOwn(arena, 'dv') && !Object.hasOwn(arena, 'refresh')
+    && Object.getOwnPropertyDescriptor(proto, 'dv')?.get === primitiveReadProtocol.view
+    && Object.getOwnPropertyDescriptor(proto, 'refresh')?.value === primitiveReadProtocol.refresh
+    && (access === 'decode'
+      ? Object.getOwnPropertyDescriptor(proto, 'decode')?.value === primitiveReadProtocol.decode
+      : Object.getOwnPropertyDescriptor(proto, 'buf')?.get === primitiveReadProtocol.bytes);
+}
 
 /** Push children in reverse order so iterators and callbacks visit the same leaves. */
 export function pushMapChildren(a: Arena, dv: DataView, stack: number[], p: number, tag: number): void {

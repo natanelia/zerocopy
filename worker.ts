@@ -1,10 +1,10 @@
 /** Typed, single-writer snapshot sessions. No polling, shared locks, or store dependency. */
-import { initWorker, type WorkerData } from './shared';
+import { initWorker } from './shared';
 import {
-  capture, same, identities, message, isMessage, listen, reserve, settings, strategy,
+  handshake, capture, same, identities, message, isMessage, listen, reserve, settings, strategy,
   uniqueId, defaultEndpoint, report, errorOf, notify, WIRE_VERSION,
   type Capture, type Frame, type Message, type ArenaWire,
-  type SharedCollection, type SharedValue, type SharedShape, type SharedSource, type SharedEndpoint,
+  type SharedCollection, type SharedShape, type SharedSource, type SharedEndpoint,
   type SessionOptions, type StateOptions,
 } from './worker-protocol';
 export type { SharedCollection, SharedValue, SharedShape, SharedSource, SharedEndpoint, SessionOptions, StateOptions, PublishStrategy } from './worker-protocol';
@@ -205,9 +205,7 @@ class Publisher<T extends SharedShape<T>> implements SharedState<T> {
     if (options.signal?.aborted) return Promise.reject(errorOf(options.signal.reason ?? 'Connection aborted'));
     this.flush();
     const release = reserve(target, `owner:${this.config.channel}`);
-    let resolve!: () => void, reject!: (error: Error) => void;
-    const ready = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
-    ready.catch(() => {});
+    const { ready, resolve, reject } = handshake<void>();
     let settled = false, closed = false, remove = () => {};
     let timer: ReturnType<typeof setTimeout> | undefined;
     const send = (fields: Omit<Message, 'protocol' | 'version' | 'channel'>, transfers?: ArrayBuffer[]) => {
@@ -392,9 +390,7 @@ export function connectSharedSession<T extends SharedShape<T>>(options: ReaderOp
   let previous: Readonly<Record<string, string>> = Object.create(null);
   let previousSingle: boolean | undefined;
   let chain = Promise.resolve();
-  let resolve!: (reader: SharedReader<T>) => void, reject!: (error: Error) => void;
-  const ready = new Promise<SharedReader<T>>((yes, no) => { resolve = yes; reject = no; });
-  ready.catch(() => {});
+  const { ready, resolve, reject } = handshake<SharedReader<T>>();
   const send = (fields: Omit<Message, 'protocol' | 'version' | 'channel'>) => endpoint.postMessage(message(config.channel, { owner, reader: readerId, ...fields }));
   const shutdown = (error?: Error, remote = false) => {
     if (closed) return;

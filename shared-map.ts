@@ -1,30 +1,16 @@
-import { Arena, Snapshot, arenaOf, primitiveReadProtocol, pushMapChildren } from './arena';
+import { Arena, Snapshot, arenaOf, createDefaultArena, primitiveReadProtocol, pushMapChildren } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
 import { JsonView } from './json-view';
-// Registering a collection must not allocate an unused writer in every reader.
-let current: Arena | undefined;
-/** Legacy live bindings are populated on first use, explicit reset, or attachment. */
+
 export let sharedMemory: WebAssembly.Memory;
 export let sharedBuffer: SharedArrayBuffer;
-function publishCurrent(): void { sharedMemory = current!.memory; sharedBuffer = current!.memory.buffer as unknown as SharedArrayBuffer; }
-function defaultArena(): Arena {
-  if (!current) { current = new Arena(); publishCurrent(); }
-  return current;
-}
-export function resetMap(): void { current = new Arena(); publishCurrent(); }
-export function getAllocState() { return defaultArena().state(); }
-export function getBufferCopy(): Uint8Array { return defaultArena().copy(); }
-export function getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; }
-export function attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
-  current = new Arena({ memory, used: state?.heapEnd, readOnly: true }); publishCurrent();
-}
-export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
-  current = new Arena({ copy, used: state.heapEnd, readOnly: true }); publishCurrent();
-}
+const defaults = createDefaultArena((memory, buffer) => { sharedMemory = memory; sharedBuffer = buffer; });
+const { defaultArena } = defaults;
+export const { getAllocState, getBufferCopy, getBuffer, attachToMemory, attachToBufferCopy, getUsedBytes } = defaults;
+export function resetMap(): void { defaults.reset(); }
 
 export type ValueType = import('./types').ValueType;
-export function getUsedBytes(): number { return current ? current.used - 65536 : 0; }
 /** @deprecated Reachable snapshots are never disposed by update-count heuristics. */
 export function configureAutoGC(_options: { enabled?: boolean; memoryThreshold?: number; opsThreshold?: number }): void {}
 
@@ -42,10 +28,8 @@ export class SharedMap<T extends string = ValueType> extends Snapshot {
   /** @deprecated Arena lifetime is managed by JavaScript reachability. */
   dispose(): void {}
   set(key: string, value: ValueOf<T>): SharedMap<T> {
-    const a = this.arena; a.assertWritable();
-    if (a.sameValue(this.root, key, this.valueType, value)) return this;
-    const root = (this.valueType === 'number' ? a.setNumber(this.root, key, value as number, this.size) : this.valueType === 'string' ? a.setString(this.root, key, value as string, this.size) : a.write(this.valueType, this.root, key, value));
-    return new SharedMap(this.valueType, root, a.writeSize, a);
+    const a = this.arena, root = a.setValue(this.valueType, this.root, key, value, this.size);
+    return root === this.root ? this : new SharedMap(this.valueType, root, a.writeSize, a);
   }
   get(key: string): ValueOf<T> | undefined { return this.arena.value(this.root, key, this.valueType); }
   /** Read selected JSON fields from shared bytes without decoding/freezing the whole value. */

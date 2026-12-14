@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 // is an intermediate file and must never be distributed.
 const slots = [
   [2048, 'heap_end', 'i32', 65536], [2052, 'capacity', 'i32', 0],
-  [2056, 'inserted_count', 'i32', 0], [2060, 'batch_change', 'i32', 0],
+  [2056, 'replaced_leaf', 'i32', 0],
   [2064, 'writer_index_root', 'i32', 0], [2068, 'writer_first_valid', 'i32', 0],
   [2072, 'write_map_root', 'i32', 0], [2076, 'write_map_size', 'i32', 0],
   [2112, 'bbox_min_x', 'f64', Infinity], [2120, 'bbox_min_y', 'f64', Infinity],
@@ -79,7 +79,7 @@ export function abiOf(module) {
 export const readerExports = [
   'getHeapEnd', 'mapSize', 'mapFind', 'mapChild', 'keyBuf', 'batchBuf',
   'mapHashCandidate', 'mapHashCandidateFrom', 'mapHashPrefix',
-  'textContains16', 'textContainsBlock16', 'vecLeaf', 'vecGet', 'blockGet',
+  'textContains16', 'textContainsBlock16', 'vecLeaf', 'vecGet', 'blockGet', 'blockSpan',
   'mapNumber', 'radixSize', 'radixFind', 'journalFind', 'compareLeaves',
   'jsonValueEnd', 'jsonStringEnd', 'jsonFieldAscii8', 'jsonFieldCandidate', 'jsonArrayAt', 'jsonArrayAtFrom', 'jsonInteger',
   'countInRange', 'countPointsInBox', 'bboxMinX', 'bboxMinY', 'bboxMaxX', 'bboxMaxY', 'xyLeaf', 'bboxXY',

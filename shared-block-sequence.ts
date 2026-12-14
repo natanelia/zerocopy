@@ -30,7 +30,7 @@ export function removeValue<T extends string, List>(list: Sequence<T>, a: Arena,
 
 export function readValue<T extends string>(list: Sequence<T>, a: Arena, index: number): ValueOf<T> {
   const before = list.size - list.tailSize;
-  const raw = index >= before ? a.dv.getFloat64(list.tail + (index - before) * 8, true) : a.wasm.blockGet(list.head, index);
+  const raw = index >= before ? a.dv.getFloat64(list.tail + (index - before) * 8, true) : a.blockValue(list.head, index);
   return a.decode(list.valueType, raw);
 }
 

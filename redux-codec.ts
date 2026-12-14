@@ -1,22 +1,12 @@
-import {
-  SharedMap, SharedList, SharedSet, SharedStack, SharedQueue, SharedLinkedList,
-  SharedDoublyLinkedList, SharedOrderedMap, SharedOrderedSet, SharedSortedMap,
-  SharedSortedSet, SharedPriorityQueue,
-} from './shared';
-import { Arena, arenaOf } from './arena';
+import type { SharedMap, SharedList, SharedStack, SharedQueue, SharedPriorityQueue } from './shared';
+import { Arena } from './arena';
+import { collectionConstructors as classes, collectionKind as sharedCollectionKind, type CollectionKind as Kind, type SharedCollection } from './redux-internal';
+export { collectionKind as sharedCollectionKind, isSharedCollection, type SharedCollection } from './redux-internal';
 import { structureRegistry } from './codec';
 import { parseNestedType } from './types';
 import { readReduxHeap, restoreReduxHeap } from './redux-heap-codec';
 import { readReduxPrimitiveSequence } from './redux-sequence-codec';
 
-const classes = Object.freeze({ SharedMap, SharedList, SharedSet, SharedStack,
-  SharedQueue, SharedLinkedList, SharedDoublyLinkedList, SharedOrderedMap,
-  SharedOrderedSet, SharedSortedMap, SharedSortedSet, SharedPriorityQueue });
-export type SharedCollection = InstanceType<(typeof classes)[keyof typeof classes]>;
-type Kind = keyof typeof classes;
-const kindsByPrototype = new Map<object, Kind>(
-  Object.entries(classes).map(([name, C]) => [C.prototype, name as Kind]),
-);
 export type EncodedReduxValue = null | boolean | string | number | EncodedReduxValue[];
 export interface ZerocopyCodecOptions {
   /** Limits apply to both encoding and decoding. Text length is in UTF-16 units. */
@@ -30,17 +20,6 @@ export interface ZerocopyReduxEnvelope {
   readonly value: EncodedReduxValue;
 }
 
-/** Exact built-in classes only. A prototype or worker descriptor is not a snapshot. */
-export function sharedCollectionKind(value: unknown): Kind | undefined {
-  if (!value || typeof value !== 'object' || !Object.isFrozen(value)) return undefined;
-  const prototype = Object.getPrototypeOf(value);
-  const kind = kindsByPrototype.get(prototype);
-  if (!kind) return undefined;
-  try { arenaOf(value); return kind; } catch { return undefined; }
-}
-export function isSharedCollection(value: unknown): value is SharedCollection {
-  return sharedCollectionKind(value) !== undefined;
-}
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object') return false;
   const proto = Object.getPrototypeOf(value);
@@ -138,19 +117,13 @@ export function createZerocopyCodec(options: ZerocopyCodecOptions = {}) {
           } else if (kind === 'SharedPriorityQueue') {
             return ['c', kind, type, (collection as SharedPriorityQueue<any>).isMaxHeap,
               readReduxHeap(collection as SharedPriorityQueue<any>, item => walk(item, depth + 1))];
-          } else if (kind === 'SharedStack') {
-            const stack = collection as SharedStack<any>;
-            if (stack.size < 32 || (stack.valueType !== 'number' && stack.valueType !== 'boolean')
-              || !readReduxPrimitiveSequence(kind, stack, item => walk(item, depth + 1), items)) {
-              let cursor = stack;
-              while (!cursor.isEmpty) { items.push(walk(cursor.peek(), depth + 1)); cursor = cursor.pop(); }
-            }
-          } else if (kind === 'SharedQueue') {
-            const queue = collection as SharedQueue<any>;
-            if (queue.size < 32 || (queue.valueType !== 'number' && queue.valueType !== 'boolean')
-              || !readReduxPrimitiveSequence(kind, queue, item => walk(item, depth + 1), items)) {
-              let cursor = queue;
-              while (!cursor.isEmpty) { items.push(walk(cursor.peek(), depth + 1)); cursor = cursor.dequeue(); }
+          } else if (kind === 'SharedStack' || kind === 'SharedQueue') {
+            let cursor = collection as SharedStack<any> | SharedQueue<any>;
+            if (!readReduxPrimitiveSequence(kind, cursor, item => walk(item, depth + 1), items)) {
+              while (!cursor.isEmpty) {
+                items.push(walk(cursor.peek(), depth + 1));
+                cursor = kind === 'SharedStack' ? (cursor as SharedStack<any>).pop() : (cursor as SharedQueue<any>).dequeue();
+              }
             }
           } else (collection as SharedList<any>).forEach(item => items.push(walk(item, depth + 1)));
           return ['c', kind, type, null, items];

@@ -28,13 +28,17 @@ unsafe fn span_count(p: u32, count: u32, lo: f64, hi: f64) -> u32 {
     total
 }
 
-unsafe fn tree_count(root: u32, depth: u32, mut count: u32, lo: f64, hi: f64) -> u32 {
-    if depth == 0 { return span_count(root, count, lo, hi); }
+// Specialize the traversal at compile time. Capturing the bounds in a
+// recursive callback would put reader state on a linear-memory stack.
+unsafe fn tree<const POINTS: bool>(root: u32, depth: u32, mut count: u32, min_x: f64, max_x: f64, min_y: f64, max_y: f64) -> u32 {
+    if depth == 0 {
+        return if POINTS { span_box(root, count, min_x, min_y, max_x, max_y) } else { span_count(root, count, min_x, max_x) };
+    }
     let capacity = 1u32.wrapping_shl(depth * 5);
     let mut total = 0; let mut child = 0;
     while count != 0 {
         let take = count.min(capacity);
-        total += tree_count(load_u32(root + child * 4), depth - 1, take, lo, hi);
+        total += tree::<POINTS>(load_u32(root + child * 4), depth - 1, take, min_x, max_x, min_y, max_y);
         count -= take; child += 1;
     }
     total
@@ -44,7 +48,7 @@ unsafe fn tree_count(root: u32, depth: u32, mut count: u32, lo: f64, hi: f64) ->
 pub unsafe extern "C" fn countInRange(root: u32, depth: u32, tail: u32, size: u32, lo: f64, hi: f64) -> u32 {
     if size == 0 || lo > hi || lo.is_nan() || hi.is_nan() { return 0; }
     let tree_size = (size - 1) & !31;
-    let before = if tree_size != 0 { tree_count(root, depth, tree_size, lo, hi) } else { 0 };
+    let before = if tree_size != 0 { tree::<false>(root, depth, tree_size, lo, hi, 0.0, 0.0) } else { 0 };
     before + span_count(tail, size - tree_size, lo, hi)
 }
 
@@ -60,23 +64,11 @@ unsafe fn span_box(p: u32, values: u32, min_x: f64, min_y: f64, max_x: f64, max_
     total
 }
 
-unsafe fn tree_box(root: u32, depth: u32, mut values: u32, min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> u32 {
-    if depth == 0 { return span_box(root, values, min_x, min_y, max_x, max_y); }
-    let capacity = 1u32.wrapping_shl(depth * 5);
-    let mut total = 0; let mut child = 0;
-    while values != 0 {
-        let take = values.min(capacity);
-        total += tree_box(load_u32(root + child * 4), depth - 1, take, min_x, min_y, max_x, max_y);
-        values -= take; child += 1;
-    }
-    total
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn countPointsInBox(root: u32, depth: u32, tail: u32, size: u32, minX: f64, minY: f64, maxX: f64, maxY: f64) -> u32 {
     if size & 1 != 0 { core::arch::wasm32::unreachable(); }
     if size == 0 || minX > maxX || minY > maxY || minX.is_nan() || minY.is_nan() || maxX.is_nan() || maxY.is_nan() { return 0; }
     let tree_size = (size - 1) & !31;
-    let before = if tree_size != 0 { tree_box(root, depth, tree_size, minX, minY, maxX, maxY) } else { 0 };
+    let before = if tree_size != 0 { tree::<true>(root, depth, tree_size, minX, maxX, minY, maxY) } else { 0 };
     before + span_box(tail, size - tree_size, minX, minY, maxX, maxY)
 }

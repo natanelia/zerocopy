@@ -1,28 +1,16 @@
-import { Arena, Snapshot, checkedSize } from './arena';
+import { Arena, Snapshot, createDefaultArena } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
-// Registering a collection must not allocate an unused writer in every reader.
-let current: Arena | undefined;
-/** Legacy live bindings are populated on first use, explicit reset, or attachment. */
+
 export let sharedMemory: WebAssembly.Memory;
 export let sharedBuffer: SharedArrayBuffer;
-function publishCurrent(): void { sharedMemory = current!.memory; sharedBuffer = current!.memory.buffer as unknown as SharedArrayBuffer; }
-function defaultArena(): Arena {
-  if (!current) { current = new Arena(); publishCurrent(); }
-  return current;
-}
-export function resetOrderedMap(): void { current = new Arena(); publishCurrent(); }
-export function getAllocState() { return defaultArena().state(); }
-export function getBufferCopy(): Uint8Array { return defaultArena().copy(); }
-export function getBuffer(): SharedArrayBuffer { return defaultArena().memory.buffer as unknown as SharedArrayBuffer; }
-export function attachToMemory(memory: WebAssembly.Memory, state?: { heapEnd: number }): void {
-  current = new Arena({ memory, used: state?.heapEnd, readOnly: true }); publishCurrent();
-}
-export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number }): void {
-  current = new Arena({ copy, used: state.heapEnd, readOnly: true }); publishCurrent();
-}
+const defaults = createDefaultArena((memory, buffer) => { sharedMemory = memory; sharedBuffer = buffer; });
+const { defaultArena } = defaults;
+export const { getAllocState, getBufferCopy, getBuffer, attachToMemory, attachToBufferCopy } = defaults;
+export function resetOrderedMap(): void { defaults.reset(); }
 
 export type SharedOrderedMapType = import('./types').ValueType;
+
 /** The log is newest first. After edits, the live HAMT already contains the
  * latest leaf for each key, with its original insertion position. Reinsertions
  * get a new position. Never allocate or walk a long history for a small map. */
@@ -57,11 +45,8 @@ export class SharedOrderedMap<T extends string = SharedOrderedMapType> extends S
     super(source); this.valueType = type; this.root = root; this.head = head; this.tail = tail; this.size = _size ?? source.wasm.mapSize(root); this.orderStable = orderStable; Object.freeze(this);
   }
   set(key: string, value: ValueOf<T>): SharedOrderedMap<T> {
-    const a = this.arena; a.assertWritable();
-    if (a.sameValue(this.root, key, this.valueType, value, 4)) return this;
-    checkedSize(this.tail + 1);
-    const root = (this.valueType === 'number' ? a.writeNumber(this.root, key, value as number, 1, this.head, this.tail) : this.valueType === 'string' ? a.writeString(this.root, key, value as string, 1, this.head, this.tail) : a.write(this.valueType, this.root, key, value, 1, this.head, this.tail));
-    return new SharedOrderedMap(this.valueType, root, a.writeHead, a.writeCount, a.writeSize, a, this.orderStable && a.writeSize > this.size);
+    const a = this.arena, root = a.setValue(this.valueType, this.root, key, value, this.size, 1, this.head, this.tail);
+    return root === this.root ? this : new SharedOrderedMap(this.valueType, root, a.writeHead, a.writeCount, a.writeSize, a, this.orderStable && a.writeSize > this.size);
   }
   get(key: string): ValueOf<T> | undefined { return this.arena.value(this.root, key, this.valueType, 4); }
   has(key: string): boolean { return this.arena.contains(this.root, key); }

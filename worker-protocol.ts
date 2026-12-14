@@ -54,6 +54,13 @@ export type Message = {
   data?: WorkerData;
   message?: string;
 };
+/** Readiness may reject during setup, before a caller receives the promise. */
+export function handshake<T>() {
+  let resolve!: (value: T) => void, reject!: (error: Error) => void;
+  const ready = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  ready.catch(() => {});
+  return { ready, resolve, reject };
+}
 export function errorOf(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
 }
@@ -149,30 +156,28 @@ export function defaultEndpoint(): SharedEndpoint {
 /** Add listeners without replacing application handlers or closing caller-owned ports. */
 export function listen(endpoint: SharedEndpoint, receive: (data: any) => void, fail: (error: Error) => void): () => void {
   if (!endpoint || typeof endpoint.postMessage !== 'function') throw new TypeError('Invalid shared-session endpoint');
+  const dom = endpoint.addEventListener && endpoint.removeEventListener;
+  const node = endpoint.on && endpoint.off;
+  if (!dom && !node) throw new TypeError('Endpoint must support addEventListener/removeEventListener or on/off');
   const remove: (() => void)[] = [];
-  if (endpoint.addEventListener && endpoint.removeEventListener) {
-    const onMessage = (event: any) => receive(event.data);
-    const onError = (event: any) => fail(errorOf(event.error ?? event.message ?? 'Worker message error'));
-    endpoint.addEventListener('message', onMessage);
-    endpoint.addEventListener('messageerror', onError);
-    endpoint.addEventListener('error', onError);
-    remove.push(() => {
-      endpoint.removeEventListener!('message', onMessage);
-      endpoint.removeEventListener!('messageerror', onError);
-      endpoint.removeEventListener!('error', onError);
-    });
-  } else if (endpoint.on && endpoint.off) {
-    const onError = (error: any) => fail(errorOf(error));
-    endpoint.on('message', receive);
-    endpoint.on('messageerror', onError);
-    endpoint.on('error', onError);
-    remove.push(() => { endpoint.off!('message', receive); endpoint.off!('messageerror', onError); endpoint.off!('error', onError); });
-  } else throw new TypeError('Endpoint must support addEventListener/removeEventListener or on/off');
-  if (endpoint.on && endpoint.off) {
-    const onClose = () => fail(new Error('Worker or port closed'));
-    endpoint.on('exit', onClose); endpoint.on('close', onClose);
-    remove.push(() => { endpoint.off!('exit', onClose); endpoint.off!('close', onClose); });
+  const cleanup = () => { for (const off of remove.splice(0)) off(); };
+  function add(name: string, handler: (data: any) => void, eventTarget = !!dom) {
+    const on = eventTarget ? endpoint.addEventListener! : endpoint.on!;
+    const off = eventTarget ? endpoint.removeEventListener! : endpoint.off!;
+    remove.push(() => off.call(endpoint, name, handler));
+    on.call(endpoint, name, handler);
   }
-  try { endpoint.start?.(); } catch (error) { for (const cleanup of remove) cleanup(); throw error; }
-  return () => { for (const cleanup of remove) cleanup(); };
+  try {
+    const error = (event: any) => fail(errorOf(dom ? event.error ?? event.message ?? 'Worker message error' : event));
+    add('message', dom ? event => receive(event.data) : receive);
+    add('messageerror', error);
+    add('error', error);
+    if (node) {
+      const closed = () => fail(new Error('Worker or port closed'));
+      add('exit', closed, false);
+      add('close', closed, false);
+    }
+    endpoint.start?.();
+    return cleanup;
+  } catch (error) { cleanup(); throw error; }
 }

@@ -48,7 +48,7 @@ export class SharedCollection<T extends CollectionItem> {
   }
 
   get size(): number { return this.data.size; }
-  getRoot(): number { return (this.data as any).root; }
+  getRoot(): number { return this.data.root; }
 
   static fromRoot<T extends CollectionItem>(id: string, root: number, size: number): SharedCollection<T> {
     return new SharedCollection<T>(id, new SharedMap('object', root, size));
@@ -72,7 +72,8 @@ export function sharedCollectionConfig<T extends CollectionItem>(config: {
   let syncBegin: (() => void) | null = null;
   let syncCommit: (() => void) | null = null;
 
-  const confirmMutations = (mutations: Array<{ type: 'insert' | 'update' | 'delete'; modified: T }>) => {
+  type Transaction = { mutations: Array<{ type: 'insert' | 'update' | 'delete'; modified: T }> };
+  const confirmMutations = async ({ transaction: { mutations } }: { transaction: Transaction }) => {
     if (!syncBegin || !syncWrite || !syncCommit) return;
     syncBegin();
     for (const m of mutations) syncWrite({ type: m.type, value: m.modified });
@@ -100,15 +101,9 @@ export function sharedCollectionConfig<T extends CollectionItem>(config: {
       },
       getSyncMetadata: () => ({}),
     },
-    onInsert: async ({ transaction }: { transaction: { mutations: Array<{ type: 'insert' | 'update' | 'delete'; modified: T }> } }) => {
-      confirmMutations(transaction.mutations);
-    },
-    onUpdate: async ({ transaction }: { transaction: { mutations: Array<{ type: 'insert' | 'update' | 'delete'; modified: T }> } }) => {
-      confirmMutations(transaction.mutations);
-    },
-    onDelete: async ({ transaction }: { transaction: { mutations: Array<{ type: 'insert' | 'update' | 'delete'; modified: T }> } }) => {
-      confirmMutations(transaction.mutations);
-    },
+    onInsert: confirmMutations,
+    onUpdate: confirmMutations,
+    onDelete: confirmMutations,
     startSync: true,
     gcTime: 0,
     getSharedState: () => ({ id, root: collection.getRoot(), size: collection.size }),

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { SharedMap } from './shared';
+import { beforeEach, afterEach, describe, expect, it } from 'vitest';
+import { SharedMap, resetMap } from './shared';
 import { createSharedState } from './worker';
 import { defineTasks, connect, pool, serve, local } from './worker-tasks';
 
@@ -19,6 +19,9 @@ const tasks=defineTasks<Model>()({
   async stable({state}:any,key:string){const before=state.map.get(key);await Promise.resolve();return [before,state.map.get(key)] as const;},
 });
 const cleanup:(()=>void)[]=[];
+// Vitest reuses module state across files. Give each task its own writer so
+// copy-mode handshakes don't copy unrelated snapshots left by earlier suites.
+beforeEach(() => resetMap());
 afterEach(()=>{for(const close of cleanup.splice(0).reverse())close();});
 
 describe('typed task executors',()=>{
