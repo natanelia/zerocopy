@@ -114,6 +114,15 @@ export class SharedMap<T extends string = ValueType> extends Snapshot {
       if (tag) pushMapChildren(a, view, stack, leaf, tag); else fn(a.leafValue(this.valueType, leaf, 0, view), a.leafKey(leaf, view));
     }
   }
+  /** Materialize a fresh array in the same order as entries(). */
+  toEntriesArray(): [string, ValueOf<T>][] {
+    const result = new Array<[string, ValueOf<T>]>(this.size);
+    let count = 0;
+    this.forEach((value, key) => { result[count++] = [key, value]; });
+    // Old journals can reserve more entries than they return.
+    if (count !== result.length) result.length = count;
+    return result;
+  }
   toWorkerData() { return Object.freeze({ root: this.root, valueType: this.valueType, size: this.size }); }
   static fromWorkerData<T extends string>(root: number, valueType: T, size?: number, source: Arena = defaultArena()): SharedMap<T> {
     return new SharedMap(valueType, root, size, source);
