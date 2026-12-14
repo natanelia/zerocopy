@@ -1,6 +1,7 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, checkedSize } from './arena';
+import { Arena, Snapshot, arenaOf, primitiveReadProtocol, pushMapChildren } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
+import { JsonView } from './json-view';
 // Registering a collection must not allocate an unused writer in every reader.
 let current: Arena | undefined;
 /** Legacy live bindings are populated on first use, explicit reset, or attachment. */
@@ -47,6 +48,14 @@ export class SharedMap<T extends string = ValueType> extends Snapshot {
     return new SharedMap(this.valueType, root, a.writeSize, a);
   }
   get(key: string): ValueOf<T> | undefined { return this.arena.value(this.root, key, this.valueType); }
+  /** Read selected JSON fields from shared bytes without decoding/freezing the whole value. */
+  getView(this: T extends 'object' ? SharedMap<T> : never, key: string): JsonView | undefined {
+    if (this.valueType !== 'object') throw new TypeError('JSON views require an object map');
+    const a = this.arena, leaf = a.find(this.root, key);
+    if (!leaf) return undefined;
+    const view = a.dv, start = leaf + 16 + view.getUint32(leaf + 8, true);
+    return new JsonView(a, start, view.getUint32(leaf + 12, true));
+  }
   has(key: string): boolean { return this.arena.contains(this.root, key); }
   delete(key: string): SharedMap<T> {
     const a = this.arena, root = a.delete(this.root, key);
@@ -64,10 +73,26 @@ export class SharedMap<T extends string = ValueType> extends Snapshot {
     return root === this.root ? this : new SharedMap(this.valueType, root, undefined, a);
   }
   *entries(): Generator<[string, ValueOf<T>]> {
-    const a = this.arena;
-    for (const leaf of a.leaves(this.root)) yield [a.leafKey(leaf), a.leafValue(this.valueType, leaf)];
+    if (!this.root) return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of a.leaves(this.root)) yield [a.leafKey(leaf, view), a.leafValue(this.valueType, leaf, 0, view)];
   }
-  *keys(): Generator<string> { const a = this.arena; for (const leaf of a.leaves(this.root)) yield a.leafKey(leaf); }
+  *keys(): Generator<string> {
+    if (!this.root) return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of a.leaves(this.root)) yield a.leafKey(leaf, view);
+  }
+  /** Iterate independent JSON views in map traversal order without decoding keys or warming the key lookup cache. */
+  *valuesView(this: T extends 'object' ? SharedMap<T> : never): Generator<JsonView> {
+    if (this.valueType !== 'object') throw new TypeError('JSON views require an object map');
+    if (!this.root) return;
+    const a = this.arena, view = a.dv;
+    // Published leaves fit this view, including after shared-memory growth.
+    for (const leaf of a.leaves(this.root)) {
+      const start = leaf + 16 + view.getUint32(leaf + 8, true);
+      yield new JsonView(a, start, view.getUint32(leaf + 12, true));
+    }
+  }
   *values(): Generator<ValueOf<T>> {
     if (!this.root) return;
     const a = this.arena, view = a.dv;
@@ -75,12 +100,36 @@ export class SharedMap<T extends string = ValueType> extends Snapshot {
     // even when a consumer pauses iteration to create another snapshot.
     for (const leaf of a.leaves(this.root)) yield a.leafValue(this.valueType, leaf, 0, view);
   }
-  forEach(fn: (value: ValueOf<T>, key: string) => void): void { const a = this.arena; for (const leaf of a.leaves(this.root)) fn(a.leafValue(this.valueType, leaf), a.leafKey(leaf)); }
+  forEach(fn: (value: ValueOf<T>, key: string) => void): void {
+    if (!this.root) return;
+    const a = this.arena, view = a.dv;
+    const leaves = a.leaves;
+    if (leaves !== primitiveReadProtocol.leaves || view.getUint32(this.root, true) === 0xffffffff) {
+      for (const leaf of Reflect.apply(leaves, a, [this.root])) fn(a.leafValue(this.valueType, leaf, 0, view), a.leafKey(leaf, view));
+      return;
+    }
+    const stack = [this.root];
+    while (stack.length) {
+      const leaf = stack.pop()!, tag = view.getUint32(leaf, true);
+      if (tag) pushMapChildren(a, view, stack, leaf, tag); else fn(a.leafValue(this.valueType, leaf, 0, view), a.leafKey(leaf, view));
+    }
+  }
+  /** Materialize a fresh array in the same order as entries(). */
+  toEntriesArray(): [string, ValueOf<T>][] {
+    const result = new Array<[string, ValueOf<T>]>(this.size);
+    let count = 0;
+    this.forEach((value, key) => { result[count++] = [key, value]; });
+    // Old journals can reserve more entries than they return.
+    if (count !== result.length) result.length = count;
+    return result;
+  }
   toWorkerData() { return Object.freeze({ root: this.root, valueType: this.valueType, size: this.size }); }
   static fromWorkerData<T extends string>(root: number, valueType: T, size?: number, source: Arena = defaultArena()): SharedMap<T> {
     return new SharedMap(valueType, root, size, source);
   }
 }
+/** Internal identity captured before consumers can replace the descriptor method. */
+export const mapCompactionProtocol = Object.freeze({ descriptor: SharedMap.prototype.toWorkerData });
 structureRegistry.SharedMap = { fromWorkerData: (d, a) => SharedMap.fromWorkerData(d.root, d.valueType, d.size, a) };
 
 /** Compatibility wrapper for internal numeric-key users. */

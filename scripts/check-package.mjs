@@ -18,8 +18,8 @@ try {
     for (const path of Object.values(conditions)) assert.ok(paths.has(path.replace(/^\.\//, '')), `Missing export: ${path}`);
   }
   for (const path of paths) {
-    assert.doesNotMatch(path, /(?:^|\/)(?:node_modules|website|proofs|scripts|\.github)\//, path);
-    assert.doesNotMatch(path, /(?:\.test\.ts|\.as\.ts|\.wat|\.tgz)$|^tsconfig.*\.json$/, path);
+    assert.doesNotMatch(path, /(?:^|\/)(?:node_modules|website|proofs|scripts|rust|\.github)\//, path);
+    assert.doesNotMatch(path, /(?:\.test\.ts|\.as\.ts|\.wat|\.tgz)$|^tsconfig.*\.json$|^rust-toolchain\.toml$/, path);
   }
   writeFileSync(join(temporary, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, archive.filename)]);
@@ -42,8 +42,41 @@ assert.deepEqual(after.toArray(), [1, 2, 3]);
   writeFileSync(join(temporary, 'worker.mjs'), workerProof);
   run(process.execPath, ['worker.mjs']);
 
+  writeFileSync(join(temporary, 'columnar.mjs'), `import assert from 'node:assert/strict';
+import { Worker, workerData, parentPort } from 'node:worker_threads';
+import { once } from 'node:events';
+import { ColumnTable, openPublisher, openReader } from 'zerocopy/columnar';
+if (parentPort) {
+  const reader = openReader(workerData), held = reader.snapshot;
+  parentPort.once('message', next => parentPort.postMessage([reader.accept(next).row(0), held.row(0)]));
+} else {
+  const snapshot = ColumnTable.fromRows({ x: 'uint32' }, [{ x: 1 }]), publisher = openPublisher(snapshot);
+  const worker = new Worker(new URL(import.meta.url), { workerData: publisher.initial() });
+  try {
+    const reply = once(worker, 'message');
+    worker.postMessage(publisher.publish(snapshot.editMany([[0, { x: 2 }]])));
+    assert.deepEqual(await reply, [[{ x: 2 }, { x: 1 }]]);
+  } finally { await worker.terminate(); }
+}`);
+  run(process.execPath, ['columnar.mjs']);
+
   const consumer = join(temporary, 'consumer.ts');
-  writeFileSync(consumer, imports.map((name, index) => `import * as entry${index} from ${JSON.stringify(name)}; void entry${index};`).join('\n') + "\nimport { SharedList } from 'zerocopy';\nconst list: SharedList<'number'> = new SharedList('number');\nconst value: number | undefined = list.get(0);\n");
+  writeFileSync(consumer, imports.map((name, index) => `import * as entry${index} from ${JSON.stringify(name)}; void entry${index};`).join('\n') + `
+import { SharedList } from 'zerocopy';
+import { ColumnTable, openPublisher, openReader } from 'zerocopy/columnar';
+const list: SharedList<'number'> = new SharedList('number');
+const value: number | undefined = list.get(0);
+const table = ColumnTable.fromColumns({ id: 'uint32', live: 'boolean' }, { id: [1], live: Uint8Array.of(1) });
+const reader = openReader(openPublisher(table).initial());
+const live: boolean | undefined = reader.snapshot.get(0, 'live');
+const id: number | undefined = table.row(0)?.id;
+// @ts-expect-error Only declared columns can be read.
+table.get(0, 'missing');
+// @ts-expect-error Booleans are distinct from numeric cells.
+table.editMany([[0, { live: 1 }]]);
+// @ts-expect-error Numeric predicates require a numeric column.
+table.aggregate([{ column: 'live', min: 0, max: 1 }], 'id');
+`);
   const program = ts.createProgram([consumer], {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
     strict: true, noEmit: true, skipLibCheck: false, types: [], lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],

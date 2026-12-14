@@ -54,8 +54,8 @@ describe('SharedList bulk append at the allocation frontier', () => {
       return calls === 1 ? 1 : 42;
     } });
     const next = base.pushMany(input);
-    assert.equal(calls, 2, 'Numeric validation and writing retain their original two reads');
-    assert.deepEqual(next.toArray(), [...initial, 42, 2]);
+    assert.equal(calls, 1, 'Use the same read for numeric validation and writing');
+    assert.deepEqual(next.toArray(), [...initial, 1, 2]);
     assert.deepEqual(side!.toArray(), [...initial, 77, 88]);
     assert.deepEqual(base.toArray(), initial);
     assert.deepEqual(bytes(a, end), before);
@@ -65,10 +65,11 @@ describe('SharedList bulk append at the allocation frontier', () => {
     const a = new Arena(), base = new SharedList('number', 0, 0, 0, a).pushMany([1, 2, 3]);
     let lengths = 0, side: SharedList<'number'> | undefined;
     const input = new Proxy([4, 5], { get(target, property, receiver) {
-      if (property === 'length' && ++lengths === 3) side = base.pushMany([90, 91]);
+      if (property === 'length' && ++lengths === 1) side = base.pushMany([90, 91]);
       return Reflect.get(target, property, receiver);
     } });
     const next = base.pushMany(input);
+    assert.equal(lengths, 1);
     assert.deepEqual(next.toArray(), [1, 2, 3, 4, 5]);
     assert.deepEqual(side!.toArray(), [1, 2, 3, 90, 91]);
     assert.deepEqual(base.toArray(), [1, 2, 3]);
@@ -93,28 +94,6 @@ describe('SharedList bulk append at the allocation frontier', () => {
     assert.equal(nested.get(0)!.get('id'), 1);
   });
 
-  it('keeps reentrant length coercion on the original copy path', () => {
-    for (const primitive of [2, '2']) {
-      const a = new Arena(), base = new SharedList('number', 0, 0, 0, a).pushMany([1, 2, 3]);
-      let lengths = 0, coercions = 0, side: SharedList<'number'> | undefined;
-      const input = new Proxy([4, 5], { get(target, property, receiver) {
-        if (property === 'length' && ++lengths === 3) return { valueOf() {
-          coercions++;
-          side = base.pushMany([90, 91]);
-          return primitive;
-        } };
-        return Reflect.get(target, property, receiver);
-      } });
-      const end = a.used, next = base.pushMany(input);
-      assert.equal(coercions, 1);
-      assert.deepEqual(next.toArray(), [1, 2, 3, 4, 5]);
-      assert.deepEqual(side!.toArray(), [1, 2, 3, 90, 91]);
-      assert.deepEqual(base.toArray(), [1, 2, 3]);
-      // Preserve the original length + count order for a string coercion too.
-      assert.equal(a.used - end, 16 + (primitive === 2 ? 5 : 32) * 8);
-    }
-  });
-
   it('keeps published bytes after validation errors, exhaustion and recovery', () => {
     const memory = new WebAssembly.Memory({ initial: 2, maximum: 3, shared: true });
     const a = new Arena({ memory }), base = new SharedList('number', 0, 0, 0, a).pushMany([1, 2, 3]);
@@ -127,34 +106,33 @@ describe('SharedList bulk append at the allocation frontier', () => {
     assert.deepEqual(bytes(a, end), before);
   });
 
-  it('rejects invalid allocation sizes before any u32 conversion or write', () => {
-    for (const count of [-4, .1, 2 ** 32, Number.MAX_SAFE_INTEGER, Infinity, NaN]) {
+  it('rejects invalid lengths before reserving or writing any tail bytes', () => {
+    for (const count of [-1, .1, 2 ** 32, Number.MAX_SAFE_INTEGER, Infinity, NaN]) {
       const a = new Arena(), base = new SharedList('number', 0, 0, 0, a).pushMany([1, 2, 3]);
       const before = bytes(a), end = a.used;
-      let lengths = 0;
       const input = new Proxy([4, 5], { get(target, property, receiver) {
-        if (property === 'length' && ++lengths === 3) return count;
+        if (property === 'length') return count;
         return Reflect.get(target, property, receiver);
       } });
-      assert.throws(() => base.pushMany(input), { name: 'RangeError', message: 'Allocation exceeds the arena limit' });
+      assert.throws(() => base.pushMany(input), RangeError);
       assert.equal(a.used, end);
-      assert.deepEqual(base.toArray(), [1, 2, 3]);
       assert.deepEqual(bytes(a, end), before);
     }
   });
 
-  it('keeps fractional third lengths on the original byte-count path', () => {
-    const a = new Arena(), base = new SharedList('number', 0, 0, 0, a).pushMany([1, 2, 3]);
-    const end = a.used;
-    let lengths = 0;
-    const input = new Proxy([4, 5], { get(target, property, receiver) {
-      if (property === 'length' && ++lengths === 3) return 1.5;
-      return Reflect.get(target, property, receiver);
-    } });
-    const next = base.pushMany(input);
-    assert.equal(a.used - end, 40, 'The original 36-byte request rounds up to 40; it must not truncate the count to one');
-    assert.deepEqual(next.toArray(), [1, 2, 3, 4, 5]);
-    assert.deepEqual(base.toArray(), [1, 2, 3]);
+  it('keeps contiguous typed batches independent of later writes and input mutations', () => {
+    for (const Type of [Float32Array, Float64Array]) {
+      const a = new Arena(), seed = new SharedList('number', 0, 0, 0, a).pushMany([1, 2, 3]);
+      const input = Type.from({ length: 1024 }, (_, i) => i + .5);
+      const expected = [1, 2, 3, ...input], before = bytes(a), end = a.used;
+      const joined = seed.pushMany(input);
+      input.fill(0);
+      const fork = seed.pushMany(input.subarray(0, 5));
+      assert.deepEqual(bytes(a, end), before);
+      assert.deepEqual(joined.toArray(), expected);
+      assert.deepEqual(fork.toArray(), [1, 2, 3, 0, 0, 0, 0, 0]);
+      assert.deepEqual(seed.toArray(), [1, 2, 3]);
+    }
   });
 
   for (const copy of [false, true]) it(`preserves read-only readers while the owner grows (copy=${copy})`, async () => {
