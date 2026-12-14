@@ -12,6 +12,7 @@ Start with the [two-file quickstart](getting-started.md). It shares state with a
 | --- | --- |
 | Installation and your first worker | [Get started](getting-started.md) |
 | Maps, lists, sets, typed objects, or nesting | [Collection API](api.md) |
+| Fixed-width numeric and boolean columns | [Column tables](columnar.md) |
 | Automatic updates, subscriptions, or streams | [State sessions](worker-sessions.md) |
 | Work in an existing messaging or RPC system | [Manual snapshot transport](worker-sharing.md) |
 | Run calculations through typed task calls | [Task quickstart](task-quickstart.md) |

@@ -7,7 +7,7 @@ const flags = (count: number) => Array.from({ length: count }, (_, i) => i % 3 =
 const saved = (arena: Arena, end = arena.used) => arena.buf.slice(HEAP_START, end);
 
 describe('large boolean List appends', () => {
-  for (const count of [255, 256, 1024, 32767, 32768, 32769, 262144]) {
+  for (const count of [255, 256, 1023, 1024, 1025, 32767, 32768, 32769, 262144]) {
     it(`retains complete values and forks when appending ${count} flags`, () => {
       const arena = new Arena(), prefix = flags(65), input = flags(count);
       const source = new SharedList('boolean', 0, 0, 0, arena).pushMany(prefix);
@@ -86,6 +86,22 @@ describe('large boolean List appends', () => {
       Object.defineProperty(input, 'constructor', { value: { [Symbol.species]: ResultArray } });
       const result = new SharedList('boolean', 0, 0, 0, new Arena()).pushMany(input);
       assert.equal(constructed, 1); assert.deepEqual(result.toArray(), expected);
+    }
+  });
+
+  it('retains the array path for proxies that disallow prototype inspection', () => {
+    const input = flags(32768);
+    const proxy = new Proxy(input, { getPrototypeOf() { throw new Error('unexpected inspection'); } });
+    assert.deepEqual(new SharedList('boolean').pushMany(proxy).toArray(), input);
+  });
+
+  it('checks plain numeric batches and preserves signed zero at the typed write boundary', () => {
+    for (const size of [255, 256, 257, 32768]) {
+      const values = Array.from({ length: size }, (_, i) => [i + 0.25, -0, Infinity, NaN][i % 4]);
+      const source = new SharedList('number').push(23);
+      assert.deepEqual(source.pushMany(values).toArray(), [23, ...values]);
+      assert.throws(() => source.pushMany([...values, '4'] as any), /Expected a number/);
+      assert.deepEqual(source.toArray(), [23]);
     }
   });
 
