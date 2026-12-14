@@ -1,3 +1,4 @@
+import"./chunk-w4ztyrg2.js";
 import {
   freezeJSON,
   parseNestedType,
@@ -11,13 +12,13 @@ import {
   Snapshot,
   Arena,
   primitiveReadProtocol
-} from "./chunk-1nwkvkkx.js";
+} from "./chunk-wc5bxfh3.js";
 import {
   SharedMap2
-} from "./chunk-7vr0dqd6.js";
+} from "./chunk-q1f68qjx.js";
 import {
   SharedList2
-} from "./chunk-azbm65ss.js";
+} from "./chunk-y08va6ge.js";
 import {
   SharedSet2,
   SharedStack2,
@@ -33,10 +34,10 @@ import {
   SharedPriorityQueue2,
   compactMany2,
   getWorkerData2
-} from "./chunk-rknyyeee.js";
+} from "./chunk-3bscm68c.js";
 import {
   createSharedSession2
-} from "./chunk-azbxzfc5.js";
+} from "./chunk-swbepdk9.js";
 
 // redux-heap-codec.ts
 function readReduxHeap(heap, encode) {

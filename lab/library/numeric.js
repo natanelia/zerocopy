@@ -1,9 +1,10 @@
+import"./chunk-w4ztyrg2.js";
 import {
   arenaOf
-} from "./chunk-1nwkvkkx.js";
+} from "./chunk-wc5bxfh3.js";
 import {
   SharedList2
-} from "./chunk-azbm65ss.js";
+} from "./chunk-y08va6ge.js";
 
 // numeric-wasm.ts
 function loadNumericWasm(simd) {
