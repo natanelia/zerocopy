@@ -228,7 +228,8 @@ export class ColumnTable<S extends ColumnSchema> {
     const block = this.#block(index), pos = index - block * this.blockRows;
     // Spreading the schema creates own data properties, including "__proto__".
     const result: Record<string, unknown> = { ...this.schema };
-    for (const f of this.#store.layout.fields) result[f.name] = this.#read(f, block, pos);
+    const fields = this.#store.layout.fields;
+    for (let i = 0; i < fields.length; i++) result[fields[i].name] = this.#read(fields[i], block, pos);
     return Object.freeze(result) as ColumnRow<S>;
   }
 
@@ -339,11 +340,8 @@ export class ColumnTable<S extends ColumnSchema> {
       const start = this.#offset(sum, b);
       let n = Math.min(this.blockRows, this.size - b * this.blockRows);
       if (conditions.length === 1) {
-        const { f, min, max } = conditions[0], column = f.view, offset = this.#offset(f, b);
-        for (let i = 0; i < n; i++) {
-          const v = column[offset + i];
-          if (v >= min && v <= max) { total += values[start + i]; count++; }
-        }
+        const single = this.#single(b, start, values, conditions[0], n, total);
+        total = single.total; count += single.count;
       } else {
         if (matches) {
           n = this.#matches(b, n, conditions, matches);
@@ -358,6 +356,16 @@ export class ColumnTable<S extends ColumnSchema> {
       }
     }
     if (scan) { scan.pages = this.#pages; scan.count = count; scan.total = total; }
+    return { count, total };
+  }
+
+  #single(b: number, start: number, values: Vector, condition: Condition, n: number, total: number) {
+    let count = 0;
+    const { f, min, max } = condition, column = f.view, offset = this.#offset(f, b);
+    for (let i = 0; i < n; i++) {
+      const v = column[offset + i];
+      if (v >= min && v <= max) { total += values[start + i]; count++; }
+    }
     return { count, total };
   }
 
