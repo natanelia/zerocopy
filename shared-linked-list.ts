@@ -1,6 +1,8 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, checkedSize } from './arena';
-import { structureRegistry } from './codec';
+import { Arena, Snapshot, checkedSize, validIndex } from './arena';
+import { insertValue, removeValue, readValue, visitValues } from './shared-block-sequence';
 import type { ValueOf } from './types';
+import { structureRegistry } from './codec';
+
 // Registering a collection must not allocate an unused writer in every reader.
 let current: Arena | undefined;
 /** Legacy live bindings are populated on first use, explicit reset, or attachment. */
@@ -34,19 +36,10 @@ export class SharedLinkedList<T extends string = SharedLinkedListType> extends S
     super(source); this.valueType = type; this.head = head; this.tail = tail; this.size = checkedSize(size); this.tailSize = tailSize; Object.freeze(this);
   }
   private insert(index: number, value: ValueOf<T>): SharedLinkedList<T> {
-    if (index === this.size) return this.append(value);
-    const a = this.arena, raw = a.encode(this.valueType, value), size = checkedSize(this.size + 1), before = this.size - this.tailSize;
-    if (index >= before && this.tailSize < 32) return new SharedLinkedList(this.valueType, this.head, a.wasm.tailInsert(this.tail, this.tailSize, index - before, raw) >>> 0, size, a, this.tailSize + 1);
-    let head = this.head;
-    if (index >= before && this.tailSize) head = a.wasm.blockAppend(head, this.tail, this.tailSize) >>> 0;
-    const root = a.wasm.blockInsert(head, index, raw) >>> 0;
-    return new SharedLinkedList(this.valueType, root, index >= before ? 0 : this.tail, size, a, index >= before ? 0 : this.tailSize);
+    return index === this.size ? this.append(value) : insertValue(this, this.arena, index, value, SharedLinkedList<T>);
   }
   private removeAt(index: number): SharedLinkedList<T> {
-    if (!validIndex(index, this.size)) return this;
-    const a = this.arena; a.assertWritable(); const before = this.size - this.tailSize;
-    if (index >= before) return new SharedLinkedList(this.valueType, this.head, a.wasm.tailRemove(this.tail, this.tailSize, index - before) >>> 0, this.size - 1, a, this.tailSize - 1);
-    return new SharedLinkedList(this.valueType, a.wasm.blockDelete(this.head, index) >>> 0, this.tail, this.size - 1, a, this.tailSize);
+    return validIndex(index, this.size) ? removeValue(this, this.arena, index, SharedLinkedList<T>) : this;
   }
   prepend(value: ValueOf<T>): SharedLinkedList<T> { return this.insert(0, value); }
   append(value: ValueOf<T>): SharedLinkedList<T> {
@@ -58,20 +51,9 @@ export class SharedLinkedList<T extends string = SharedLinkedListType> extends S
   removeFirst(): SharedLinkedList<T> { return this.removeAt(0); }
   getFirst(): ValueOf<T> | undefined { return this.get(0); }
   getLast(): ValueOf<T> | undefined { return this.get(this.size - 1); }
-  get(index: number): ValueOf<T> | undefined {
-    if (!validIndex(index, this.size)) return undefined;
-    const a = this.arena, before = this.size - this.tailSize;
-    const raw = index >= before ? a.dv.getFloat64(this.tail + (index - before) * 8, true) : a.wasm.blockGet(this.head, index);
-    return a.decode(this.valueType, raw);
-  }
+  get(index: number): ValueOf<T> | undefined { return validIndex(index, this.size) ? readValue(this, this.arena, index) : undefined; }
   insertAfter(index: number, value: ValueOf<T>): SharedLinkedList<T> { return validIndex(index, this.size) ? this.insert(index + 1, value) : this; }
-  forEach(fn: (value: ValueOf<T>, index: number) => void): void {
-    const a = this.arena; let i = 0;
-    if (this.head) a.visitBlocks(this.head, (data, length, view) => {
-      for (let j = 0; j < length; j++) fn(a.decode(this.valueType, view.getFloat64(data + j * 8, true)), i++);
-    });
-    for (let t = 0; t < this.tailSize; t++) fn(a.decode(this.valueType, a.dv.getFloat64(this.tail + t * 8, true)), i++);
-  }
+  forEach(fn: (value: ValueOf<T>, index: number) => void): void { visitValues(this, this.arena, fn); }
   toArray(): ValueOf<T>[] { const result: ValueOf<T>[] = []; this.forEach(value => result.push(value)); return result; }
   get isEmpty(): boolean { return this.size === 0; }
   toWorkerData() { return Object.freeze({ head: this.head, tail: this.tail, tailSize: this.tailSize, size: this.size, type: this.valueType }); }
