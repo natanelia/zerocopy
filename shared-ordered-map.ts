@@ -1,4 +1,4 @@
-import { Arena, Snapshot, arenaOf, vectorDepth, validIndex, checkedSize } from './arena';
+import { Arena, Snapshot, checkedSize } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
 // Registering a collection must not allocate an unused writer in every reader.
@@ -23,6 +23,28 @@ export function attachToBufferCopy(copy: Uint8Array, state: { heapEnd: number })
 }
 
 export type SharedOrderedMapType = import('./types').ValueType;
+/** The log is newest first. After edits, the live HAMT already contains the
+ * latest leaf for each key, with its original insertion position. Reinsertions
+ * get a new position. Never allocate or walk a long history for a small map. */
+export function orderedLeaves(a: Arena, view: DataView, map: { root: number; head: number; tail: number; size: number; orderStable?: boolean }): Iterable<number> {
+  if (map.orderStable) {
+    const order: number[] = [];
+    for (let p = map.head; p; p = view.getUint32(p, true)) order.push(view.getUint32(p + 4, true));
+    return order.reverse();
+  }
+  const position = (leaf: number) => view.getUint32(leaf + 16 + view.getUint32(leaf + 8, true), true);
+  // Bound temporary storage by the live count. Each log node takes eight bytes.
+  if (map.tail > 4 * map.size || map.tail > view.byteLength / 8) {
+    return Array.from(a.leaves(map.root)).sort((x, y) => position(x) - position(y));
+  }
+  const order = new Uint32Array(map.tail);
+  for (const leaf of a.leaves(map.root)) order[position(leaf)] = leaf;
+  if (map.size === map.tail) return order;
+  let n = 0;
+  for (const leaf of order) if (leaf) order[n++] = leaf;
+  return order.subarray(0, n);
+}
+
 /** Key HAMT and immutable insertion log. No copied vector path on each write. */
 export class SharedOrderedMap<T extends string = SharedOrderedMapType> extends Snapshot {
   readonly root: number;
@@ -50,20 +72,45 @@ export class SharedOrderedMap<T extends string = SharedOrderedMapType> extends S
       : new SharedOrderedMap(this.valueType, 0, 0, 0, 0, a);
   }
   *entries(): Generator<[string, ValueOf<T>]> {
-    const a = this.arena, order: number[] = [], view = a.dv; let p = this.head;
-    while (p) { order.push(view.getUint32(p + 4, true)); p = view.getUint32(p, true); }
-    for (let i = order.length - 1; i >= 0; i--) {
-      const old = order[i];
-      if (this.orderStable) { yield [a.leafKey(old), a.leafValue(this.valueType, old, 4)]; continue; }
-      const dv = a.dv, length = dv.getUint32(old + 8, true);
-      const leaf = a.wasm.mapFind(this.root, old + 16, length, dv.getUint32(old + 4, true)) >>> 0;
-      if (leaf && a.dv.getUint32(leaf + 16 + length, true) === a.dv.getUint32(old + 16 + length, true)) yield [a.leafKey(leaf), a.leafValue(this.valueType, leaf, 4)];
+    if (!this.head) return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of orderedLeaves(a, view, this)) yield [a.leafKey(leaf, view), a.leafValue(this.valueType, leaf, 4, view)];
+  }
+  *keys(): Generator<string> {
+    const entries = this.entries;
+    if (entries !== defaultEntries) {
+      for (const [key] of Reflect.apply(entries, this, [])) yield key;
+      return;
+    }
+    if (!this.head) return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of orderedLeaves(a, view, this)) yield a.leafKey(leaf, view);
+  }
+  *values(): Generator<ValueOf<T>> {
+    const entries = this.entries;
+    if (entries !== defaultEntries) {
+      for (const [, value] of Reflect.apply(entries, this, [])) yield value;
+      return;
+    }
+    if (!this.head) return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of orderedLeaves(a, view, this)) yield a.leafValue(this.valueType, leaf, 4, view);
+  }
+  forEach(fn: (value: ValueOf<T>, key: string) => void): void {
+    const entries = this.entries;
+    if (entries !== defaultEntries) {
+      for (const [key, value] of Reflect.apply(entries, this, [])) fn(value, key);
+      return;
+    }
+    if (!this.head) return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of orderedLeaves(a, view, this)) {
+      const key = a.leafKey(leaf, view);
+      fn(a.leafValue(this.valueType, leaf, 4, view), key);
     }
   }
-  *keys(): Generator<string> { for (const [key] of this.entries()) yield key; }
-  *values(): Generator<ValueOf<T>> { for (const [, value] of this.entries()) yield value; }
-  forEach(fn: (value: ValueOf<T>, key: string) => void): void { for (const [key, value] of this.entries()) fn(value, key); }
   toWorkerData() { return Object.freeze({ root: this.root, head: this.head, tail: this.tail, size: this.size, valueType: this.valueType, orderStable: this.orderStable }); }
   static fromWorkerData<T extends string>(d: { root: number; head: number; tail: number; size: number; valueType: T; orderStable?: boolean }, source: Arena = defaultArena()): SharedOrderedMap<T> { return new SharedOrderedMap(d.valueType, d.root, d.head, d.tail, d.size, source, d.orderStable ?? false); }
 }
+const defaultEntries = SharedOrderedMap.prototype.entries;
 structureRegistry.SharedOrderedMap = { fromWorkerData: (d, a) => SharedOrderedMap.fromWorkerData(d, a) };

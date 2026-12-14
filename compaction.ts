@@ -9,7 +9,7 @@ import { SharedQueue, queueReadProtocol } from './shared-queue';
 import { visitRaw } from './shared-block-sequence';
 import { SharedLinkedList } from './shared-linked-list';
 import { SharedDoublyLinkedList } from './shared-doubly-linked-list';
-import { SharedOrderedMap } from './shared-ordered-map';
+import { SharedOrderedMap, orderedLeaves } from './shared-ordered-map';
 import { SharedOrderedSet } from './shared-ordered-set';
 import { SharedSortedMap } from './shared-sorted-map';
 import { SharedSortedSet } from './shared-sorted-set';
@@ -286,11 +286,8 @@ class Compactor {
       }
       next = { ...d, root: this.index(leaves, sorted), size: leaves.length };
     } else if (kind === 'SharedOrderedMap' || kind === 'SharedOrderedSet') {
-      const order: number[] = [], leaves: number[] = []; let p = d.head, head = 0;
-      while (p) { order.push(a.dv.getUint32(p + 4, true)); p = a.dv.getUint32(p, true); }
-      for (let i = order.length - 1; i >= 0; i--) {
-        const old = order[i], n = a.dv.getUint32(old + 8, true), leaf = a.wasm.mapFind(d.root, old + 16, n, a.dv.getUint32(old + 4, true)) >>> 0;
-        if (!leaf || a.dv.getUint32(leaf + 16 + n, true) !== a.dv.getUint32(old + 16 + n, true)) continue;
+      const leaves: number[] = []; let head = 0;
+      for (const leaf of orderedLeaves(a, a.dv, d)) {
         const copied = this.leaf(a, type, leaf, 4, leaves.length); leaves.push(copied); head = this.target.wasm.orderCons(head, copied) >>> 0;
       }
       next = { ...d, root: this.index(leaves, false), head, tail: leaves.length, size: leaves.length, orderStable: true };
