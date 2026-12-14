@@ -2,10 +2,16 @@
 
 The [README](../README.md#performance) compares zerocopy with Immutable.js and native collections. Reports in this directory preserve experiments against specific source versions. Do not apply their historical results or implementation descriptions to a different engine build.
 
+Current pull requests run the shared correctness checks in [CI](../.github/workflows/ci.yml). Use the manual [Diagnostics](../.github/workflows/diagnostics.yml) workflow for a selected compatibility or performance investigation; timing experiments do not run on every pull request.
+
+The former experiment-specific workflows are retained in [Git history](https://github.com/natanelia/zerocopy/tree/6ee24d20e6be91e1d757995770654a249b489d0f/.github/workflows), and report links below point to those archived definitions. To reproduce a historical experiment, check out its recorded source revision and follow that revision's workflow. This includes branch-specific protocols such as block traversal and worker-arena source manifests, which intentionally bind their original workflow and compiler inputs. Existing recordings, checksums, and historical patches remain unchanged.
+
 | Report | Comparison |
 | --- | --- |
-| [Redux entry selector validation](redux-selector-validation-20261108/README.md) | Bun-scoped draft measurements, unresolved Node results, rejected cache experiments and full reproduction evidence, November 8, 2026 |
+| [Map compaction and application reads](map-workload-performance.md) | Catalog compaction, service aggregates and selective trace queries in Node, Bun and Chromium, November 25, 2026 |
+| [Selective JSON reads](json-skip-performance.md) | Queries over trace messages and nested coordinates in Node, Bun and Chromium, November 25, 2026 |
 | [Redux heap encoding](redux-heap-read-view-20261108/README.md) | Reuse native memory views; paired Node/Bun gains and a measured fresh-Arena constructor cost, November 8, 2026 |
+| [Shared-state record capture](worker-record-descriptors-20261108/README.md) | Paired Node/Bun creation and publication measurements, small-record controls, raw evidence and reproduction, November 8, 2026 |
 | [Heap insertion allocation](heap-insert-allocation.md) | Avoid one discarded node on priority promotion; x64 Node/Bun results with five uncertain controls, October 9, 2026 |
 | [UTF-8 value writes](utf8-write-performance.md) | Reuse a portable encoding buffer; matched Node and Bun rounds, October 7, 2026 |
 | [Scalar map writes](map-set-performance.md) | Three libraries and a paired writer-index experiment, September 14, 2026 |
