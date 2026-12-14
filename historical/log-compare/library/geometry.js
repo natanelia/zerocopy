@@ -5,7 +5,7 @@ import {
 } from "./chunk-wc5bxfh3.js";
 import {
   SharedList2
-} from "./chunk-y08va6ge.js";
+} from "./chunk-drbwq9sh.js";
 
 // geometry-wasm.ts
 function loadGeometryWasm() {

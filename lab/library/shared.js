@@ -20,7 +20,7 @@ import {
   compactMany2,
   getWorkerData2,
   initWorker2
-} from "./chunk-3bscm68c.js";
+} from "./chunk-m6skbnf1.js";
 import {
   resetMap2,
   SharedMap2
@@ -28,7 +28,7 @@ import {
 import {
   resetSharedList2,
   SharedList2
-} from "./chunk-y08va6ge.js";
+} from "./chunk-drbwq9sh.js";
 import {
   json2,
   map2,

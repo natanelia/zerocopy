@@ -4,7 +4,7 @@ import {
 import {
   getWorkerData2,
   initWorker2
-} from "./chunk-3bscm68c.js";
+} from "./chunk-m6skbnf1.js";
 
 // worker-protocol.ts
 var PROTOCOL = "zerocopy/session";

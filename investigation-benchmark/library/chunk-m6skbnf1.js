@@ -20,7 +20,7 @@ import {
 import {
   SharedList2,
   listCompactionProtocol
-} from "./chunk-y08va6ge.js";
+} from "./chunk-drbwq9sh.js";
 
 // set-key.ts
 function encodeSetKey(value) {
@@ -881,8 +881,9 @@ class SharedPriorityQueue2 extends Snapshot {
   }
 }
 structureRegistry.SharedPriorityQueue = { fromWorkerData: (d, a) => SharedPriorityQueue2.fromWorkerData(d, a) };
-// compaction.ts
-var classes = {
+
+// shared-registry.ts
+var collectionConstructors = Object.freeze({
   SharedMap: SharedMap2,
   SharedList: SharedList2,
   SharedSet: SharedSet2,
@@ -895,9 +896,14 @@ var classes = {
   SharedSortedMap: SharedSortedMap2,
   SharedSortedSet: SharedSortedSet2,
   SharedPriorityQueue: SharedPriorityQueue2
-};
-var classEntries = Object.entries(classes);
-
+});
+var constructorEntries = Object.entries(collectionConstructors);
+function structureName(value) {
+  for (const entry of constructorEntries)
+    if (value instanceof entry[1])
+      return entry[0];
+}
+// compaction.ts
 class Compactor {
   retainedArena;
   target = new Arena;
@@ -1141,7 +1147,7 @@ class Compactor {
   snapshot(source) {
     if (!(source instanceof Snapshot))
       throw new TypeError("Expected an immutable shared collection");
-    const kind = classEntries.find(([, C]) => source instanceof C)?.[0];
+    const kind = structureName(source);
     if (!kind)
       throw new TypeError("Unsupported shared collection");
     const a = arenaOf(source);
@@ -1262,22 +1268,8 @@ function compactMany2(snapshots) {
     result[name] = compactor.snapshot(snapshot);
   return Object.freeze(result);
 }
+
 // shared.ts
-var constructors = {
-  SharedMap: SharedMap2,
-  SharedList: SharedList2,
-  SharedSet: SharedSet2,
-  SharedStack: SharedStack2,
-  SharedQueue: SharedQueue2,
-  SharedLinkedList: SharedLinkedList2,
-  SharedDoublyLinkedList: SharedDoublyLinkedList2,
-  SharedOrderedMap: SharedOrderedMap2,
-  SharedOrderedSet: SharedOrderedSet2,
-  SharedSortedMap: SharedSortedMap2,
-  SharedSortedSet: SharedSortedSet2,
-  SharedPriorityQueue: SharedPriorityQueue2
-};
-var constructorEntries = Object.entries(constructors);
 function getWorkerData2(structures, options = {}) {
   if (Object.getOwnPropertySymbols(structures).length)
     throw new TypeError("Worker structure names must be strings");
@@ -1309,7 +1301,7 @@ function getWorkerData2(structures, options = {}) {
   };
   const serialized = Object.create(null);
   for (const [name, structure] of Object.entries(structures)) {
-    const type = constructorEntries.find(([, ctor]) => structure instanceof ctor)?.[0];
+    const type = structureName(structure);
     if (!type)
       throw new TypeError(`Unsupported shared structure: ${name}`);
     const arena = arenaOf(structure);
@@ -1347,7 +1339,7 @@ async function initWorker2(data, options) {
   const result = Object.create(null);
   for (const [name, item] of Object.entries(data.structures)) {
     const arena = arenas.get(item.arena), factory = structureRegistry[item.type];
-    if (!arena || !Object.hasOwn(constructors, item.type) || !factory)
+    if (!arena || !Object.hasOwn(collectionConstructors, item.type) || !factory)
       throw new Error(`Invalid structure: ${name}`);
     result[name] = factory.fromWorkerData(item.data, arena);
   }
