@@ -1,6 +1,6 @@
 import type { Arena } from './arena';
 import { decodeUtf8 } from './utf8';
-import { freezeJSON } from './freeze-json';
+import { freezeParsedJSON } from './freeze-json';
 
 export type JsonScalar = string | number | boolean | null;
 export type JsonViewValue = JsonScalar | JsonView;
@@ -88,6 +88,7 @@ export class JsonView {
   readonly #bound: number;
   #end: number | undefined;
   #lastField = 0;
+  #lastKey?: string;
   #arrayCursor: ArrayCursor | undefined;
 
   /** @internal A retained arena keeps the published record alive. */
@@ -208,8 +209,9 @@ export class JsonView {
    */
   toObject(options: { freeze?: boolean } = {}): any {
     const bytes = this.#bytes;
-    const value = JSON.parse(decodeUtf8(decoder, bytes.subarray(this.#start, this.#valueEnd())));
-    return options.freeze === true ? freezeJSON(value) : value;
+    const text = decodeUtf8(decoder, bytes.subarray(this.#start, this.#valueEnd()));
+    const value = JSON.parse(text);
+    return options.freeze === true ? freezeParsedJSON(value, text) : value;
   }
 
   /** JSON.stringify(view) explicitly materializes the selected value. */
@@ -224,8 +226,18 @@ export class JsonView {
 
   #field(key: string): number {
     if (typeof key !== 'string') throw new TypeError('JSON field names must be strings');
+    if (key === this.#lastKey) return this.#lastField;
+    if (this.#bytes[this.#start] !== 123) return 0;
+    const pointer = this.#locate(key);
+    if (pointer) {
+      this.#lastKey = key.length <= 256 ? key : undefined;
+      this.#lastField = pointer;
+    }
+    return pointer;
+  }
+
+  #locate(key: string): number {
     const bytes = this.#bytes;
-    if (bytes[this.#start] !== 123) return 0;
     const wasm = this.#arena.wasm;
     if (key.length <= 8) {
       let lo = 0, hi = 0, ascii = true;
@@ -234,11 +246,7 @@ export class JsonView {
         if (c > 127) { ascii = false; break; }
         if (i < 4) lo |= c << (i * 8); else hi |= c << ((i - 4) * 8);
       }
-      if (ascii) {
-        const pointer = wasm.jsonFieldAscii8(this.#start, this.#bound, key.length, lo, hi, this.#lastField) >>> 0;
-        if (pointer) this.#lastField = pointer;
-        return pointer;
-      }
+      if (ascii) return wasm.jsonFieldAscii8(this.#start, this.#bound, key.length, lo, hi, this.#lastField) >>> 0;
     }
     let hash = 2166136261;
     for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
@@ -252,10 +260,7 @@ export class JsonView {
       if (bytes[value] !== 58) throw new SyntaxError('Invalid JSON member');
       value = space(bytes, value + 1, this.#bound);
       if (value >= this.#bound) throw new SyntaxError('Missing JSON value');
-      if (stringEquals(bytes, candidate, keyEnd, key)) {
-        this.#lastField = value;
-        return value;
-      }
+      if (stringEquals(bytes, candidate, keyEnd, key)) return value;
       // A matching hash is only a candidate, never an equality decision.
       cursor = wasm.jsonValueEnd(value, this.#bound) >>> 0;
       if (cursor <= value || cursor > this.#bound) throw new SyntaxError('Invalid JSON member');
