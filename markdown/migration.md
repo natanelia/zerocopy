@@ -1,6 +1,6 @@
 # Migration to v0.2
 
-[Documentation](README.md) · [Architecture](architecture.md) · [Worker sharing](worker-sharing.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [Architecture](https://natanelia.github.io/zerocopy/docs/memory/) · [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/)
 
 The persistent engine changes memory lifetime and binary representation. Treat this as a data-format migration, not a drop-in binary performance patch.
 
@@ -19,7 +19,7 @@ Earlier handles remain valid. Collection fields are frozen. `pop()` and `dequeue
 
 The current `WorkerData.version` is **4**. Older v0.1 pointers and intermediate v0.2 wire formats are incompatible. Rebuild worker and owner bundles together and recreate collection data. Do not mix old WASM files, stored roots, or snapshot descriptors with a new engine.
 
-Use `getWorkerData()` and `initWorker()` rather than reconstructing a collection from a bare root. For saved application state, use the logical value codec described in the [Redux guide](redux.md#save-and-restore-application-state), then validate the application schema. That codec copies values; it is not zero-copy persistence.
+Use `getWorkerData()` and `initWorker()` rather than reconstructing a collection from a bare root. For saved application state, use the logical value codec described in the [Redux guide](https://natanelia.github.io/zerocopy/docs/redux/#save-and-restore-application-state), then validate the application schema. That codec copies values; it is not zero-copy persistence.
 
 ## Replace disposal assumptions
 
@@ -35,19 +35,19 @@ Bun defaults to used-prefix copy transport. Node.js and compatible isolated brow
 
 ## Review implementation assumptions
 
-Linked-list APIs now use indexed block sequences. Sorted maps no longer use the earlier red-black-tree implementation. Custom comparator functions stay local and cannot be transported to workers. Refer to the current [source map](architecture.md#source-map), not early design reports, for implementation details.
+Linked-list APIs now use indexed block sequences. Sorted maps no longer use the earlier red-black-tree implementation. Custom comparator functions stay local and cannot be transported to workers. Refer to the current [source map](https://natanelia.github.io/zerocopy/docs/memory/#source-map), not early design reports, for implementation details.
 
 Low-level buffer exports can become stale after memory growth. Prefer the current memory buffer or the public worker transport. Legacy scratch exports and raw pointer constructors are not a concurrent reader protocol.
 
 ## Adopt typed JSON values
 
-Existing primitive and `'object'` constructors keep their runtime behavior. Use [`json<T>()`](api.md#typed-json-objects) for compile-time object-field checks and deeply read-only results. The helper returns `'object'` at runtime. It adds no serializer, automatic runtime validation, or new storage type.
+Existing primitive and `'object'` constructors keep their runtime behavior. Use [`json<T>()`](https://natanelia.github.io/zerocopy/docs/collections/#typed-json-objects) for compile-time object-field checks and deeply read-only results. The helper returns `'object'` at runtime. It adds no serializer, automatic runtime validation, or new storage type.
 
 Typed values use the existing object codec and wire version 4. Existing object readers can read these snapshots without a format migration. Consumers need the updated package to use the new TypeScript helpers. Validate unknown data before assigning it an application type; a type assertion does not check or transform existing stored values.
 
-The Rust engine migration also preserves this object encoding, the arena record layout, and wire version 4. Installed-package users do not need Rust. Source builds now require the pinned Rust compiler and WASM target; follow [Contributing](../CONTRIBUTING.md#set-up-and-test) and rebuild through `bun run build:wasm`.
+The Rust engine migration also preserves this object encoding, the arena record layout, and wire version 4. Installed-package users do not need Rust. Source builds now require the pinned Rust compiler and WASM target; follow [Contributing](https://github.com/natanelia/zerocopy/blob/main/CONTRIBUTING.md#set-up-and-test) and rebuild through `bun run build:wasm`.
 
-For selective reads, object maps and lists now provide [`getView()`](api.md#read-selected-json-fields). It returns a view over stored UTF-8 JSON without decoding and freezing the full object. Existing `get()` retains its cached, deeply frozen results. A view's `toObject()` explicitly creates a fresh mutable copy; request `{ freeze: true }` only when that detached result needs freezing.
+For selective reads, object maps and lists now provide [`getView()`](https://natanelia.github.io/zerocopy/docs/collections/#read-selected-json-fields). It returns a view over stored UTF-8 JSON without decoding and freezing the full object. Existing `get()` retains its cached, deeply frozen results. A view's `toObject()` explicitly creates a fresh mutable copy; request `{ freeze: true }` only when that detached result needs freezing.
 
 An earlier draft of this change used a separate `'json'` descriptor with strict serialization. That draft-only descriptor has been removed. Re-create draft snapshots and worker payloads from the original application data, and re-export draft persistence data with the updated package. Native JSON rules now apply, including omitted `undefined` properties, non-finite numbers becoming `null`, negative zero becoming zero, and calls to getters or `toJSON`.
 

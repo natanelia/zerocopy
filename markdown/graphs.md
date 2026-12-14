@@ -1,6 +1,6 @@
 # Graphs and developer tools
 
-[All use cases](../../docs/use-cases.md) · [Nested collections](../../docs/api.md#nested-collections)
+[All use cases](https://natanelia.github.io/zerocopy/docs/use-cases/) · [Nested collections](https://natanelia.github.io/zerocopy/docs/collections/#nested-collections)
 
 Dependency viewers, build inspectors, and diagram tools can run layout, traversal, and diagnostics against the same changing graph. Shared immutable snapshots let those components keep a stable input while the owner accepts new graph edits.
 

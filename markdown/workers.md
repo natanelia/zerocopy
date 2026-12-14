@@ -1,10 +1,10 @@
 # Typed tasks: local, workers, and pools
 
-[Documentation](README.md) · [Task quickstart](task-quickstart.md) · [State sessions](worker-sessions.md) · [Manual transport](worker-sharing.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [Task quickstart](https://natanelia.github.io/zerocopy/docs/tasks/) · [State sessions](https://natanelia.github.io/zerocopy/docs/sessions/) · [Manual transport](https://natanelia.github.io/zerocopy/docs/transport/)
 
 Define a task once. Call it locally, connect it to an existing worker, or run it in a pool. Its inputs and results keep their TypeScript types. Inside a worker, collection reads are synchronous local reads—not one RPC per `get()`.
 
-Start with the three-file [task quickstart](task-quickstart.md). It filters in-stock products, marks the headphones as sold out, and filters again. You do not write a message handler or call `publish()` between those operations.
+Start with the three-file [task quickstart](https://natanelia.github.io/zerocopy/docs/tasks/). It filters in-stock products, marks the headphones as sold out, and filters again. You do not write a message handler or call `publish()` between those operations.
 
 The examples below reuse `tasks.ts` and `catalog.worker.ts` from that quickstart. Each `main.ts` block replaces the quickstart's `main.ts`; do not append them to one file. Each example creates and cleans up its own resources.
 
@@ -17,8 +17,8 @@ The examples below reuse `tasks.ts` and `catalog.worker.ts` from that quickstart
 | Existing worker or port | `connect<Tasks>(endpoint, { state })` | Application owns the endpoint |
 | Several independent workers | One executor per worker | Each connection has its own lifecycle |
 | Jobs distributed over workers | `pool<Tasks>(factoryOrWorkers, { state })` | Owns factory-created workers; borrows supplied workers |
-| Updates without a task API | [State sessions](worker-sessions.md) | Application owns workers |
-| Existing RPC or custom messages | [Manual transport](worker-sharing.md) | Application owns the protocol |
+| Updates without a task API | [State sessions](https://natanelia.github.io/zerocopy/docs/sessions/) | Application owns workers |
+| Existing RPC or custom messages | [Manual transport](https://natanelia.github.io/zerocopy/docs/transport/) | Application owns the protocol |
 
 Use small task inputs, such as IDs and query options. Put the large collections in `state`, not in every task argument. Arguments and ordinary results use structured cloning; bound collections use the snapshot transport.
 
@@ -33,7 +33,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Third-party resources must also satisfy the embedder policy. Check `crossOriginIsolated` before importing the library. Default arenas are now allocated on first collection use, not on import. Collection construction still requires shared WASM memory. Copy mode is not a fallback for a browser that cannot create shared WASM memory.
 
-The examples use dynamic imports after that check. `import type` is safe before the check because it is removed from JavaScript. Use a TypeScript-aware worker bundler. Keep `new Worker(new URL('./catalog.worker.ts', import.meta.url), { type: 'module' })` inside the factory so the bundler can identify the worker entry. See [Vite's worker documentation](https://vite.dev/guide/features#web-workers) and the [browser transport guide](worker-sharing.md#browser-setup).
+The examples use dynamic imports after that check. `import type` is safe before the check because it is removed from JavaScript. Use a TypeScript-aware worker bundler. Keep `new Worker(new URL('./catalog.worker.ts', import.meta.url), { type: 'module' })` inside the factory so the bundler can identify the worker entry. See [Vite's worker documentation](https://vite.dev/guide/features#web-workers) and the [browser transport guide](https://natanelia.github.io/zerocopy/docs/transport/#browser-setup).
 
 ## Start on the main thread
 
@@ -41,7 +41,6 @@ No worker file is loaded here. `local()` uses the same task definitions and Prom
 
 **main.ts**
 
-<!-- example: dx-local -->
 ```ts
 import type { Model } from './tasks';
 
@@ -76,7 +75,6 @@ Keep your worker creation, URL, and lifecycle code. Add `serve(tasks)` to its en
 
 **main.ts**
 
-<!-- example: dx-connect -->
 ```ts
 import type { Tasks } from './tasks';
 
@@ -115,7 +113,6 @@ Use separate executors when workers have different roles or lifetimes. They can 
 
 **main.ts**
 
-<!-- example: dx-individual -->
 ```ts
 import type { Tasks } from './tasks';
 import type { Executor } from 'zerocopy/worker';
@@ -160,7 +157,6 @@ Keep the same handlers and worker entry. Change `spawn()` to `pool()`. Use `run`
 
 **main.ts**
 
-<!-- example: dx-pool -->
 ```ts
 import type { Tasks } from './tasks';
 
@@ -204,7 +200,7 @@ The pool assigns jobs to idle workers. A large `map` call feeds a bounded number
 
 `maxPending` limits queued pool calls. Zero disables waiting when workers are busy. Batches share this queue with other work and can reject when it is full. `chunkSize` currently limits a batch's feeder concurrency, up to the pool size; it does **not** put several jobs into one wire message. On an error, the batch stops feeding new inputs. Already-running work is not rolled back.
 
-A queued job reads the source when it is assigned to a worker. A batch can therefore use different revisions if state changes during execution. See [Consistency](#consistency).
+A queued job reads the source when it is assigned to a worker. A batch can therefore use different revisions if state changes during execution. See [Consistency](https://natanelia.github.io/zerocopy/docs/workers/#consistency).
 
 ## Keep an existing message protocol
 
@@ -212,7 +208,6 @@ Transfer a dedicated `MessagePort` through your own initialization message. Serv
 
 **integrated.worker.ts**
 
-<!-- example: dx-port-worker -->
 ```ts
 /// <reference lib="webworker" />
 import { serve } from 'zerocopy/worker';
@@ -231,7 +226,6 @@ scope.addEventListener('message', (event: MessageEvent) => {
 
 **main.ts**
 
-<!-- example: dx-port-main -->
 ```ts
 import type { Tasks } from './tasks';
 
@@ -267,7 +261,7 @@ try {
 
 Only the port goes in the transfer list. Do not transfer shared memory. For two services on one endpoint, set the same distinct `channel` value on both `serve()` and `connect()`.
 
-Already using an RPC library? You can use [state sessions](worker-sessions.md) or [manual snapshot transport](worker-sharing.md) without adopting these task executors.
+Already using an RPC library? You can use [state sessions](https://natanelia.github.io/zerocopy/docs/sessions/) or [manual snapshot transport](https://natanelia.github.io/zerocopy/docs/transport/) without adopting these task executors.
 
 ## Connect a SharedWorker
 
@@ -277,7 +271,6 @@ This is a shared worker **instance with client-bound state**, not one automatica
 
 **catalog.shared-worker.ts**
 
-<!-- example: dx-shared-worker -->
 ```ts
 /// <reference lib="webworker" />
 import { serve } from 'zerocopy/worker';
@@ -295,7 +288,6 @@ scope.addEventListener('connect', (event: MessageEvent) => {
 
 **main.ts**, in each tab:
 
-<!-- example: dx-shared-main -->
 ```ts
 import type { Tasks } from './tasks';
 
@@ -336,11 +328,10 @@ Copy transport copies used arena bytes for each sent snapshot. It can be expensi
 
 ## Node.js workers
 
-No browser headers are needed. Save these two files together in an application with the [built package](getting-started.md#install-the-source-package), then run `node main.mjs`.
+No browser headers are needed. Save these two files together in an application with the [built package](https://natanelia.github.io/zerocopy/docs/getting-started/#install-the-source-package), then run `node main.mjs`.
 
 **catalog.worker.mjs**
 
-<!-- example: dx-node-worker -->
 ```js
 import { parentPort } from 'node:worker_threads';
 import { defineTasks, serve } from 'zerocopy/worker';
@@ -356,7 +347,6 @@ await serve(tasks, { endpoint: parentPort });
 
 **main.mjs**
 
-<!-- example: dx-node-main -->
 ```js
 import { Worker } from 'node:worker_threads';
 import { SharedMap } from 'zerocopy';
@@ -392,7 +382,6 @@ For TypeScript, reuse the quickstart's `tasks.ts` and `Tasks` type, compile the 
 
 This example is for type checking, not execution. Each `@ts-expect-error` line must produce a compiler error.
 
-<!-- example: dx-type-errors -->
 ```ts
 import { SharedMap } from 'zerocopy';
 import { createState } from 'zerocopy/state';
@@ -413,13 +402,13 @@ compute.dispose();
 state.dispose();
 ```
 
-Use [`json<T>()`](api.md#typed-json-objects) for typed object values. It retains field types and deeply read-only decoded data, but it is not a runtime schema validator. Remote collection writes are rejected at runtime; the current task context types do not remove every allocating collection method. Keep handlers read-only, including when testing them with `local()`.
+Use [`json<T>()`](https://natanelia.github.io/zerocopy/docs/collections/#typed-json-objects) for typed object values. It retains field types and deeply read-only decoded data, but it is not a runtime schema validator. Remote collection writes are rejected at runtime; the current task context types do not remove every allocating collection method. Keep handlers read-only, including when testing them with `local()`.
 
 ## Use an existing store
 
 A task client accepts a collection record or a source with `getSnapshot()` and `subscribe(listener)`. `subscribe` must return an unsubscribe function. No new store is required.
 
-For Redux, pass `reduxSource(store, state => ({ stock: state.stock }))` from `zerocopy/redux` as the executor's `state`. Keep ordinary UI state out of that selection. For continuous publication without tasks, use [`bindRedux()`](worker-sessions.md#redux-and-other-stores).
+For Redux, pass `reduxSource(store, state => ({ stock: state.stock }))` from `zerocopy/redux` as the executor's `state`. Keep ordinary UI state out of that selection. For continuous publication without tasks, use [`bindRedux()`](https://natanelia.github.io/zerocopy/docs/sessions/#redux-and-other-stores).
 
 Before a remote task is sent, the client reads `getSnapshot()` again. An update whose store notification is still pending is therefore included. This does not change how reducers run or permit concurrent writers.
 
@@ -431,7 +420,7 @@ A pool reads state on assignment, not when the job first enters its queue. A who
 
 To use one fixed input for a calculation, create an executor with a retained plain collection record instead of a changing source. Do not replace those handles while the calculation runs. To reject stale results in an application, track your own edit/request revision and compare it before applying the result.
 
-`createState()` is an alias for `createSharedState()`: `current` changes synchronously, while `version` and subscriptions follow publication. See [Publication and delivery](worker-sessions.md#publication-and-delivery-are-separate).
+`createState()` is an alias for `createSharedState()`: `current` changes synchronously, while `version` and subscriptions follow publication. See [Publication and delivery](https://natanelia.github.io/zerocopy/docs/sessions/#publication-and-delivery-are-separate).
 
 ## Cancellation, timeouts, and cleanup
 
@@ -452,13 +441,13 @@ Pools keep a worker slot occupied until the handler actually settles. Local hand
 | `pool(existingWorkers)` | Disconnect; leave borrowed workers alive |
 | State/session holder | Remove its subscriptions and connections; not per-node memory reclamation |
 
-Use `try/finally`, as above. Dispose an executor before terminating a borrowed worker or closing a borrowed port. Dispose the state holder when no other client needs it. Retained immutable snapshots can still keep their arenas alive; see [Memory and ownership](architecture.md).
+Use `try/finally`, as above. Dispose an executor before terminating a borrowed worker or closing a borrowed port. Dispose the state holder when no other client needs it. Retained immutable snapshots can still keep their arenas alive; see [Memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/).
 
 ## Cost and limits
 
 Shared transport avoids copying collection backing bytes between compatible threads. It does not eliminate task messages, Promises, root descriptors, or JS allocation. Session updates currently reconstruct read-only arenas and WASM instances. JSON/string encoding and decoding can allocate, and ordinary task results are cloned.
 
-`memory: 'share'` requests shared transport. `memory: 'copy'` requests used-prefix copies. When omitted, task clients follow session defaults: shared in Node and supported browsers, copies in Bun. No measured near-zero task or pool overhead is claimed. The [collection benchmarks](benchmarks.md) measure collection workloads, not this task API.
+`memory: 'share'` requests shared transport. `memory: 'copy'` requests used-prefix copies. When omitted, task clients follow session defaults: shared in Node and supported browsers, copies in Bun. No measured near-zero task or pool overhead is claimed. The [collection benchmarks](https://natanelia.github.io/zerocopy/docs/benchmarks/) measure collection workloads, not this task API.
 
 Task messages are for trusted same-application peers. Type parameters and protocol IDs are not authentication or validation of unknown input. Custom comparator functions cannot cross the worker boundary. Returned shared collection instances are not automatically reconstructed from task results; return small results, or use a separate snapshot session for large collection output.
 

@@ -11,8 +11,8 @@ function show(value) {
     const section = document.createElement('section'); section.className = 'architecture-result';
     const title = document.createElement('h2'); title.textContent = heading; section.append(title);
     const max = Math.max(.001, ...Object.values(value.summary).map(path => path[phase].median));
-    for (const { id: path, label } of INVESTIGATION_CASES) {
-      const row = document.createElement('div'); row.className = 'result-row'; const summary = value.summary[path][phase];
+    for (const { id: path, kind, label } of INVESTIGATION_CASES) {
+      const row = document.createElement('div'); row.className = 'result-row'; row.dataset.kind = kind; const summary = value.summary[path][phase];
       const header = document.createElement('div'), name = document.createElement('span'), time = document.createElement('strong');
       name.textContent = label; time.textContent = `${summary.median.toFixed(2)} ms`; header.append(name, time);
       const track = document.createElement('div'); track.className = 'result-track';

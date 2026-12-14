@@ -1,6 +1,6 @@
 # Collection API
 
-[Documentation](README.md) · [Worker sharing](worker-sharing.md) · [Memory](architecture.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/) · [Memory](https://natanelia.github.io/zerocopy/docs/memory/)
 
 Import collections from `zerocopy`. Import optional adapters from `zerocopy/redux` or `zerocopy/tanstack`.
 
@@ -25,25 +25,24 @@ The `'object'` codec is not an arbitrary-object serializer. Functions, prototype
 
 ## Choose a collection
 
-Choose a task below to find methods and examples. The [update and value rules](#updates-and-values) apply to every collection.
+Choose a task below to find methods and examples. The [update and value rules](https://natanelia.github.io/zerocopy/docs/collections/#updates-and-values) apply to every collection.
 
 | Task | Collection |
 | --- | --- |
-| Look up values by string key | [SharedMap](#maps) |
-| Keep insertion order | [SharedOrderedMap](#maps) or [SharedOrderedSet](#sets) |
-| Iterate in sorted order | [SharedSortedMap](#maps) or [SharedSortedSet](#sets) |
-| Track string or number membership | [SharedSet](#sets) |
-| Read or update values by index | [SharedList](#lists-stacks-and-queues) |
-| Use last-in, first-out order | [SharedStack](#lists-stacks-and-queues) |
-| Use first-in, first-out order | [SharedQueue](#lists-stacks-and-queues) |
-| Prepend, append, or insert after an index | [SharedLinkedList](#linked-list-interfaces) or [SharedDoublyLinkedList](#linked-list-interfaces) |
-| Remove values by numeric priority | [SharedPriorityQueue](#priority-queues) |
+| Look up values by string key | [SharedMap](https://natanelia.github.io/zerocopy/docs/collections/#maps) |
+| Keep insertion order | [SharedOrderedMap](https://natanelia.github.io/zerocopy/docs/collections/#maps) or [SharedOrderedSet](https://natanelia.github.io/zerocopy/docs/collections/#sets) |
+| Iterate in sorted order | [SharedSortedMap](https://natanelia.github.io/zerocopy/docs/collections/#maps) or [SharedSortedSet](https://natanelia.github.io/zerocopy/docs/collections/#sets) |
+| Track string or number membership | [SharedSet](https://natanelia.github.io/zerocopy/docs/collections/#sets) |
+| Read or update values by index | [SharedList](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) |
+| Use last-in, first-out order | [SharedStack](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) |
+| Use first-in, first-out order | [SharedQueue](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) |
+| Prepend, append, or insert after an index | [SharedLinkedList](https://natanelia.github.io/zerocopy/docs/collections/#linked-list-interfaces) or [SharedDoublyLinkedList](https://natanelia.github.io/zerocopy/docs/collections/#linked-list-interfaces) |
+| Remove values by numeric priority | [SharedPriorityQueue](https://natanelia.github.io/zerocopy/docs/collections/#priority-queues) |
 
 ## Typed JSON objects
 
 Use `json<T>()` to retain an application's object shape through collection reads, writes, callbacks, and immutable updates. Interfaces do not need an index signature. Nested arrays, tuples, optional fields, and discriminated unions retain their types.
 
-<!-- example: typed-json -->
 ```ts
 import { SharedMap, SharedList, json, list, getWorkerData, initWorker } from 'zerocopy';
 
@@ -91,9 +90,10 @@ This feature keeps JSON byte storage. Writes serialize the value; a `get()` cach
 
 ## Read selected JSON fields
 
+> **Package support** The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds `getView()`. With npm 0.2.1, read the full object with `get()` and access its fields locally.
+
 `SharedMap.getView(key)` and `SharedList.getView(index)` return a `JsonView` for an `'object'` or `json<T>()` value. A missing key or index returns `undefined`. Other value codecs reject this method. Existing `get()` behavior is unchanged.
 
-<!-- example: json-view -->
 ```ts
 import { SharedMap, SharedList, JsonView } from 'zerocopy';
 
@@ -148,7 +148,6 @@ All three provide `set(key, value)`, `get(key)`, `has(key)`, `delete(key)`, `ent
 
 `SharedMap` also provides `setMany(entries)`, `getMany(keys)`, and `deleteMany(keys)` for batch work. Missing keys return `undefined` from `get`.
 
-<!-- example: ordered-map -->
 ```ts
 import { SharedOrderedMap } from 'zerocopy';
 
@@ -164,7 +163,6 @@ const labels = new SharedOrderedMap('string')
 
 A comparator receives string keys and returns a negative number, zero, or a positive number. It must be pure and consistent. Custom ordering sorts entries locally during iteration. It is not a custom shared-memory tree ordering, and comparator functions cannot be sent to workers.
 
-<!-- example: sorted-map -->
 ```ts
 import { SharedSortedMap } from 'zerocopy';
 
@@ -186,7 +184,6 @@ const reverse = new SharedSortedMap('string', (a, b) => b.localeCompare(a))
 
 Set type parameters are value types such as `string` or `number`, not the value-type strings used by maps. Sets provide `add(value)`, `has(value)`, `delete(value)`, `values()`, `forEach(fn)`, and `size`. `SharedSet` also provides `addMany(values)`.
 
-<!-- example: sets -->
 ```ts
 import { SharedSet, SharedOrderedSet, SharedSortedSet } from 'zerocopy';
 
@@ -201,6 +198,8 @@ tags.has('admin');           // true
 
 ## Lists, stacks, and queues
 
+> **Package support** For lists, `setMany()`, typed-array imports, `toFloat64Array()` and `copyToFloat64Array()` require the [source build](https://natanelia.github.io/zerocopy/docs/builds/). On npm 0.2.1 use `set()` for each list edit and pass an ordinary array to `pushMany()`.
+
 | Class | Update methods | Read methods and properties |
 | --- | --- | --- |
 | `SharedList<T>` | `push(value)`, `pushMany(values)`, `pop()`, `set(index, value)`, `setMany(entries)` | `get(index)`, `values()`, `forEach(fn)`, `toArray()`, `size` |
@@ -209,7 +208,6 @@ tags.has('admin');           // true
 
 Construct these with a value type, for example `new SharedList('number')`. List indexes start at zero. Stack and queue `peek()` return `undefined` when empty.
 
-<!-- example: sequences -->
 ```ts
 import { SharedList, SharedStack, SharedQueue } from 'zerocopy';
 
@@ -260,7 +258,7 @@ have side effects. Use individual `set` calls when you need each intermediate
 snapshot or each overwritten value's serialization. If serialization or
 allocation fails, existing snapshots remain unchanged; no result is published.
 
-This is an opt-in batch API. The [recorded performance study](../proofs/list-set-many-20261108/README.md#formal-results)
+This is an opt-in batch API. The [recorded performance study](https://github.com/natanelia/zerocopy/blob/main/proofs/list-set-many-20261108/README.md#formal-results)
 found strong gains for clustered edits and repeated indexes. Preparing a batch
 also costs time: four scattered edits were slower than scalar `set` calls in
 Bun, and some larger scattered batches were slower too. Measure your edit
@@ -276,7 +274,6 @@ Both constructors take a value type. Both provide `prepend(value)`, `append(valu
 
 `SharedDoublyLinkedList` also provides `removeLast()`, `insertBefore(index, value)`, `remove(index)`, `forEachReverse(fn)`, `toArrayReverse()`, `size`, and `isEmpty`.
 
-<!-- example: linked-lists -->
 ```ts
 import { SharedLinkedList, SharedDoublyLinkedList } from 'zerocopy';
 
@@ -294,7 +291,6 @@ letters.toArrayReverse();  // ['c', 'b', 'a']
 
 Methods are `enqueue(value, priority)`, `dequeue()`, `peek()`, and `peekPriority()`. Properties are `size` and `isEmpty`. `peek()` reads the value, while `peekPriority()` reads its numeric priority. Do not assume insertion-order stability for equal priorities.
 
-<!-- example: priority-queues -->
 ```ts
 import { SharedPriorityQueue } from 'zerocopy';
 
@@ -315,7 +311,6 @@ largest.peek();         // 30
 
 Value-bearing collections accept a type string of the form `'StructureName<innerType>'`. Sets themselves still contain only string or number values.
 
-<!-- example: nested-collections -->
 ```ts
 import { SharedMap, SharedSet, SharedList, SharedStack, SharedQueue } from 'zerocopy';
 
@@ -339,10 +334,10 @@ records.get(0)!.get('x');         // 10
 
 A parent stores the nested snapshot, not a live reference to a variable. Updating `tags` later does not change `users`. Set the new nested snapshot into a new parent version to publish it.
 
-`getWorkerData()` includes the dependent arenas needed by nested collections. Do not send a bare root pointer. See [Worker sharing](worker-sharing.md).
+`getWorkerData()` includes the dependent arenas needed by nested collections. Do not send a bare root pointer. See [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/).
 
 ## Compaction and low-level methods
 
 `compact(snapshot)` returns the same collection type in a fresh writable arena. `compactMany({ map, list })` compacts a group together and returns a frozen record of new snapshots. Both copy live storage; neither changes the source snapshots.
 
-Use `getWorkerData()` and `initWorker()` for transport. Per-class `toWorkerData()` and `fromWorkerData()` describe a snapshot but do not, by themselves, establish its memory or ownership. Reset functions select new default arenas for future collections; they do not erase existing snapshots. See [Architecture and memory](architecture.md).
+Use `getWorkerData()` and `initWorker()` for transport. Per-class `toWorkerData()` and `fromWorkerData()` describe a snapshot but do not, by themselves, establish its memory or ownership. Reset functions select new default arenas for future collections; they do not erase existing snapshots. See [Architecture and memory](https://natanelia.github.io/zerocopy/docs/memory/).

@@ -1,6 +1,6 @@
 # TanStack adapters
 
-[Documentation](README.md) · [API](api.md) · [Worker sharing](worker-sharing.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [API](https://natanelia.github.io/zerocopy/docs/collections/) · [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/)
 
 `zerocopy/tanstack` exports `SharedCollection`, `sharedCollectionConfig`, and `withSharedCache`. These are small adapters around shared collection storage. They do not replace TanStack DB or configure a complete database application.
 
@@ -8,7 +8,6 @@
 
 Items need a string `id` and JSON-compatible fields. Updates return a new wrapper; keep that return value.
 
-<!-- example: shared-collection -->
 ```ts
 import { SharedCollection } from 'zerocopy/tanstack';
 
@@ -39,7 +38,7 @@ The returned object provides sync callbacks, mutation hooks, `getSharedState()`,
 
 **Current limits:** mutation hooks forward transaction messages to the registered sync callbacks, but do not update this adapter's internal `SharedCollection`. Its shared-state descriptor must not be treated as an always-current mirror of later mutations. The optional `primaryKey` field does not remove the requirement for each inserted item to have a string `id`.
 
-The adapter's configuration shape is defined in [the source](../tanstack-db-collection.ts). Check it against the TanStack DB version used by your application. The repository's [adapter tests](../tanstack-db-collection.test.ts) exercise callbacks; they are not a complete integration test of every TanStack DB version or sync provider.
+The adapter's configuration shape is defined in [the source](https://github.com/natanelia/zerocopy/blob/main/tanstack-db-collection.ts). Check it against the TanStack DB version used by your application. The repository's [adapter tests](https://github.com/natanelia/zerocopy/blob/main/tanstack-db-collection.test.ts) exercise callbacks; they are not a complete integration test of every TanStack DB version or sync provider.
 
 ## withSharedCache
 
@@ -53,4 +52,4 @@ Upstream insert messages supply `value`; update messages supply a value with the
 
 Do not post these descriptors to an unrelated worker and expect a valid collection. A root offset alone cannot identify its backing bytes. It is also not a reload-safe persistence format.
 
-For worker data today, keep application data in exported core collections and use `getWorkerData()` with `initWorker()`, as shown in [Worker sharing](worker-sharing.md). `SharedCollection` itself is not one of the built-in classes accepted by that transport. No complete zero-copy worker transport for the TanStack wrapper is claimed here.
+For worker data today, keep application data in exported core collections and use `getWorkerData()` with `initWorker()`, as shown in [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/). `SharedCollection` itself is not one of the built-in classes accepted by that transport. No complete zero-copy worker transport for the TanStack wrapper is claimed here.

@@ -1,6 +1,6 @@
 # Large tables and dashboards
 
-[All use cases](../../docs/use-cases.md) · [Collections](../../docs/api.md) · [Working multi-reader example](log-explorer.md)
+[All use cases](https://natanelia.github.io/zerocopy/docs/use-cases/) · [Collections](https://natanelia.github.io/zerocopy/docs/collections/) · [Working multi-reader example](https://natanelia.github.io/zerocopy/docs/log-explorer/)
 
 A large table can have several views: a grid, a chart, a grouped summary, and an export preview. These components often need the same rows but perform different work. Sharing is useful when replicating the input becomes a measured cost.
 
@@ -22,4 +22,4 @@ Limit export history and retained views. Plan compaction or dataset replacement 
 
 For small tables, native arrays are simpler. For SQL joins and column-oriented query planning, compare a database engine. For a central worker that already returns small results efficiently, sharing may add complexity without enough benefit.
 
-This is an application pattern, not a table/grid component shipped by zerocopy. The [log explorer](log-explorer.md) implements its key elements: column data, two readers, bounded result pages, and a UI that reads selected rows locally.
+This is an application pattern, not a table/grid component shipped by zerocopy. The [log explorer](https://natanelia.github.io/zerocopy/docs/log-explorer/) implements its key elements: column data, two readers, bounded result pages, and a UI that reads selected rows locally.

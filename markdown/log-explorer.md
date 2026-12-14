@@ -1,8 +1,8 @@
 # Historical SharedList: A live log explorer
 
-This is the original log-column workload. The current example is [the product catalog](catalog.md). Its live timings and the separate recorded memory figures describe different workloads.
+This is the original log-column workload. The current example is [the product catalog](https://natanelia.github.io/zerocopy/docs/catalog/). Its live timings and the separate recorded memory figures describe different workloads.
 
-[All use cases](../../docs/use-cases.md) · [Try the explorer](../README.md#log-explorer) · [Compare architectures](../README.md#investigation-benchmark)
+[All use cases](https://natanelia.github.io/zerocopy/docs/use-cases/) · [Try the explorer](https://natanelia.github.io/zerocopy/historical/log-explorer/) · [Compare architectures](https://natanelia.github.io/zerocopy/historical/log-benchmark/)
 
 Search application events, inspect an error spike, and retain an investigation while new events arrive. This is a working example of zerocopy's shared-data model, not a claim that zerocopy is a log-specific library.
 
@@ -38,9 +38,8 @@ Numeric columns let a summary avoid decoding messages when there is no text filt
 
 ## The code behind the view
 
-The simple [getting-started example](../../docs/getting-started.md) uses a list of event messages to teach connection and direct reads. The live application uses columns so each calculation reads the fields it needs.
+The simple [getting-started example](https://natanelia.github.io/zerocopy/docs/getting-started/) uses a list of event messages to teach connection and direct reads. The live application uses columns so each calculation reads the fields it needs.
 
-<!-- example: log-columns -->
 ```ts
 import { SharedList } from 'zerocopy';
 
@@ -61,9 +60,9 @@ before.message.size;   // 2
 next.message.size;     // 3
 ```
 
-The runtime modules are [owner](../assets/explorer-owner.mjs), [shared column storage](../assets/explorer-storage.mjs), [reader operations](../assets/explorer-reader.mjs), and [UI](../assets/explorer.mjs). The UI never calls a task to fetch one field.
+The runtime modules are [owner](https://github.com/natanelia/zerocopy/blob/main/website/assets/explorer-owner.mjs), [shared column storage](https://github.com/natanelia/zerocopy/blob/main/website/assets/explorer-storage.mjs), [reader operations](https://github.com/natanelia/zerocopy/blob/main/website/assets/explorer-reader.mjs), and [UI](https://github.com/natanelia/zerocopy/blob/main/website/assets/explorer.mjs). The UI never calls a task to fetch one field.
 
-This example uses its own small message protocol for whole search/summary requests and the library's snapshot transport. It does not require `defineTasks()`. The optional [task API](../../docs/task-quickstart.md) is another way to schedule calculations.
+This example uses its own small message protocol for whole search/summary requests and the library's snapshot transport. It does not require `defineTasks()`. The optional [task API](https://natanelia.github.io/zerocopy/docs/tasks/) is another way to schedule calculations.
 
 ## Freeze without an imaginary API
 
@@ -96,10 +95,10 @@ For append-only arrays, an earlier view can also be retained by a length boundar
 
 ## Apply the pattern elsewhere
 
-Replace events with document nodes, table rows, product records, or graph edges. The ownership model remains: one producer publishes immutable versions; multiple components read locally. See [all use cases and alternatives](../../docs/use-cases.md), not just this example.
+Replace events with document nodes, table rows, product records, or graph edges. The ownership model remains: one producer publishes immutable versions; multiple components read locally. See [all use cases and alternatives](https://natanelia.github.io/zerocopy/docs/use-cases/), not just this example.
 
 ## Watch all four implementations
 
-Open the [four-way comparison](../README.md#side-by-side-comparison) to apply the same controls to shared snapshots, Immutable.js Lists, Immer arrays and native arrays. All three replica baselines use **incremental copy** by default: the full initial dataset, then only appended events. Select **full copy** to resend the complete updated dataset to each reader on every append. Queries read already attached data.
+Open the [four-way comparison](https://natanelia.github.io/zerocopy/historical/log-compare/) to apply the same controls to shared snapshots, Immutable.js Lists, Immer arrays and native arrays. All three replica baselines use **incremental copy** by default: the full initial dataset, then only appended events. Select **full copy** to resend the complete updated dataset to each reader on every append. Queries read already attached data.
 
-All four answers are independently checked. Immutable.js queries read real Lists directly; publication includes column encoding and List reconstruction. Immer uses `produce` and freezes received arrays. Frozen views retain real immutable roots. Local structural sharing is separate from copying data between workers. Transport counters count logical event copies, not memory bytes. Use the [investigation benchmark](../README.md#investigation-benchmark) for rotated samples of both copy strategies for native arrays and Immutable.js Lists.
+All four answers are independently checked. Immutable.js queries read real Lists directly; publication includes column encoding and List reconstruction. Immer uses `produce` and freezes received arrays. Frozen views retain real immutable roots. Local structural sharing is separate from copying data between workers. Transport counters count logical event copies, not memory bytes. Use the [investigation benchmark](https://natanelia.github.io/zerocopy/historical/log-benchmark/) for rotated samples of both copy strategies for native arrays and Immutable.js Lists.

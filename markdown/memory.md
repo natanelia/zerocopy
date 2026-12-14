@@ -1,6 +1,6 @@
 # Architecture and memory
 
-[Documentation](README.md) · [API](api.md) · [Migration](migration.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [API](https://natanelia.github.io/zerocopy/docs/collections/) · [Migration](https://natanelia.github.io/zerocopy/docs/migration/)
 
 A collection is a frozen JavaScript handle over persistent nodes in a WebAssembly memory arena. An update allocates new storage and reuses unchanged nodes. The earlier handle keeps its root and remains readable.
 
@@ -10,24 +10,26 @@ The runtime is kept in flat, focused modules. Tests sit next to the modules they
 
 | Module or directory | Responsibility |
 | --- | --- |
-| [`shared.ts`](../shared.ts) | Public collection exports and worker payload encoding/attachment |
-| [`shared-map.ts`](../shared-map.ts) and other `shared-*.ts` wrappers | Collection methods, snapshot descriptors, and per-class default arenas |
-| [`arena.ts`](../arena.ts) | Arena identity, allocation, WASM access, value storage, read caches, and snapshot ownership |
-| [`rust/src/maps.rs`](../rust/src/maps.rs), [`rust/src/collections.rs`](../rust/src/collections.rs) | Persistent map, sequence, and heap operations |
-| [`rust/src/readers.rs`](../rust/src/readers.rs), [`rust/src/json.rs`](../rust/src/json.rs) | Read-only hash, text, and selective JSON kernels |
-| [`rust/src/numeric.rs`](../rust/src/numeric.rs), [`rust/src/geometry.rs`](../rust/src/geometry.rs) | Scalar/SIMD numeric reductions and geometry bounds |
-| [`rust/src/memory.rs`](../rust/src/memory.rs), [`rust/src/lib.rs`](../rust/src/lib.rs) | Raw arena access, allocation, and Rust module selection |
-| [`json-view.ts`](../json-view.ts) | Selective JSON views and explicit materialization into JavaScript values |
-| [`codec.ts`](../codec.ts), [`types.ts`](../types.ts) | Value types and nested-collection reconstruction |
-| [`read-cache.ts`](../read-cache.ts), [`utf8.ts`](../utf8.ts), [`set-key.ts`](../set-key.ts) | Bounded read caching, UTF-8 support, and set-key encoding |
-| [`compaction.ts`](../compaction.ts) | Copy selected live snapshots into fresh storage |
-| [`redux.ts`](../redux.ts), [`redux-codec.ts`](../redux-codec.ts), [`redux-heap-codec.ts`](../redux-heap-codec.ts) | Redux integration and portable value encoding |
-| [`tanstack-db-collection.ts`](../tanstack-db-collection.ts) | Collection wrapper and sync-cache adapters |
-| [`scripts/`](../scripts) | Build and documentation checks |
-| [`demo/`](../demo) | Browser demo, module workers, and Chromium tests |
-| [`proofs/`](../proofs) | Benchmark drivers, correctness experiments, and recorded results |
+| [`shared.ts`](https://github.com/natanelia/zerocopy/blob/main/shared.ts) | Public collection exports and worker payload encoding/attachment |
+| [`shared-map.ts`](https://github.com/natanelia/zerocopy/blob/main/shared-map.ts) and other `shared-*.ts` wrappers | Collection methods, snapshot descriptors, and per-class default arenas |
+| [`arena.ts`](https://github.com/natanelia/zerocopy/blob/main/arena.ts) | Arena identity, allocation, WASM access, value storage, read caches, and snapshot ownership |
+| [`rust/src/maps.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/maps.rs), [`rust/src/collections.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/collections.rs) | Persistent map, sequence, and heap operations |
+| [`rust/src/readers.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/readers.rs), [`rust/src/json.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/json.rs) | Read-only hash, text, and selective JSON kernels |
+| [`rust/src/numeric.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/numeric.rs), [`rust/src/geometry.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/geometry.rs) | Scalar/SIMD numeric reductions and geometry bounds |
+| [`rust/src/memory.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/memory.rs), [`rust/src/lib.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/lib.rs) | Raw arena access, allocation, and Rust module selection |
+| [`json-view.ts`](https://github.com/natanelia/zerocopy/blob/main/json-view.ts) | Selective JSON views and explicit materialization into JavaScript values |
+| [`codec.ts`](https://github.com/natanelia/zerocopy/blob/main/codec.ts), [`types.ts`](https://github.com/natanelia/zerocopy/blob/main/types.ts) | Value types and nested-collection reconstruction |
+| [`read-cache.ts`](https://github.com/natanelia/zerocopy/blob/main/read-cache.ts), [`utf8.ts`](https://github.com/natanelia/zerocopy/blob/main/utf8.ts), [`set-key.ts`](https://github.com/natanelia/zerocopy/blob/main/set-key.ts) | Bounded read caching, UTF-8 support, and set-key encoding |
+| [`compaction.ts`](https://github.com/natanelia/zerocopy/blob/main/compaction.ts) | Copy selected live snapshots into fresh storage |
+| [`redux.ts`](https://github.com/natanelia/zerocopy/blob/main/redux.ts), [`redux-codec.ts`](https://github.com/natanelia/zerocopy/blob/main/redux-codec.ts), [`redux-heap-codec.ts`](https://github.com/natanelia/zerocopy/blob/main/redux-heap-codec.ts) | Redux integration and portable value encoding |
+| [`tanstack-db-collection.ts`](https://github.com/natanelia/zerocopy/blob/main/tanstack-db-collection.ts) | Collection wrapper and sync-cache adapters |
+| [`scripts/`](https://github.com/natanelia/zerocopy/blob/main/scripts) | Build and documentation checks |
+| [`demo/`](https://github.com/natanelia/zerocopy/blob/main/demo) | Browser demo, module workers, and Chromium tests |
+| [`proofs/`](https://github.com/natanelia/zerocopy/blob/main/proofs) | Benchmark drivers, correctness experiments, and recorded results |
 
 ## Rust WASM engine
+
+> **Package support** This section describes the [source build](https://natanelia.github.io/zerocopy/docs/builds/), including JSON field views. The npm 0.2.1 package uses `get()` for JSON values.
 
 The engine is a Rust `no_std` crate: it uses Rust's core library without its standard library or a Rust heap allocator. Its exported functions pass byte offsets, lengths, numeric values, and flags directly. This scalar ABI—the calling convention between JavaScript and WASM—does not pass Rust strings, vectors, or serialized Rust objects across the boundary. The crate has no Cargo dependencies or generated host bindings.
 
@@ -35,7 +37,7 @@ The Rust kernels operate on the existing shared arena records. Persistent update
 
 `scripts/build-wasm.mjs` builds the collection engine, scalar and SIMD numeric kernels, and geometry kernel with the toolchain pinned in `rust-toolchain.toml`. Its Binaryen pass converts compiler state placeholders into instance-local WASM globals. Build audits reject data segments, start functions, linear-memory stack use, residual state placeholders, and shared-memory writes reachable from designated reader exports. A new reader instance therefore does not initialize or overwrite the writer's shared memory.
 
-The JavaScript API still decides when to decode a value. Ordinary object `get()` returns a cached, deeply frozen JavaScript value. [`getView()`](api.md#read-selected-json-fields) scans the existing UTF-8 JSON bytes and converts only requested scalars; nested objects and arrays remain views. Native JSON serialization is still used for writes, and a requested JavaScript string still needs decoding.
+The JavaScript API still decides when to decode a value. Ordinary object `get()` returns a cached, deeply frozen JavaScript value. [`getView()`](https://natanelia.github.io/zerocopy/docs/collections/#read-selected-json-fields) scans the existing UTF-8 JSON bytes and converts only requested scalars; nested objects and arrays remain views. Native JSON serialization is still used for writes, and a requested JavaScript string still needs decoding.
 
 ## Storage choices
 
@@ -80,7 +82,6 @@ An arena becomes eligible for garbage collection only when every holder releases
 
 ## Compact at an application boundary
 
-<!-- example: compaction -->
 ```ts
 import { SharedMap, compact, compactMany } from 'zerocopy';
 
@@ -102,4 +103,4 @@ A store can start with `compact(new SharedMap('number'))` to give its data a sep
 
 ## Measuring memory
 
-Distinguish allocated payload bytes, retained backing buffers, JavaScript heap, peak temporary memory, and total process RSS. The [README measurements](../README.md#memory-shared-vs-immutablejs-vs-native) count post-GC heap plus full retained buffers, not payload bytes alone. Compaction results exclude the time and temporary peak of the copy.
+Distinguish allocated payload bytes, retained backing buffers, JavaScript heap, peak temporary memory, and total process RSS. The [README measurements](https://natanelia.github.io/zerocopy/docs/benchmarks/#memory-shared-vs-immutablejs-vs-native) count post-GC heap plus full retained buffers, not payload bytes alone. Compaction results exclude the time and temporary peak of the copy.

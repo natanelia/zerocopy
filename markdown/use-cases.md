@@ -1,6 +1,6 @@
 # Where zerocopy fits
 
-[Get started](getting-started.md) · [Collections](api.md) · [Memory and ownership](architecture.md)
+[Get started](https://natanelia.github.io/zerocopy/docs/getting-started/) · [Collections](https://natanelia.github.io/zerocopy/docs/collections/) · [Memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/)
 
 Zerocopy is a shared-collection library, not a log engine, editor framework, or database. The product catalog is one working demonstration of a general access pattern: **large data, several readers, and versions that must remain stable**.
 
@@ -43,14 +43,14 @@ A product catalog can also work well with one data-owning worker or native Maps 
 
 ## Explore the implementations
 
-[Product catalog by ID](../website/content/catalog.md): the current browser example uses a string-keyed SharedMap of JSON objects, separate lookup and validation workers, sparse replacements and a retained initial revision. It compares native Map, Immutable.js Map and Immer Map with equivalent delta publication.
+[Product catalog by ID](https://natanelia.github.io/zerocopy/docs/catalog/): the current browser example uses a string-keyed SharedMap of JSON objects, separate lookup and validation workers, sparse replacements and a retained initial revision. It compares native Map, Immutable.js Map and Immer Map with equivalent delta publication.
 
-[Historical log explorer](../website/content/log-explorer.md): the earlier SharedList demonstration and its original measurements remain separate historical references.
+[Historical log explorer](https://natanelia.github.io/zerocopy/docs/log-explorer/): the earlier SharedList demonstration and its original measurements remain separate historical references.
 
-[Editors and history](../website/content/editors.md), [large tables](../website/content/data-tables.md), [catalogs](../website/content/analytics.md), [graphs](../website/content/graphs.md), and [simulations](../website/content/simulations.md): application designs with ownership and lifetime guidance. These are not full applications shipped by the library.
+[Editors and history](https://natanelia.github.io/zerocopy/docs/editors/), [large tables](https://natanelia.github.io/zerocopy/docs/data-tables/), [catalogs](https://natanelia.github.io/zerocopy/docs/analytics/), [graphs](https://natanelia.github.io/zerocopy/docs/graphs/), and [simulations](https://natanelia.github.io/zerocopy/docs/simulations/): application designs with ownership and lifetime guidance. These are not full applications shipped by the library.
 
 ## Budget for the real costs
 
 Shared backing bytes still need JavaScript handles, worker messages, and read caches. Strings and JSON can decode into local allocations. JSON values are not direct binary field access. Immutable updates allocate new nodes; storage is append-only.
 
-Use bounded retention and planned compaction for long-running applications. Retained snapshots can keep an entire arena alive. Browser use requires cross-origin isolation. See [memory and ownership](architecture.md) before building an unbounded stream or edit history.
+Use bounded retention and planned compaction for long-running applications. Retained snapshots can keep an entire arena alive. Browser use requires cross-origin isolation. See [memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/) before building an unbounded stream or edit history.

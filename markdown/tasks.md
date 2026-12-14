@@ -1,6 +1,6 @@
 # Optional typed tasks
 
-[Documentation](README.md) · [Direct state access](getting-started.md) · [Workers and pools](workers.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [Direct state access](https://natanelia.github.io/zerocopy/docs/getting-started/) · [Workers and pools](https://natanelia.github.io/zerocopy/docs/workers/)
 
 Use tasks to ask a worker to run a calculation and return a result. Tasks are not required to read a shared value. A direct `.get()` on an attached collection is synchronous and local.
 
@@ -8,13 +8,12 @@ A catalog worker filters a group of candidate products. Headphones and a keyboar
 
 The small dataset makes the result easy to check. Keep small filters on the main thread; use a worker when the real calculation is large enough to justify dispatch.
 
-Follow the [package installation and browser setup](getting-started.md) first. These are three files in the same directory.
+Follow the [package installation and browser setup](https://natanelia.github.io/zerocopy/docs/getting-started/) first. These are three files in the same directory.
 
 ## Define the task
 
 **tasks.ts**
 
-<!-- example: dx-tasks -->
 ```ts
 import type { SharedMap } from 'zerocopy';
 import { defineTasks } from 'zerocopy/worker';
@@ -32,7 +31,6 @@ export type Tasks = typeof tasks;
 
 **catalog.worker.ts**
 
-<!-- example: dx-worker -->
 ```ts
 import { serve } from 'zerocopy/worker';
 import { tasks } from './tasks';
@@ -44,7 +42,6 @@ await serve(tasks);
 
 **main.ts**
 
-<!-- example: dx-main -->
 ```ts
 import type { Tasks } from './tasks';
 
@@ -84,4 +81,4 @@ A task waits for at least the publication it requests. It can use a newer snapsh
 
 `spawn()` owns the worker it creates. The example disposes the executor before the state, including after a failed call. Task arguments and ordinary results use structured cloning.
 
-Reuse `tasks.ts` and `catalog.worker.ts` with the [local, existing-worker, and pool examples](workers.md). That guide also covers cancellation, shared ports, and the full API contract.
+Reuse `tasks.ts` and `catalog.worker.ts` with the [local, existing-worker, and pool examples](https://natanelia.github.io/zerocopy/docs/workers/). That guide also covers cancellation, shared ports, and the full API contract.

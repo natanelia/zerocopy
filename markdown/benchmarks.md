@@ -1,10 +1,10 @@
 # Benchmarks
 
-The [product-catalog worker benchmark](../website/README.md#catalog-benchmark) separates cold full-object `.get()`, cached reads, selective `.get()`/`getView()` queries and construction through first answer. Its preserved legacy control measures four baseline cases (SharedMap plus incremental-copy native Map, Immutable.js Map and Immer Map) across all phases. It adds **full copy** (the entire updated dataset to both readers) only for **Publish the edited revision** and **Replace and publish 100 products**, listing the full-copy cases immediately after SharedMap. The [SharedMap memory report](feature-map-memory.md) preserves an earlier workload using incremental copies only. View results describe their explicitly different API; historical tables and memory bars are not refreshed by rebuilding the library.
+The [product-catalog worker benchmark](https://natanelia.github.io/zerocopy/investigation-benchmark/) separates cold full-object `.get()`, cached reads, selective `.get()`/`getView()` queries and construction through first answer. Its preserved legacy control measures four baseline cases (SharedMap plus incremental-copy native Map, Immutable.js Map and Immer Map) across all phases. It adds **full copy** (the entire updated dataset to both readers) only for **Publish the edited revision** and **Replace and publish 100 products**, listing the full-copy cases immediately after SharedMap. The [SharedMap memory report](https://natanelia.github.io/zerocopy/docs/memory-comparison/) preserves an earlier workload using incremental copies only. View results describe their explicitly different API; historical tables and memory bars are not refreshed by rebuilding the library.
 
 The collection timing tables below retain their original historical values and methods. They measure local collection operations; worker copy strategies do not apply to these tables.
 
-[README](../README.md) · [Documentation](README.md)
+[README](https://natanelia.github.io/zerocopy/) · [Documentation](https://natanelia.github.io/zerocopy/docs/)
 
 Historical collection measurements, including slower workloads, memory costs, and reproduction commands. These are not measurements of task dispatch or worker-pool overhead.
 
@@ -145,9 +145,11 @@ These fixed-order workloads differ from the independent-process shuffled write s
 
 ### Evidence
 
-The [recorded summary](../proofs/results/map-set-index-summary.json) contains scalar-write medians, memory results, source and driver checksums, and test counts. The [raw archive](https://github.com/natanelia/zerocopy/actions/runs/34801792862/artifacts/10330799515) contains 1,800 paired scalar-write timing samples, 4,005 original-table samples, 1,080 first-use samples, 540 extra read-workload samples, 108 isolated memory measurements, and test logs. Artifact retention ends on December 13, 2026.
+The [recorded summary](https://github.com/natanelia/zerocopy/blob/main/proofs/results/map-set-index-summary.json) contains scalar-write medians, memory results, source and driver checksums, and test counts. The [September 14 validation run](https://github.com/natanelia/zerocopy/actions/runs/34801792862) records the original workflow.
 
-The [scalar-write report](../proofs/map-set-performance.md) explains the comparison with the same engine without the writer index. [Earlier experiments](../proofs/README.md) retain their own source versions, raw data, and results; they are not measurements of the current source.
+The raw archive expired on December 13, 2026. It held 1,800 paired scalar-write timing samples, 4,005 original-table samples, 1,080 first-use samples, 540 extra read-workload samples, 108 isolated memory measurements, and test logs. The committed summary omits the individual timing samples and test logs.
+
+The [scalar-write report](https://github.com/natanelia/zerocopy/blob/main/proofs/map-set-performance.md) explains the comparison with the same engine without the writer index. [Earlier experiments](https://github.com/natanelia/zerocopy/blob/main/proofs/README.md) retain their own source versions, raw data, and results; they are not measurements of the current source.
 
 ## Memory: Shared vs Immutable.js vs native
 
@@ -203,7 +205,7 @@ The additive `SharedList.setMany(entries)` API copies each affected branch and l
 
 More than 4,096 distinct edits also allocate staging records in the append-only arena. The 4,096-edit boundary case allocates 33,792 B; the 4,097-edit case allocates 82,960 B, including 49,168 B of staging. These are measured allocation totals with full source/result checks and an independent node-count model. Fewer allocated bytes alone do not establish faster calls, especially for small or scattered batches.
 
-The [before record](../proofs/list-set-many-20261108/results/allocation-before.json), [after record](../proofs/list-set-many-20261108/results/allocation-after.json), and [batch proof report](../proofs/list-set-many-20261108/README.md) contain every case, the exact scope, and reproduction instructions. The existing cross-library memory tables remain separate measurements.
+The [before record](https://github.com/natanelia/zerocopy/blob/main/proofs/list-set-many-20261108/results/allocation-before.json), [after record](https://github.com/natanelia/zerocopy/blob/main/proofs/list-set-many-20261108/results/allocation-after.json), and [batch proof report](https://github.com/natanelia/zerocopy/blob/main/proofs/list-set-many-20261108/README.md) contain every case, the exact scope, and reproduction instructions. The existing cross-library memory tables remain separate measurements.
 
 ### Reproduce the timing and memory comparisons
 

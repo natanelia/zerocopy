@@ -1,6 +1,6 @@
 # Redux support
 
-[Documentation](README.md) · [Compatibility notes](redux-compatibility.md) · [Selectors and checkpoints](redux-checkpoints.md) · [Worker sharing](worker-sharing.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [Compatibility notes](https://github.com/natanelia/zerocopy/blob/main/docs/redux-compatibility.md) · [Selectors and checkpoints](https://github.com/natanelia/zerocopy/blob/main/docs/redux-checkpoints.md) · [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/)
 
 `zerocopy/redux` integrates immutable collection handles with Redux Toolkit. It provides middleware options, selectors, DevTools configuration, a portable value codec, and trusted binary checkpoints. The adapter has no runtime dependency on Redux, React, or Immer.
 
@@ -8,7 +8,6 @@
 
 Immer can update the plain object that contains a collection. It does not draft the collection's internals. Keep returned snapshots, do not assign collection fields, and do not add Immer's `immerable` marker to the classes.
 
-<!-- example: redux-store -->
 ```ts
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { SharedMap, compact } from 'zerocopy';
@@ -115,7 +114,7 @@ For value export and restore:
 const devTools = createZerocopyDevToolsOptions({ mode: 'portable', maxAge: 30 });
 ```
 
-Portable mode provides JSAN replacer, reviver, and serialization options together. Keep those options intact; do not replace `serialize.options` with `true`. Restored collections are writable and do not depend on an old pointer registry. Literal `$jsan`, `$zerocopyRedux`, and `$zerocopyReduxText` fields round-trip through an escaped transport. Read the [compatibility notes](redux-compatibility.md#jsans-reserved-property) for details.
+Portable mode provides JSAN replacer, reviver, and serialization options together. Keep those options intact; do not replace `serialize.options` with `true`. Restored collections are writable and do not depend on an old pointer registry. Literal `$jsan`, `$zerocopyRedux`, and `$zerocopyReduxText` fields round-trip through an escaped transport. Read the [compatibility notes](https://github.com/natanelia/zerocopy/blob/main/docs/redux-compatibility.md#jsans-reserved-property) for details.
 
 Portable mode walks values and allocates encoded JavaScript data. It is not zero-copy and can be expensive for large maps or long histories. Use summaries for routine large-map development and export values when needed. `maxAge` limits retained actions, not arena bytes.
 
@@ -143,7 +142,7 @@ Repeated references are encoded by value. Object aliases, wrapper identity, cros
 
 Default codec limits are 128 nesting levels, 1,000,000 visited values, 1,000,000 items per collection/record, and 64 Mi UTF-16 code units of text. They are validation limits, not a small-memory guarantee. Encoding creates output before the final text-length check. Use lower application limits for untrusted imports. Failed imports do not reset arenas or invalidate existing Redux state.
 
-For trusted, same-binary-format snapshots, `encodeZerocopyState()` and `serializeZerocopyState()` provide complete compacted binary checkpoints. These are separate from the logical codec and need temporary copies. Their envelope checks are not a hostile WASM graph validator. Read [Selectors and checkpoints](redux-checkpoints.md) before using them.
+For trusted, same-binary-format snapshots, `encodeZerocopyState()` and `serializeZerocopyState()` provide complete compacted binary checkpoints. These are separate from the logical codec and need temporary copies. Their envelope checks are not a hostile WASM graph validator. Read [Selectors and checkpoints](https://github.com/natanelia/zerocopy/blob/main/docs/redux-checkpoints.md) before using them.
 
 ## Workers and ownership
 
@@ -157,17 +156,17 @@ worker.postMessage(getWorkerData({ stock: store.getState().catalog.stock }));
 
 Do not put raw `WebAssembly.Memory`, `SharedArrayBuffer`, or worker objects in Redux actions. Attach snapshots with `initWorker()`. Include an application revision or request ID and discard stale results.
 
-An attached snapshot is suitable for read-only UI state, but reducers cannot allocate updates in its arena. Use `compact()` for an independent writable copy. Worker sharing does not make reducers asynchronous or remove catalog-filtering costs. Browser headers and runtime differences are covered in [Worker sharing](worker-sharing.md). The `bindRedux()` and `reduxSource()` session helpers remain exported from `zerocopy/redux`.
+An attached snapshot is suitable for read-only UI state, but reducers cannot allocate updates in its arena. Use `compact()` for an independent writable copy. Worker sharing does not make reducers asynchronous or remove catalog-filtering costs. Browser headers and runtime differences are covered in [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/). The `bindRedux()` and `reduxSource()` session helpers remain exported from `zerocopy/redux`.
 
 ## Memory and long editing sessions
 
 Snapshots, workers, payloads, selectors, nested dependencies, and DevTools history can retain arenas. Trimming history does not reclaim dead nodes while the current snapshot still uses the same append-only arena.
 
-Compact live state at a controlled boundary, keep the result, and release old holders. A module-default arena stays referenced until its reset function selects a new one. Reset does not compact current state. Avoid compaction on every dispatch and measure its copy cost separately. See [Architecture and memory](architecture.md).
+Compact live state at a controlled boundary, keep the result, and release old holders. A module-default arena stays referenced until its reset function selects a new one. Reset does not compact current state. Avoid compaction on every dispatch and measure its copy cost separately. See [Architecture and memory](https://natanelia.github.io/zerocopy/docs/memory/).
 
 ## Tests and upstream contracts
 
-The [contributor commands](../CONTRIBUTING.md#set-up-and-test) build the package, run core and Redux type checks, and execute integration tests. [`redux.test.ts`](../redux.test.ts) covers Toolkit, Immer, old states, codecs, workers, and selectors. [`redux-regression.test.ts`](../redux-regression.test.ts) covers codec limits, imports, heap restore, and JSAN. The additional checkpoint, JSAN, and Toolkit suites run with `bun run test:redux`. Browser tests cover Chromium, module workers, and React-Redux rendering.
+The [contributor commands](https://github.com/natanelia/zerocopy/blob/main/CONTRIBUTING.md#set-up-and-test) build the package, run core and Redux type checks, and execute integration tests. [`redux.test.ts`](https://github.com/natanelia/zerocopy/blob/main/redux.test.ts) covers Toolkit, Immer, old states, codecs, workers, and selectors. [`redux-regression.test.ts`](https://github.com/natanelia/zerocopy/blob/main/redux-regression.test.ts) covers codec limits, imports, heap restore, and JSAN. The additional checkpoint, JSAN, and Toolkit suites run with `bun run test:redux`. Browser tests cover Chromium, module workers, and React-Redux rendering.
 
 These checks use the DevTools instrument and JSAN libraries, not the installed browser extension UI. The public-consumer type checks use generated declarations. There is no separate measured Redux performance claim.
 

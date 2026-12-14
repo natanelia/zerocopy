@@ -1,14 +1,14 @@
 # State sessions and automatic publication
 
-[Documentation](README.md) · [Typed tasks](workers.md) · [Manual transport](worker-sharing.md) · [Memory and ownership](architecture.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [Typed tasks](https://natanelia.github.io/zerocopy/docs/workers/) · [Manual transport](https://natanelia.github.io/zerocopy/docs/transport/) · [Memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/)
 
-Use a session when workers need the latest state or a stream of snapshots, but you already have a task scheduler or RPC system. Use [typed task executors](workers.md) when you also need request/response calls or a pool.
+Use a session when workers need the latest state or a stream of snapshots, but you already have a task scheduler or RPC system. Use [typed task executors](https://natanelia.github.io/zerocopy/docs/workers/) when you also need request/response calls or a pool.
 
 Sessions publish collection handles and arena information. They do not run tasks, merge edits, or allow concurrent writers.
 
 ## Automatic shared state
 
-Follow the [browser setup](workers.md#browser-setup) first. The owner stores the current immutable collections. Connected workers receive read-only snapshots.
+Follow the [browser setup](https://natanelia.github.io/zerocopy/docs/workers/#browser-setup) first. The owner stores the current immutable collections. Connected workers receive read-only snapshots.
 
 **main.ts**
 
@@ -81,7 +81,7 @@ await shared.ready;
 // At teardown: shared.dispose();
 ```
 
-The adapter does not replace Redux reducers or add a Redux runtime dependency. It skips publications when selected descriptors do not change. Existing Redux Toolkit middleware policy still applies; see the [Redux guide](redux.md).
+The adapter does not replace Redux reducers or add a Redux runtime dependency. It skips publications when selected descriptors do not change. Existing Redux Toolkit middleware policy still applies; see the [Redux guide](https://natanelia.github.io/zerocopy/docs/redux/).
 
 For a task executor, use `reduxSource(store, select)` as its `state` option instead. This supplies `getSnapshot()` and `subscribe()` without creating another store.
 
@@ -136,7 +136,7 @@ Use `{ strategy: 'all', capacity: 32 }` for a bounded queue of every received sn
 
 `createSharedSession(initial)` supports manual `publish(next)`. Connect endpoints before publication. For a one-shot send, use `shareWithWorker(endpoint, value)` on the sender and `receiveShared<State>()` on the reader. Returned collection handles retain their arenas after the one-shot session closes.
 
-For control of the wire protocol itself, use [`getWorkerData()` and `initWorker()`](worker-sharing.md), not a session.
+For control of the wire protocol itself, use [`getWorkerData()` and `initWorker()`](https://natanelia.github.io/zerocopy/docs/transport/), not a session.
 
 ## Runtime and lifecycle
 
@@ -146,13 +146,15 @@ Use matching `channel` names on each end when several sessions share an endpoint
 
 `shared.disconnect(worker)` removes one owner connection. `shared.dispose()` removes all connections, pending publication, and source subscriptions. Neither closes caller-owned ports nor terminates workers. Dispose the session before application termination. Node exit/close events and message errors close affected sessions. Browser `worker.terminate()` has no reliable matching event here; pending acknowledgements also have a timeout.
 
-Retained snapshots remain readable. Worker writes to an attached arena throw a read-only error. Send edit commands to the allocating owner, or explicitly [compact](architecture.md#compact-at-an-application-boundary) into an independent writable arena.
+Retained snapshots remain readable. Worker writes to an attached arena throw a read-only error. Send edit commands to the allocating owner, or explicitly [compact](https://natanelia.github.io/zerocopy/docs/memory/#compact-at-an-application-boundary) into an independent writable arena.
 
 ## Memory and limits
 
+> **Package support** The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds `transferCopies`. On npm 0.2.1, use `copy: true` for an independent copy and omit `transferCopies`.
+
 With `copy: false`, each newly needed memory handle is shared with a connection. Later frames carry root descriptors, arena IDs, and used lengths. Reset, compaction, and new nested arenas cause new attachment. Backing storage is shared, not transferred or detached.
 
-Bun defaults to `copy: true`; Node and supported browsers default to shared mode. Copy mode copies used arena prefixes and is not zero-copy. A page-to-SharedWorker connection cannot share backing memory across the agent-cluster boundary; see the [SharedWorker task example](workers.md#connect-a-sharedworker). Copy mode still requires an environment able to create the engine's shared WASM arenas.
+Bun defaults to `copy: true`; Node and supported browsers default to shared mode. Copy mode copies used arena prefixes and is not zero-copy. A page-to-SharedWorker connection cannot share backing memory across the agent-cluster boundary; see the [SharedWorker task example](https://natanelia.github.io/zerocopy/docs/workers/#connect-a-sharedworker). Copy mode still requires an environment able to create the engine's shared WASM arenas.
 
 For a native endpoint that supports transfer lists, opt in per owner connection with `await shared.connect(worker, { transferCopies: true })` in a session created with `copy: true`. This transfers each fresh per-peer arena copy instead of structured-cloning it again. It does not transfer the owner's backing memory, change the wire format, or reduce the bytes in each snapshot. The reader still attaches an independent copy, and previously received snapshots stay valid. Leave the option off for custom endpoints that do not support transfer lists. Configure it when first connecting; disconnect before changing options for an existing peer.
 
@@ -166,7 +168,7 @@ These are trusted same-application protocols. Envelope checks do not authenticat
 
 `worker.test.ts` covers protocol transitions, publication, cleanup, and queue bounds. `proofs/worker-sessions.mjs` uses real Node workers and Redux. `demo/sessions.browser.test.ts` uses a real browser module worker. `tsconfig.worker.json` checks the public declarations.
 
-After the [source build](../README.md#build-from-source), run:
+After the [source build](https://natanelia.github.io/zerocopy/docs/getting-started/#install-the-source-package), run:
 
 ```sh
 bunx tsc --noEmit -p tsconfig.worker.json
@@ -175,4 +177,4 @@ node proofs/worker-sessions.mjs
 bun run test:browser
 ```
 
-Task examples have their own [documentation checks](workers.md#api-reference). Collection and transport examples keep their existing Markdown checks.
+Task examples have their own [documentation checks](https://natanelia.github.io/zerocopy/docs/workers/#api-reference). Collection and transport examples keep their existing Markdown checks.

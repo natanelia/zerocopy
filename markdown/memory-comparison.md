@@ -1,8 +1,8 @@
 # SharedMap recorded memory
 
-This report preserves an earlier synthetic-record workload with keyed reads, sparse replacements and retained revisions. It does not measure the current [product catalog](../website/content/catalog.md). Original fixture fields and source hashes remain in the [recorded method](../proofs/feature-map-memory-method.md). The [historical SharedList report](memory-comparison.md) measures log columns and remains unchanged.
+This report preserves an earlier synthetic-record workload with keyed reads, sparse replacements and retained revisions. It does not measure the current [product catalog](https://natanelia.github.io/zerocopy/docs/catalog/). Original fixture fields and source hashes remain in the [recorded method](https://github.com/natanelia/zerocopy/blob/main/proofs/feature-map-memory-method.md). The [historical SharedList report](https://natanelia.github.io/zerocopy/docs/historical-sharedlist-memory/) measures log columns and remains unchanged.
 
-**Recorded copy strategy: incremental copy.** Native Map, Immutable.js Map and Immer Map receive a full dataset at load and only the 100 changed ID/object pairs on each edit. The figures below do not measure full-copy updates. The current [browser benchmark](../website/README.md#catalog-benchmark) separately measures both copy strategies.
+**Recorded copy strategy: incremental copy.** Native Map, Immutable.js Map and Immer Map receive a full dataset at load and only the 100 changed ID/object pairs on each edit. The figures below do not measure full-copy updates. The current [browser benchmark](https://natanelia.github.io/zerocopy/investigation-benchmark/) separately measures both copy strategies.
 
 ## Results with reader workers
 
@@ -20,7 +20,7 @@ Both compare medians from three fresh trials with 100,000 synthetic records, 100
 
 <!-- feature-memory:rss -->
 
-![Whole-process endpoint RSS at matched two-reader and four-reader counts](assets/feature-memory-rss.svg)
+![Whole-process endpoint RSS at matched two-reader and four-reader counts](https://natanelia.github.io/zerocopy/assets/feature-memory-rss.svg)
 
 All four maps run the same workload at each reader count. The chart uses the `edited-retained` stage: 100,000 objects, 1,000 requested IDs including 90 misses, one 100-object replacement batch, and revision 0 plus current revision 1 retained in every owner and reader. RSS counts the whole Node process, including the owner, readers and runtime. The raw report also records process high-water RSS separately; the chart does not show that peak.
 
@@ -34,7 +34,7 @@ The eight-reader run uses the same workload and identical built library, adapter
 
 <!-- feature-memory:rss-eight -->
 
-![Eight-reader whole-process endpoint RSS from the separate AMD EPYC 7763 cohort](assets/feature-memory-rss-eight.svg)
+![Eight-reader whole-process endpoint RSS from the separate AMD EPYC 7763 cohort](https://natanelia.github.io/zerocopy/assets/feature-memory-rss-eight.svg)
 
 With eight readers, SharedMap's median endpoint RSS is 281.18 MiB versus native Map's 961.34 MiB, 70.8% lower within this cohort. Three new trials per implementation produce 12 cases. Eight readers run four copies each of lookup and validation. No earlier case was rerun or pooled into these medians. Both original and new cohort data keep their own source commit, timestamps, runtime, host, raw cases and terminal receipt.
 
@@ -68,6 +68,6 @@ To record a new eight-reader-only cohort, set `FEATURE_MEMORY_READERS=8` and use
 
 The documentation importer’s `--eight-readers` option is narrower: it requires the preserved `referenceRecording` and byte-identical original runtime to update this fixed supplemental chart. Ordinary fresh eight-reader outputs are standalone records and intentionally cannot replace this historical documentation cohort. Publishing a different cohort needs a new, explicitly reviewed comparison and its own provenance.
 
-Use the [contributor setup](../CONTRIBUTING.md) and build the declared runtime before recording. The destination must be new or empty. Raw process output, calibration, source hashes, all stages, component samples and failures are retained. The [complete proof method](../proofs/feature-map-memory-method.md) describes the fixed 36-case matrix, accounting and limits.
+Use the [contributor setup](https://github.com/natanelia/zerocopy/blob/main/CONTRIBUTING.md) and build the declared runtime before recording. The destination must be new or empty. Raw process output, calibration, source hashes, all stages, component samples and failures are retained. The [complete proof method](https://github.com/natanelia/zerocopy/blob/main/proofs/feature-map-memory-method.md) describes the fixed 36-case matrix, accounting and limits.
 
 The browser benchmark measures timings separately. These Node values do not measure the browser, the current device, or production application memory. Run the intended workload on the target device before choosing a design.

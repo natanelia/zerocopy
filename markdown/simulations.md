@@ -1,6 +1,6 @@
 # Simulation and world-state tools
 
-[All use cases](../../docs/use-cases.md) · [Memory and ownership](../../docs/architecture.md)
+[All use cases](https://natanelia.github.io/zerocopy/docs/use-cases/) · [Memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/)
 
 A simulation editor may need analysis, planning, and visual inspection of the same world state. The simulation can own the state and publish versions for readers. This is useful when the state is a large structured collection, not just a few numbers.
 
@@ -18,4 +18,4 @@ Zerocopy does not supply a game engine, physics solver, GPU pipeline, determinis
 
 Benchmark the whole pipeline, including immutable allocation, publication frequency, decoded values, and retained history. A rapidly changing frame can make a persistent collection model less suitable than a dedicated buffer representation.
 
-This is an application design, not a production simulation shipped by zerocopy. Use the [log explorer](log-explorer.md) to see the ownership and stable-reader pattern in a smaller working application.
+This is an application design, not a production simulation shipped by zerocopy. Use the [log explorer](https://natanelia.github.io/zerocopy/docs/log-explorer/) to see the ownership and stable-reader pattern in a smaller working application.

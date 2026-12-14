@@ -3,7 +3,6 @@ import { KINDS, MAX_REVISION } from './catalog-core.mjs';
 import { Peer } from './catalog-peer.mjs';
 import { formatMilliseconds, compareElapsed } from './catalog-timings.mjs';
 const $ = id => document.getElementById(id);
-const kinds = document.querySelector('[data-feature-mode]').dataset.featureMode === 'compare' ? KINDS : ['shared'];
 const timingPhases = { read: 'Latest read + validate', build: 'Build collection', handoff: 'Initial handoff', update: 'Replace + handoff' };
 const timingSnapshots = new Map();
 let timingSequence = 0;
@@ -30,14 +29,17 @@ function captureRead(values, first = false) {
 }
 function renderTiming() {
   const phase = $('feature-phase').value, snapshot = timingSnapshots.get(phase);
-  const available = !busy && snapshot && kinds.every(kind => snapshot.values.has(kind));
+  const available = !busy && snapshot && KINDS.every(kind => snapshot.values.has(kind));
   const context = busy ? 'Operation in progress. Comparisons will appear after verification.' : available ? snapshot.context : 'No measurement for this phase yet.';
   $('feature-timing-context').textContent = context;
-  for (const kind of kinds) {
+  const maximum = available ? Math.max(...snapshot.values.values()) : 0;
+  for (const kind of KINDS) {
     const panel = document.querySelector(`[data-feature-kind="${kind}"]`), time = panel.querySelector('[data-timing]');
     panel.querySelector('[data-timing-label]').textContent = timingPhases[phase];
     panel.querySelector('[data-timing-context]').textContent = context;
     time.textContent = available ? formatMilliseconds(snapshot.values.get(kind)) : '—';
+    const bar = panel.querySelector('.feature-timing-fill');
+    bar.style.width = maximum > 0 ? `${snapshot.values.get(kind) / maximum * 100}%` : '0';
     delete time.dataset.elapsedMs; delete time.dataset.operation;
     let delta = busy ? 'Measuring…' : 'Run an operation to compare.';
     if (available) {
@@ -54,9 +56,13 @@ function clearResults() {
   timingSnapshots.clear(); $('feature-phase').value = 'read';
   $('feature-revision').textContent = $('feature-view-label').textContent = '—';
   $('feature-detail').textContent = 'No product loaded.';
-  $('feature-rows').replaceChildren(); $('feature-issues').replaceChildren();
+  $('feature-rows').replaceChildren();
+  const issue = document.createElement('li');
+  issue.textContent = 'No validation run yet.';
+  $('feature-issues').replaceChildren(issue);
   for (const panel of document.querySelectorAll('.feature-design')) {
     for (const field of ['found', 'invalid', 'unavailable', 'read', 'build', 'handoff', 'update']) panel.querySelector(`[data-${field}]`).textContent = '—';
+    delete panel.dataset.verified;
     panel.querySelector('[data-checked]').textContent = 'No result yet';
     panel.querySelector('[data-fingerprint]').textContent = 'No fingerprint yet.';
     panel.querySelector('[data-read-context]').textContent = 'No completed read yet.';
@@ -69,6 +75,7 @@ function render(values) {
     panel.querySelector('[data-found]').textContent = `${lookup.found} / ${lookup.requested}`;
     panel.querySelector('[data-invalid]').textContent = validation.invalid.toLocaleString();
     panel.querySelector('[data-unavailable]').textContent = validation.unavailable.toLocaleString();
+    panel.dataset.verified = '';
     panel.querySelector('[data-checked]').textContent = `Latest read verified · ${result.verifiedReplies} worker replies`;
     panel.querySelector('[data-fingerprint]').textContent = `Fingerprint ${lookup.fingerprint.toString(16)}`;
     panel.querySelector('[data-read-context]').textContent = timingSnapshots.get('read').context;
@@ -114,7 +121,7 @@ $('feature-load-form').addEventListener('submit', event => {
   event.preventDefault(); if (peers.size || !ready) return;
   void operation(async token => {
     status('Starting catalog owners and real reader workers…');
-    for (const kind of kinds) peers.set(kind, new Peer(new URL('./feature-owner.mjs', import.meta.url)));
+    for (const kind of KINDS) peers.set(kind, new Peer(new URL('./feature-owner.mjs', import.meta.url)));
     controls();
     await Promise.all([...peers].map(([kind, peer]) => peer.request('prepare', { kind, readers: 2 })));
     const setups = await Promise.all([...peers].map(async ([kind, peer]) => [kind, await peer.request('load', { count: Number($('feature-count').value) })]));

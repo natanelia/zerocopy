@@ -4,7 +4,7 @@ Use a string-keyed `SharedMap` when several workers need selected records from a
 
 ## Try the replacement
 
-Open the [live comparison](../README.md#product-catalog-comparison), load the sample and inspect `product/000000`.
+Open the [live comparison](https://natanelia.github.io/zerocopy/compare/), load the sample and inspect `product/000000`.
 
 1. Revision 0 has a zero price. The validation worker reports an invalid record.
 2. Select **Replace 100 products**. The product gets a price of 2,500 cents, unavailable status and zero stock.
@@ -17,7 +17,6 @@ The same controls work across SharedMap, native Map, Immutable.js Map and Immer 
 
 The example uses the current object codec and public batch API:
 
-<!-- example: catalog-snapshots -->
 ```ts
 import { SharedMap, getWorkerData, json } from 'zerocopy';
 
@@ -76,9 +75,11 @@ The benchmark's preserved legacy control measures the four baseline implementati
 
 SharedMap publishes shared descriptors and appears first. For the two edited-publication phases, full-copy Native Map, Immutable.js and Immer appear immediately after SharedMap, followed by the three incremental-copy baselines. Other phases show SharedMap and incremental-copy baselines only. Full-copy samples still load identical data and verify current and retained reader snapshots; they do not duplicate construction or query measurements. The owner performs the same collection update for both copy strategies.
 
-SharedMap uses generic object `setMany` for initial construction and replacement. This exercises object serialization and bulk object staging. The example uses the current production runtime; no unmerged optimization is included.
+SharedMap uses generic object `setMany` for initial construction and replacement. This exercises object serialization and bulk object staging. The demo runs the source build identified in the footer.
 
 ## Read the measurements
+
+> **Package support** The selective `getView()` and `toObject()` cases use the [source build](https://natanelia.github.io/zerocopy/docs/builds/). With npm 0.2.1, use `get()` to read object values.
 
 The browser benchmark starts fresh owner and reader workers for every sample and API. Its primary charts distinguish full-object `.get()`, the immediate cached repeat, and an identical selective projection using either `.get()` or `getView()`. The selective query returns ID, name, price and revision for available books; it never computes a full-record fingerprint. Explicit mutable and frozen `toObject()` materialization appears separately.
 
@@ -88,7 +89,7 @@ The legacy control retains four baseline cases across input generation, construc
 
 The same 1,000 IDs, 100 edits and two readers apply to every path within each workload. Baseline first queries use fresh attachments; repeated queries can use local caches. All paths, including full-copy cases, verify current and retained records against the independent reference after measured operations. Legacy fingerprints cover every requested ID and all relevant record fields; **fingerprint generation is timed**, while the independent comparison is untimed. Browser timings exclude DOM painting and do not measure memory.
 
-The separate [recorded memory report](../../docs/feature-map-memory.md) preserves the earlier synthetic-record fixture with **incremental copy only** for native, Immutable.js and Immer replicas. It does not measure this product catalog or full-copy updates. It uses fresh Node processes, 100,000 records, zero/two/four readers plus a separate eight-reader cohort and three trials per case. It reports JavaScript retention, tracked buffers, unique backing capacity, arena-used bytes and RSS separately. The original [SharedList memory report](../../docs/memory-comparison.md) remains historical evidence for its log-column workload.
+The separate [recorded memory report](https://natanelia.github.io/zerocopy/docs/memory-comparison/) preserves the earlier synthetic-record fixture with **incremental copy only** for native, Immutable.js and Immer replicas. It does not measure this product catalog or full-copy updates. It uses fresh Node processes, 100,000 records, zero/two/four readers plus a separate eight-reader cohort and three trials per case. It reports JavaScript retention, tracked buffers, unique backing capacity, arena-used bytes and RSS separately. The original [SharedList memory report](https://natanelia.github.io/zerocopy/docs/historical-sharedlist-memory/) remains historical evidence for its log-column workload.
 
 ## Keep the limits visible
 

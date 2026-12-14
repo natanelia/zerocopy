@@ -1,18 +1,18 @@
 # Get started: share state with a worker
 
-[README](../README.md) · [State sessions](worker-sessions.md) · [Collection API](api.md)
+[README](https://natanelia.github.io/zerocopy/) · [State sessions](https://natanelia.github.io/zerocopy/docs/sessions/) · [Collection API](https://natanelia.github.io/zerocopy/docs/collections/)
 
 Create state on the main thread. Connect a dedicated worker. Both threads can then read their collection snapshots directly.
 
-The first snapshot contains 10,000 event messages. The owner appends a timeout while a worker retains the earlier view. No task definition or task server is needed. This is a connection lesson; the [log explorer](../website/content/log-explorer.md) builds a complete investigation UI, and [other use cases](use-cases.md) apply the same pattern elsewhere.
+The first snapshot contains 10,000 event messages. The owner appends a timeout while a worker retains the earlier view. No task definition or task server is needed. This is a connection lesson; the [log explorer](https://natanelia.github.io/zerocopy/docs/log-explorer/) builds a complete investigation UI, and [other use cases](https://natanelia.github.io/zerocopy/docs/use-cases/) apply the same pattern elsewhere.
 
 ## Before you start
 
 Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **zerocopy 0.2.1**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
 
-You will see the owner and worker reach **10,001 events**, while the worker's retained snapshot stays at **10,000**. To see the result before setting up a project, open the [snapshot playground](../website/README.md#playground).
+You will see the owner and worker reach **10,001 events**, while the worker's retained snapshot stays at **10,000**. To see the result before setting up a project, open the [snapshot playground](https://natanelia.github.io/zerocopy/playground/).
 
-For a server-side application, start with the complete [Node.js worker example](workers.md#nodejs-workers). It does not need browser response headers.
+For a server-side application, start with the complete [Node.js worker example](https://natanelia.github.io/zerocopy/docs/workers/#nodejs-workers). It does not need browser response headers.
 
 ## Install zerocopy
 
@@ -34,7 +34,6 @@ Already have a TypeScript application? Install zerocopy there, then apply the br
 
 Create **vite.config.mjs** in the project root:
 
-<!-- example: starter-vite-config -->
 ```js
 import { defineConfig } from 'vite';
 
@@ -56,7 +55,6 @@ The [response headers](https://vite.dev/config/server-options.html#server-header
 
 Create **index.html** beside it:
 
-<!-- example: starter-html -->
 ```html
 <!doctype html>
 <html lang="en">
@@ -72,7 +70,7 @@ Create **index.html** beside it:
 </html>
 ```
 
-On a deployed host, use HTTPS and configure the same isolation headers for the page and worker scripts. Vite's local settings do not configure your production host. Third-party resources must satisfy the embedder policy too; see [browser setup](workers.md#browser-setup).
+On a deployed host, use HTTPS and configure the same isolation headers for the page and worker scripts. Vite's local settings do not configure your production host. Third-party resources must satisfy the embedder policy too; see [browser setup](https://natanelia.github.io/zerocopy/docs/workers/#browser-setup).
 
 ## Copy these two files
 
@@ -80,7 +78,6 @@ Save both files beside `index.html`. The [standard worker URL syntax](https://vi
 
 **main.ts**
 
-<!-- example: readme-direct-owner -->
 ```ts
 const output = document.createElement('pre');
 output.setAttribute('role', 'status');
@@ -124,7 +121,6 @@ console.log(state.current.events.size); // 10001 immediately on the owner.
 
 **state.worker.ts**
 
-<!-- example: readme-direct-reader -->
 ```ts
 import type { SharedList } from 'zerocopy';
 import { connectSharedSession } from 'zerocopy/worker';
@@ -173,7 +169,7 @@ The owner logs `10000`, then `10001` in the browser console. The worker sees the
 - **The page stays on “Connecting the worker…”:** check the browser console for a worker error. Both TypeScript files must sit beside `index.html`, and the worker URL must exactly match `state.worker.ts`.
 - **A production build rejects top-level await:** keep `build.target: 'esnext'` and `worker.format: 'es'` in the config, then use a browser that supports them.
 
-Keep the dynamic imports after the isolation check. Default arenas are allocated on first collection use; copy transport still needs that shared-memory support. [Browser setup](workers.md#browser-setup) explains the limits.
+Keep the dynamic imports after the isolation check. Default arenas are allocated on first collection use; copy transport still needs that shared-memory support. [Browser setup](https://natanelia.github.io/zerocopy/docs/workers/#browser-setup) explains the limits.
 
 To inspect a production bundle locally, run `npx vite build`, then `npx vite preview --host 127.0.0.1`. Vite transforms TypeScript; it does not type-check it. Add your application's TypeScript checks before shipping.
 
@@ -193,17 +189,17 @@ Create each worker through your existing setup, then connect them together:
 await state.connect([workerA, workerB]);
 ```
 
-Each worker uses the same `connectSharedSession<Model>()` setup and reads locally. A pool is not required. Browser SharedWorker connections have a different sharing boundary; use the [SharedWorker guide](workers.md#connect-a-sharedworker) for explicit copy transport.
+Each worker uses the same `connectSharedSession<Model>()` setup and reads locally. A pool is not required. Browser SharedWorker connections have a different sharing boundary; use the [SharedWorker guide](https://natanelia.github.io/zerocopy/docs/workers/#connect-a-sharedworker) for explicit copy transport.
 
 ## Clean up
 
 At application teardown, call `state.dispose()` before `worker.terminate()`. In a worker that remains alive for other work, call `shared.dispose()` to remove its session listeners.
 
-Disposal does not free individual collection nodes. Retained snapshots can keep their arenas alive. See [memory and compaction](architecture.md) for long-lived applications.
+Disposal does not free individual collection nodes. Retained snapshots can keep their arenas alive. See [memory and compaction](https://natanelia.github.io/zerocopy/docs/memory/) for long-lived applications.
 
 ## Next steps
 
-[Typed objects and nested collections](api.md) · [Subscriptions and Redux sources](worker-sessions.md) · [Optional tasks and pools](workers.md) · [Manual snapshot transport](worker-sharing.md)
+[Typed objects and nested collections](https://natanelia.github.io/zerocopy/docs/collections/) · [Subscriptions and Redux sources](https://natanelia.github.io/zerocopy/docs/sessions/) · [Optional tasks and pools](https://natanelia.github.io/zerocopy/docs/workers/) · [Manual snapshot transport](https://natanelia.github.io/zerocopy/docs/transport/)
 
 ## Install the source package
 

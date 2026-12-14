@@ -1,6 +1,6 @@
 # Worker sharing
 
-[Documentation](README.md) · [API](api.md) · [Memory and ownership](architecture.md)
+[Documentation](https://natanelia.github.io/zerocopy/docs/) · [API](https://natanelia.github.io/zerocopy/docs/collections/) · [Memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/)
 
 Use `getWorkerData()` to describe snapshots and their arenas. Use `initWorker()` to attach read-only collection views in another worker. This guide covers the transport exported by `zerocopy`.
 
@@ -13,13 +13,12 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Check `crossOriginIsolated` in the application. Review third-party scripts, images, and frames before enabling these headers; resources may need compatible CORS or Cross-Origin-Resource-Policy settings. The [local demo server](../demo/serve.ts) supplies isolation headers.
+Check `crossOriginIsolated` in the application. Review third-party scripts, images, and frames before enabling these headers; resources may need compatible CORS or Cross-Origin-Resource-Policy settings. The [local demo server](https://github.com/natanelia/zerocopy/blob/main/demo/serve.ts) supplies isolation headers.
 
 Use a bundler that supports TypeScript module workers and `new URL(..., import.meta.url)`. Build the package first. These are two separate files. Load the library with a dynamic import after the isolation check so unsupported browsers receive a clear error before setup. Default arenas are allocated on first collection use, not on import.
 
 **main.ts**
 
-<!-- example: browser-owner -->
 ```ts
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
@@ -39,7 +38,6 @@ worker.postMessage(getWorkerData({ stock }, { copy: false }));
 
 **worker.ts**
 
-<!-- example: browser-reader -->
 ```ts
 import { initWorker, type SharedMap, type WorkerData } from 'zerocopy';
 
@@ -67,7 +65,6 @@ Node workers do not use browser isolation headers. Save the files below together
 
 **main.mjs**
 
-<!-- example: node-owner -->
 ```js
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
@@ -88,7 +85,6 @@ try {
 
 **worker.mjs**
 
-<!-- example: node-reader -->
 ```js
 import { parentPort, workerData } from 'node:worker_threads';
 import { initWorker } from 'zerocopy';
@@ -130,19 +126,18 @@ There is one allocating writer per arena. An attached worker cannot allocate upd
 
 ## Lifetime and limits
 
-Retained worker views and message payloads can keep full arenas alive. Release them when a job ends. Terminating a worker does not release references that remain on the owner. Follow the [compaction guidance](architecture.md#compact-at-an-application-boundary) for long-lived data.
+Retained worker views and message payloads can keep full arenas alive. Release them when a job ends. Terminating a worker does not release references that remain on the owner. Follow the [compaction guidance](https://natanelia.github.io/zerocopy/docs/memory/#compact-at-an-application-boundary) for long-lived data.
 
 Custom comparator functions cannot be transported. Strings and JSON still require decoding; some runtimes copy a requested byte range before UTF-8 decoding. Objects returned by decoding are JavaScript values local to the reader, not shared object identities.
 
-For the transport tests, see [`workers.test.ts`](../workers.test.ts), the [Node worker check](../proofs/node-worker.mjs), and the [Chromium tests](../demo/workers.browser.test.ts). Documentation checks execute the Node pair and both browser examples directly from Markdown. The browser checks cover shared transport with isolation headers and rejection before library loading without those headers.
+For the transport tests, see [`workers.test.ts`](https://github.com/natanelia/zerocopy/blob/main/workers.test.ts), the [Node worker check](https://github.com/natanelia/zerocopy/blob/main/proofs/node-worker.mjs), and the [Chromium tests](https://github.com/natanelia/zerocopy/blob/main/demo/workers.browser.test.ts). Documentation checks execute the Node pair and both browser examples directly from Markdown. The browser checks cover shared transport with isolation headers and rejection before library loading without those headers.
 
 ## Minimal browser pair
 
-This shorter pair sends one snapshot and returns one value. It uses the same [browser setup](#browser-setup) as the example above. Use a [state session](worker-sessions.md) instead when workers need later updates automatically.
+This shorter pair sends one snapshot and returns one value. It uses the same [browser setup](https://natanelia.github.io/zerocopy/docs/transport/#browser-setup) as the example above. Use a [state session](https://natanelia.github.io/zerocopy/docs/sessions/) instead when workers need later updates automatically.
 
 **main.ts**
 
-<!-- example: readme-browser-owner -->
 ```ts
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
@@ -159,7 +154,6 @@ worker.postMessage(getWorkerData({ stock }, { copy: false }));
 
 **worker.ts**
 
-<!-- example: readme-browser-reader -->
 ```ts
 import { initWorker, type SharedMap, type WorkerData } from 'zerocopy';
 

@@ -18,7 +18,7 @@ before.get('document-1'); // 'Draft title'
 after.get('document-1'); // 'Updated title'
 ```
 
-A worker holding the earlier snapshot can complete its check. The owner can keep editing. The [playground](../README.md#playground) makes this visible with actual shared memory.
+A worker holding the earlier snapshot can complete its check. The owner can keep editing. The [playground](https://natanelia.github.io/zerocopy/playground/) makes this visible with actual shared memory.
 
 ## Make stale results explicit
 
@@ -26,7 +26,7 @@ The result of a background check can be correct for an old version and wrong for
 
 Cancellation helps avoid unwanted work, but it does not roll back side effects. A worker running synchronous JavaScript must yield to its event loop before it can process a cancel message.
 
-For an existing Redux application, retain the store as the owner. Select only shared collections for worker publication. See the [Redux guide](../../docs/redux.md) and [source adapters](../../docs/worker-sessions.md#redux-and-other-stores).
+For an existing Redux application, retain the store as the owner. Select only shared collections for worker publication. See the [Redux guide](https://natanelia.github.io/zerocopy/docs/redux/) and [source adapters](https://natanelia.github.io/zerocopy/docs/sessions/#redux-and-other-stores).
 
 ## Budget the history
 
@@ -34,7 +34,7 @@ Retaining one small handle can retain its arena. Append-only allocation does not
 
 Choose a history limit. Compact at a controlled application boundary. Release references from histories, workers, caches, and transport payloads. Compaction creates new backing storage and temporarily keeps the old storage too.
 
-See [memory and ownership](../../docs/architecture.md) before treating immutable handles like free snapshots.
+See [memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/) before treating immutable handles like free snapshots.
 
 ## Keep collaboration separate
 

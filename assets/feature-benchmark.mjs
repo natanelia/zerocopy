@@ -101,6 +101,15 @@ async function loadIdentity(runToken = generation, verifyAssets = false) {
 }
 void loadIdentity();
 
+function showMethod() {
+  if (location.hash === '#benchmark-method') $('benchmark-method').open = true;
+}
+window.addEventListener('hashchange', showMethod);
+showMethod();
+document.querySelector('a[href="#benchmark-method"]').addEventListener('click', () => {
+  $('benchmark-method').open = true;
+});
+
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
