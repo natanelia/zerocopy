@@ -15,7 +15,7 @@ import {
 import {
   SharedMap2,
   mapCompactionProtocol
-} from "./chunk-g5y5pv5w.js";
+} from "./chunk-nb9zwh9g.js";
 import {
   SharedList2,
   listCompactionProtocol

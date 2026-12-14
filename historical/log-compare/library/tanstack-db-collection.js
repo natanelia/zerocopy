@@ -1,7 +1,7 @@
 import"./chunk-vb4t84x1.js";
 import {
   SharedMap2
-} from "./chunk-g5y5pv5w.js";
+} from "./chunk-nb9zwh9g.js";
 
 // tanstack-db-collection.ts
 class SharedCollection {

@@ -101,6 +101,17 @@ class SharedMap2 extends Snapshot {
     for (const leaf of a.leaves(this.root))
       yield a.leafKey(leaf, view);
   }
+  *valuesView() {
+    if (this.valueType !== "object")
+      throw new TypeError("JSON views require an object map");
+    if (!this.root)
+      return;
+    const a = this.arena, view = a.dv;
+    for (const leaf of a.leaves(this.root)) {
+      const start = leaf + 16 + view.getUint32(leaf + 8, true);
+      yield new JsonView2(a, start, view.getUint32(leaf + 12, true));
+    }
+  }
   *values() {
     if (!this.root)
       return;

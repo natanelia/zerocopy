@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "8992df3af782c0ab3c5cd8925ba1e6b1dcef0aec",
+  "sourceCommit": "e152606a71e102b575f584e47224f993d9a046b0",
   "version": "0.2.1",
   "dependencies": {
     "immutable": "5.1.9",
@@ -40,21 +40,21 @@
     "docs/catalog/",
     "docs/editors/"
   ],
-  "librarySHA256": "bb7173481fe5fe8ca55887522c420cf8f6379a97a4c7fbe5ba97ef24413b0835",
+  "librarySHA256": "41298d16e0386abce1d2945de2847de0d36ab9302a839273e7015b45d6ab9bbe",
   "sourceDirty": false,
   "libraryFilesSHA256": {
     "chunk-213snpg2.js": "c3bcc6f573b12bd79da20038f75d294a101c6d68d2a4f32e3fa9c636d7ee6a93",
-    "chunk-c32bcjfe.js": "89dee70fee9f66b1d4b5dbe2a8adf3e5e294403926202155615bbd17d9b172ae",
-    "chunk-d91ppw6n.js": "1476de9c7384694b79b6bdfa7daf8817c00bf12531fb685acf81832dae1e20a9",
-    "chunk-g5y5pv5w.js": "af1db4d6e78f11cc132aa75242e52eabcaa75fbc6a5c9607d87905318e4770b0",
+    "chunk-6tc27rtn.js": "f54c58ee94f8270321126ffce68405406a66c011e8ce12fda798a7c718ddcbdb",
+    "chunk-nb9zwh9g.js": "8146295b3e7aefaa61b355fd333cc5eb1af6cba05e2ff52b814e5c961be93284",
     "chunk-vb4t84x1.js": "9648570a3b5efb03311edce25f4e51fc32c6df3f3e2ea56d941a032f89f89763",
+    "chunk-xzqqdt65.js": "68a5bc0b281dcd81c19cd193c71f956e83b1121516f470d27f2e0cb27002ed46",
     "geometry.js": "0564fc635e03c0b7dba639cc0ca8c2820a8f3e2c7b866517c038c7ff122039aa",
     "numeric.js": "cd4561320f5388dc9cad868ff66bc2c8d4c8c2221f6cb09f7a6dbe99e28bee47",
-    "redux.js": "9a68dfdf42064df78555698a40504c89513a916d3d99092332851e1d75502cc3",
-    "shared.js": "bb7173481fe5fe8ca55887522c420cf8f6379a97a4c7fbe5ba97ef24413b0835",
-    "state.js": "82410ec61ab1b0d454c6a354cf978d19ca68ab4b9145c62591c5ca5e061fcc52",
-    "tanstack-db-collection.js": "e003ca9d5e2255c608f75b31835dd949aa0ee21cbcb58252561ea4f57901f561",
-    "worker.js": "12d06ee3a90590d6eca1e58b7f9626b06d766814487f24d3029dd0f124dd1c72"
+    "redux.js": "bbd198d36aec757f2ba315e64570488917bacfc0b27af290fd9b667caa8d0981",
+    "shared.js": "41298d16e0386abce1d2945de2847de0d36ab9302a839273e7015b45d6ab9bbe",
+    "state.js": "03b422e73e94c3a11fc2efd219a4924a65064ee6f2fbcfb2abcbf93e9c74daff",
+    "tanstack-db-collection.js": "80f5d7ace1b661f7c794a2508f0f1cf68732f78f48157cb9f972052203698f0f",
+    "worker.js": "c72ab6b094b8bece183acbd1a04b9a5e51558046c77d81b85cf507f3855e805c"
   },
   "wasmFilesSHA256": {
     "doubly-linked-list.wasm": "67a4a8c1569022abf356ed431c53931314f13e8bae00c9996c0649fabd72e0ab",
