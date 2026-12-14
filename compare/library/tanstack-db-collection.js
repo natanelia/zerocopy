@@ -28,10 +28,7 @@ class SharedCollection {
     return new SharedCollection(this.id, this.data.delete(key));
   }
   toArray() {
-    const items = [];
-    for (const [_, value] of this.data.entries())
-      items.push(value);
-    return items;
+    return Array.from(this.data.values());
   }
   *entries() {
     for (const [key, value] of this.data.entries())

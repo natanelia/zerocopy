@@ -188,6 +188,16 @@ function endpointOf(value) {
 function msg(channel, client, fields) {
   return { protocol: PROTOCOL2, version: VERSION, channel, client, ...fields };
 }
+var idle = new Int32Array(1);
+function makeCancelFlag() {
+  if (typeof SharedArrayBuffer === "undefined")
+    return;
+  try {
+    return new Int32Array(new SharedArrayBuffer(4));
+  } catch {
+    return;
+  }
+}
 function valid(value, channel) {
   return value?.protocol === PROTOCOL2 && value.version === VERSION && value.channel === channel && typeof value.client === "string";
 }
@@ -217,6 +227,7 @@ function client(resource, options, owned) {
     throw new TypeError("memory must be share or copy");
   }
   const endpoint = endpointOf(resource), channel = options.channel ?? "default";
+  const shared = options.memory === "share" || options.memory === undefined && typeof Bun === "undefined";
   const clientId = Date.now().toString(36) + "-" + ++clients;
   const source = sourceOf(options.state);
   let closed = false, id = 0, constructed = false;
@@ -316,7 +327,10 @@ function client(resource, options, owned) {
           throw new Error("Worker executor is closed");
         if (id === Number.MAX_SAFE_INTEGER)
           throw new RangeError("Task IDs exhausted");
+        if (call.signal?.aborted)
+          throw call.signal.reason ?? new Error("Task aborted");
         const callId = ++id;
+        const flag = shared && (call.signal || call.timeoutMs !== undefined) ? makeCancelFlag() : undefined;
         let callTimer;
         const cleanup = () => {
           clearTimeout(callTimer);
@@ -325,6 +339,8 @@ function client(resource, options, owned) {
         const cancel = (error) => {
           if (!pending.has(callId))
             return;
+          if (flag)
+            Atomics.store(flag, 0, 1);
           cleanup();
           reject(error);
           try {
@@ -339,7 +355,10 @@ function client(resource, options, owned) {
         if (call.timeoutMs !== undefined)
           callTimer = setTimeout(() => cancel(new Error("Worker task timed out")), call.timeoutMs);
         try {
-          endpoint.postMessage(msg(channel, clientId, { kind: "call", id: callId, task, input, revision }));
+          const request = msg(channel, clientId, { kind: "call", id: callId, task, input, revision });
+          if (flag)
+            request.cancelBuffer = flag.buffer;
+          endpoint.postMessage(request);
         } catch (error) {
           pending.delete(callId);
           cleanup();
@@ -406,7 +425,7 @@ function local2(tasks, options) {
     if (call.timeoutMs)
       timer = setTimeout(() => controller.abort(new Error("Worker task timed out")), call.timeoutMs);
     try {
-      return await task({ state: source.getSnapshot(), signal: controller.signal }, input);
+      return await task({ state: source.getSnapshot(), signal: controller.signal, isCancelled: () => controller.signal.aborted }, input);
     } finally {
       if (timer)
         clearTimeout(timer);
@@ -520,11 +539,26 @@ async function serve2(tasks, options = {}) {
       }
       return;
     }
-    const callId = data.id, controller = new AbortController;
+    const { id: callId, cancelBuffer } = data;
+    if (cancelBuffer !== undefined && (typeof SharedArrayBuffer === "undefined" || !(cancelBuffer instanceof SharedArrayBuffer) || cancelBuffer.byteLength !== 4)) {
+      try {
+        endpoint.postMessage(msg(channel, data.client, { kind: "error", id: callId, message: "Invalid worker task cancellation buffer" }));
+      } catch (error) {
+        fail(errorOf(error));
+      }
+      return;
+    }
+    const controller = new AbortController, { signal } = controller;
+    const flag = cancelBuffer ? new Int32Array(cancelBuffer, 0, 1) : idle;
+    const isCancelled = () => Atomics.load(flag, 0) !== 0 || signal.aborted;
     value.running.set(callId, controller);
-    value.reader.then((reader) => atRevision(reader, data.revision, controller.signal)).then((snapshot) => {
-      controller.signal.throwIfAborted();
-      return task({ state: snapshot, signal: controller.signal }, data.input);
+    if (isCancelled())
+      controller.abort(new Error("Task aborted"));
+    value.reader.then((reader) => atRevision(reader, data.revision, signal)).then((snapshot) => {
+      signal.throwIfAborted();
+      if (isCancelled())
+        throw new Error("Task aborted");
+      return task({ state: snapshot, signal, isCancelled }, data.input);
     }).then((result) => {
       if (!value.closed)
         endpoint.postMessage(msg(channel, data.client, { kind: "result", id: callId, value: result }));

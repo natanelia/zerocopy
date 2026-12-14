@@ -10,7 +10,7 @@ import {
   connectSharedSession2,
   shareWithWorker2,
   receiveShared2
-} from "./chunk-6tc27rtn.js";
+} from "./chunk-6yjw2egh.js";
 import"./chunk-xzqqdt65.js";
 import"./chunk-nb9zwh9g.js";
 import"./chunk-213snpg2.js";
