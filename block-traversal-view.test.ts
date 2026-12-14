@@ -56,7 +56,7 @@ describe('block traversal snapshot views', () => {
           }
           probe.clear();
           expect(item.toArray()).toEqual(expected);
-          const count = (item.head ? 1 : 0) + item.tailSize;
+          const count = size ? 1 : 0; // one stable view covers both tree and tail
           expect(probe.calls).toEqual({ dv: count, refresh: count });
           if (C === SharedDoublyLinkedList) {
             probe.clear(); expect(item.toArrayReverse()).toEqual(expected.slice().reverse());

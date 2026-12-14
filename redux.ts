@@ -29,6 +29,13 @@ export const zerocopyImmutableCheck = Object.freeze({
 });
 export const zerocopyMiddlewareOptions = Object.freeze({ serializableCheck: zerocopySerializableCheck, immutableCheck: zerocopyImmutableCheck });
 
+// Selectors and value updates require exact frozen SharedMap snapshots.
+function checkedMapArena(map: unknown): Arena {
+  if (map && typeof map === 'object' && Object.isFrozen(map) && Object.getPrototypeOf(map) === SharedMap.prototype) {
+    try { return arenaOf(map); } catch { /* A matching prototype alone is not a snapshot. */ }
+  }
+  throw new TypeError('Expected a frozen SharedMap');
+}
 /** One-entry cache per component/key stream. Arena identity prevents address reuse errors. */
 export function createSharedMapEntrySelector<State, Args extends unknown[], T extends string>(
   selectMap: (state: State, ...args: { [K in keyof Args]: NoInfer<Args[K]> }) => SharedMap<T>,
@@ -38,8 +45,7 @@ export function createSharedMapEntrySelector<State, Args extends unknown[], T ex
   let lastValue: ValueOf<T> | undefined;
   return (state, ...args) => {
     const map = selectMap(state, ...args), key = selectKey(state, ...args);
-    if (sharedCollectionKind(map) !== 'SharedMap') throw new TypeError('Expected a frozen SharedMap');
-    const arena = arenaOf(map), leaf = arena.find(map.root, key);
+    const arena = checkedMapArena(map), leaf = arena.find(map.root, key);
     if (arena !== lastArena || leaf !== lastLeaf || map.valueType !== lastType) {
       lastValue = leaf ? arena.leafValue(map.valueType, leaf) : undefined;
       lastArena = arena; lastLeaf = leaf; lastType = map.valueType;
@@ -57,7 +63,7 @@ export function createSharedMapValueSelector<State, T extends string>(
 export type SharedMapView<T extends string> = Pick<SharedMap<T>, keyof SharedMap<T>>;
 /** Optional no-op guard. The core write path does not pay for an equality read. */
 export function setSharedMapValue<T extends string>(map: SharedMapView<T>, key: string, value: ValueOf<T>, equals: (previous: ValueOf<T>, next: ValueOf<T>) => boolean = Object.is): SharedMap<T> {
-  if (sharedCollectionKind(map) !== 'SharedMap') throw new TypeError('Expected a frozen SharedMap');
+  checkedMapArena(map);
   return map.has(key) && equals(map.get(key)!, value) ? map as SharedMap<T> : map.set(key, value);
 }
 

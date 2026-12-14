@@ -115,7 +115,9 @@ describe('SharedMap direct forEach', () => {
     let customCalls = 0;
     function custom(type: string, leaf: number) {
       assert.equal(this, a);
-      assert.equal(arguments.length, 2);
+      assert.equal(arguments.length, 4);
+      assert.equal(arguments[2], 0);
+      assert.ok(arguments[3] instanceof DataView);
       customCalls++;
       return original.call(this, type, leaf);
     }

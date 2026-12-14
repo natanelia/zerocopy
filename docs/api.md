@@ -17,11 +17,11 @@ Map keys are strings. Set values are strings or numbers. Other collections take 
 | `'string'` | UTF-8 text |
 | `'number'` | JavaScript number |
 | `'boolean'` | Boolean |
-| `'object'` | JSON data, decoded into deeply frozen values |
+| `'object'` | JSON data; `get()` decodes deeply frozen values, while supported `getView()` reads stay on the stored bytes |
 | `json<T>()` | The object codec with TypeScript-checked fields and deeply read-only reads |
 | `'SharedMap<number>'`, for example | A nested shared collection snapshot |
 
-The `'object'` codec is not an arbitrary-object serializer. Functions, prototypes, cycles, and object identity are not preserved as general JavaScript values. Inserting JSON data involves serialization; reading it involves decoding. `toArray()` and entry tuples are detached containers, not shared JavaScript arrays.
+The `'object'` codec is not an arbitrary-object serializer. Functions, prototypes, cycles, and object identity are not preserved as general JavaScript values. Inserting JSON data involves serialization; materializing it involves decoding. `toArray()` and entry tuples are detached containers, not shared JavaScript arrays.
 
 ## Choose a collection
 
@@ -87,7 +87,52 @@ The value-bearing helpers are `map`, `list`, `stack`, `queue`, `linkedList`, `do
 
 The generic type is retained in `WorkerData<T>`, `initWorker()`, `compact()`, and `compactMany()`. A worker message received as `unknown` still needs the application's matching transport type and validation at the message boundary. Type annotations do not validate a different process's input. The legacy `initWorker<T>(untypedData)` form remains available; its explicit type argument is a caller assertion, not a check of the payload.
 
-This feature keeps JSON byte storage. Writes serialize the value; a read cache miss decodes a local, deeply frozen object. It does not provide direct shared-memory field access or binary records. Existing Redux import checks remain in place; they are separate from ordinary collection writes.
+This feature keeps JSON byte storage. Writes serialize the value; a `get()` cache miss decodes a local, deeply frozen object. For selected fields, use the separate view API below. Existing Redux import checks remain in place; they are separate from ordinary collection writes.
+
+## Read selected JSON fields
+
+`SharedMap.getView(key)` and `SharedList.getView(index)` return a `JsonView` for an `'object'` or `json<T>()` value. A missing key or index returns `undefined`. Other value codecs reject this method. Existing `get()` behavior is unchanged.
+
+<!-- example: json-view -->
+```ts
+import { SharedMap, SharedList, JsonView } from 'zerocopy';
+
+const products = new SharedMap('object').set('headphones', {
+  name: 'Wireless headphones', stock: 12,
+  details: { color: 'black' }, tags: ['audio', 'portable'],
+});
+const product = products.getView('headphones')!;
+
+product.get('stock');                 // 12
+product.equals('name', 'Wireless headphones'); // true
+product.has('missing');               // false
+
+const details = product.get('details');
+if (details instanceof JsonView) details.get('color'); // 'black'
+
+const rows = new SharedList('object').push([10, 20]);
+rows.getView(0)?.at(1);               // 20
+
+const editable = product.toObject(); // Fresh, detached, mutable JS object
+editable.stock = 0;
+product.get('stock');                // Still 12
+```
+
+| View operation | Result |
+| --- | --- |
+| `get(field)` | An own object field as a scalar or nested `JsonView`; `undefined` if absent or the view is not an object |
+| `has(field)` | Whether an own object field exists, without materializing its value |
+| `equals(field, scalar)` | Scalar equality; string comparisons inspect the stored bytes without creating a decoded value string |
+| `at(index)` | An array element as a scalar or nested `JsonView`; `undefined` for an invalid index or a non-array |
+| `value()` | A root scalar, or the same view for an object or array |
+| `type` | `'object'`, `'array'`, `'string'`, `'number'`, `'boolean'`, or `'null'` |
+| `byteLength` | The selected value's UTF-8 byte length, computed lazily for nested values |
+| `toObject({ freeze?: boolean })` | A fresh detached JS value; deep freezing is opt-in with `{ freeze: true }` |
+| `toJSON()` | Materializes a detached value; `JSON.stringify(view)` invokes this method |
+
+Views retain their immutable record and remain valid after collection updates and memory growth. They do not expose writable bytes or create a decoded object cache. View wrappers are small JavaScript objects; returning a selected string decodes that string, and decimal, exponent, or large integer tokens use JavaScript number conversion for the same rounding as normal JSON reads. Unselected values are not converted into JavaScript objects or frozen.
+
+An object view remembers the byte position of the last field it found and reuses it for the same name up to 256 UTF-16 code units. Each array view tracks its last position and can build sparse checkpoints for repeated seeks. Repeated reads of many fields can therefore favor an ordinary cached `get()`. Choose views when you need selected fields or predicates and want to avoid materializing the full record. `json<T>()` keeps its typed `get()` contract; a view exposes JSON value kinds.
 
 ## Maps
 
@@ -98,6 +143,8 @@ This feature keeps JSON byte storage. Writes serialize the value; a read cache m
 | `SharedSortedMap<T>` | `new SharedSortedMap(type, comparator?)` | Sorted keys |
 
 All three provide `set(key, value)`, `get(key)`, `has(key)`, `delete(key)`, `entries()`, `keys()`, `values()`, `forEach(fn)`, and `size`. Map callbacks receive `(value, key)`.
+
+`SharedMap.toEntriesArray()` returns a fresh mutable array of `[key, value]` pairs in the same order as `entries()`. Modifying a pair or the array leaves the snapshot unchanged. Use `entries()` for lazy iteration.
 
 `SharedMap` also provides `setMany(entries)`, `getMany(keys)`, and `deleteMany(keys)` for batch work. Missing keys return `undefined` from `get`.
 
@@ -156,7 +203,7 @@ tags.has('admin');           // true
 
 | Class | Update methods | Read methods and properties |
 | --- | --- | --- |
-| `SharedList<T>` | `push(value)`, `pushMany(values)`, `pop()`, `set(index, value)` | `get(index)`, `values()`, `forEach(fn)`, `toArray()`, `size` |
+| `SharedList<T>` | `push(value)`, `pushMany(values)`, `pop()`, `set(index, value)`, `setMany(entries)` | `get(index)`, `values()`, `forEach(fn)`, `toArray()`, `size` |
 | `SharedStack<T>` | `push(value)`, `pop()` | `peek()`, `size`, `isEmpty` |
 | `SharedQueue<T>` | `enqueue(value)`, `dequeue()` | `peek()`, `size`, `isEmpty` |
 
@@ -176,6 +223,48 @@ stack.peek();     // 2
 queue.peek();     // 'first'
 remaining.peek(); // 'second'
 ```
+
+Numeric lists accept `Float64Array` and `Float32Array` inputs in `pushMany()`.
+They copy the input into the arena as 64-bit values. Use `toFloat64Array()` to
+copy any numeric snapshot, including a read-only worker attachment, into a
+contiguous `Float64Array` with its own transferable `ArrayBuffer`.
+
+Use `copyToFloat64Array(target, { start, end, offset })` to copy a numeric
+snapshot into an existing `Float64Array`. Source indexes cover `[start, end)`
+and `offset` is the destination element index. They default to `0`, `size`,
+and `0`, respectively. The target must use an ordinary `ArrayBuffer`. The
+method throws `RangeError` for an invalid range or insufficient space and
+preserves destination values outside the copied span.
+
+`SharedList.setMany(entries)` applies several indexed edits to produce one
+new snapshot. It copies each affected tree node once, keeps the list's size,
+and preserves the original snapshot. It ignores out-of-range and non-integer
+indexes, as `set` does. An empty batch or one with no valid indexes returns the
+original list. A valid edit on an attached read-only list throws.
+
+```ts
+import { SharedList } from 'zerocopy';
+
+const original = new SharedList('number').pushMany([10, 20, 30]);
+const edited = original.setMany([[0, 11], [2, 31], [0, 12]]);
+
+edited.toArray();   // [12, 20, 31]
+original.toArray(); // [10, 20, 30]
+```
+
+For duplicate indexes, the last value wins. Only the final value for each valid
+index is validated and serialized, in the order those indexes first appeared.
+For example, in the batch above index `0` is encoded before index `2`, and the
+overwritten value `11` is never encoded. This matters when JSON `toJSON` methods
+have side effects. Use individual `set` calls when you need each intermediate
+snapshot or each overwritten value's serialization. If serialization or
+allocation fails, existing snapshots remain unchanged; no result is published.
+
+This is an opt-in batch API. The [recorded performance study](../proofs/list-set-many-20261108/README.md#formal-results)
+found strong gains for clustered edits and repeated indexes. Preparing a batch
+also costs time: four scattered edits were slower than scalar `set` calls in
+Bun, and some larger scattered batches were slower too. Measure your edit
+pattern and runtime before replacing existing scalar loops.
 
 ## Linked-list interfaces
 
