@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#08090d">
+  <title>Historical SharedList comparison · zerocopy</title><meta name="description" content="Historical log-column workload and its unchanged recorded measurements.">
+  <meta property="og:title" content="Historical SharedList comparison · zerocopy"><meta property="og:description" content="Historical log-column workload and its unchanged recorded measurements.">
+  <meta property="og:type" content="website"><link rel="canonical" href="https://natanelia.github.io/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-compare/"><meta property="og:url" content="https://natanelia.github.io/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-compare/"><meta property="og:site_name" content="zerocopy"><meta name="twitter:card" content="summary"><meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/geist.woff2">
+  <script>try{if(localStorage.getItem('zerocopy-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+  
+  <link rel="stylesheet" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/site.css"><link rel="stylesheet" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/history.css">
+  <noscript><style>.code-demo [data-inactive]{display:block!important;visibility:visible!important}
+    .needs-js,.search-open,.menu-toggle,.copy-code,.copy-page,.copy-install{display:none!important}
+    @media(max-width:900px){#mobile-nav[hidden]{display:flex!important;position:static;flex-wrap:wrap;gap:10px 24px}}
+  </style></noscript>
+  <script type="module" src="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-compare/assets/main.mjs"></script>
+  <script type="module" src="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-compare/assets/comparison.mjs"></script>
+<link rel="stylesheet" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/memory-charts.css"></head><body data-base="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/" data-source="12d0e04699f8624a4e3e90d86434a95d54a9c95e">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside class="preview-banner">PR #105 preview · e576b01 · Not a release · <a href="https://github.com/natanelia/zerocopy/pull/105">Return to PR</a></aside><header class="site-header"><div class="header-inner wrap">
+    <a class="wordmark" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/" aria-label="zerocopy home"><span class="brand-symbol" aria-hidden="true"></span>zerocopy</a>
+    <nav class="desktop-nav" aria-label="Main"><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/getting-started/">Docs</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/playground/">Playground</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/use-cases/">Use cases</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/investigation-benchmark/">Benchmarks</a></nav>
+    <div class="header-actions">
+      <button class="search-open" aria-keyshortcuts="Meta+k Control+k"><svg class="icon icon-search" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg><span>Search docs</span><kbd>⌘ K</kbd></button>
+      <a class="github-link" href="https://github.com/natanelia/zerocopy" aria-label="GitHub repository" title="GitHub repository"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+      <button class="theme-switch needs-js" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="icon icon-sun" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.5v2M12 20.5v2M1.5 12h2M20.5 12h2M4.5 4.5 6 6m12 12 1.5 1.5m0-15L18 6M6 18l-1.5 1.5"/></svg><svg class="icon icon-moon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M21 14a9.5 9.5 0 0 1-11-11A9.5 9.5 0 1 0 21 14Z"/></svg></button>
+      <button class="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="mobile-nav"><svg class="icon icon-menu" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M3 7h18M3 17h18"/></svg><svg class="icon icon-close" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+    </div>
+  </div></header>
+  <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile" hidden><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/getting-started/">Docs</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/playground/">Playground</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/use-cases/">Use cases</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/investigation-benchmark/">Benchmarks</a>
+    <a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/compare/">Live comparison</a><a href="https://github.com/natanelia/zerocopy">GitHub <svg class="icon icon-external" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+  </nav>
+  <main id="main" class="wrap history-page comparison-page">
+    <div class="historical-notice">
+    <span><svg class="icon icon-clock" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2"/></svg> Historical SharedList log workload</span>
+    <a class="text-link" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/compare/">Current product catalog <svg class="icon icon-right" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+  </div>
+  <div class="page-intro">
+    <span class="eyebrow"><svg class="icon icon-compare" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M3 7h18l-4-4m4 14H3l4 4"/></svg> Log analysis</span>
+    <h1>Compare event streams</h1><p>Run one search across shared snapshots, Immutable.js Lists, Immer arrays and native arrays. Compare the results and count the events each approach sends.</p>
+    <nav aria-label="Historical log examples" class="history-tabs"><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-explorer/">Explorer</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-compare/" aria-current="page">Compare</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-benchmark/">Benchmark</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/log-explorer/">Guide <svg class="icon icon-external" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a></nav>
+  </div>
+  <div class="capability-notice" id="capability" role="status">
+    <span class="status-dot"></span><span id="capability-text">Preparing this demo…</span>
+    <button id="enable-isolation" hidden type="button">Retry setup</button>
+  </div><p class="capability-help" id="capability-help" hidden>Setup normally runs automatically. This host may need one page refresh to enable shared memory. If your browser blocks service workers or isolation, open this page in a full browser or use a host with COOP/COEP headers. Documentation stays available. This demo requires shared memory.</p>
+  <noscript><p class="capability-help">Enable JavaScript to run workers on this page.</p></noscript>
+  <noscript><p>This experiment needs JavaScript. <a class="text-link" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/log-explorer/">Read the implementation guide</a>.</p></noscript>
+    <div class="history-setup">
+      <label for="compare-size">Events
+        <select id="compare-size"><option value="1000">1,000</option><option value="10000">10,000</option><option value="100000" selected>100,000</option></select>
+      </label>
+      <label for="compare-mode">Replica update strategy
+        <select id="compare-mode">
+          <option value="incremental">Incremental copy · changed events</option>
+          <option value="full">Full copy · all events every update</option>
+        </select>
+      </label>
+      <button class="button primary" id="compare-start" disabled><svg class="icon icon-play" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m6 4 13 8-13 8Z"/></svg> Load all four paths</button>
+      <button class="text-button" id="compare-stop" disabled>Stop &amp; release</button>
+    </div>
+    <p class="lab-small"><strong>Incremental copy is the default.</strong> Native arrays, Immutable.js Lists and Immer arrays copy the dataset at load, then send only new events to each reader. Select <strong>full copy</strong> to resend all events on each append. Both modes query data already in the readers.</p>
+    <p class="history-status" id="compare-status" role="status">Ready. Load a sample to start the workers.</p>
+    <div id="comparison-workspace" aria-busy="false">
+      <div class="comparison-toolbar">
+        <span>Live <strong id="compare-live" data-count="0">—</strong></span>
+        <span>Viewing <strong id="compare-count" data-count="0">—</strong></span>
+        <span id="compare-view">Following live data</span>
+        <button id="compare-freeze" class="button secondary" disabled>Freeze all views</button>
+        <button id="compare-append" class="button secondary" disabled>Add 2,000 events</button>
+        <button id="compare-stream" class="button secondary" disabled>Start live events</button>
+      </div>
+      <form id="compare-form" class="log-filters">
+    <label class="log-search" for="compare-term">Search messages
+      <input id="compare-term" type="search" maxlength="128" placeholder="Try timeout…" disabled>
+    </label>
+    <label for="compare-service">Service
+      <select id="compare-service" disabled><option value="-1">All services</option><option value="0">gateway</option><option value="1">accounts</option><option value="2">payments</option><option value="3">notifications</option></select>
+    </label>
+    <label for="compare-level">Level
+      <select id="compare-level" disabled><option value="-1">All levels</option><option value="0">info</option><option value="1">warn</option><option value="2">error</option></select>
+    </label>
+    <button id="compare-query" class="button secondary" disabled><svg class="icon icon-search" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg> Search all four</button>
+    <button id="compare-clear" class="text-button" type="button" hidden>Clear time range ×</button>
+  </form>
+      <div class="comparison-parity" id="compare-parity" role="status">An independent reference checks every answer.</div>
+      <div class="comparison-grid"><section class="comparison-lane shared" id="lane-shared" aria-labelledby="title-shared" aria-busy="false">
+    <header><span class="eyebrow">WITH ZEROCOPY</span><h2 id="title-shared">Shared snapshots</h2><p>Both readers attach immutable collection roots. Each lookup is local.</p></header>
+    <div class="comparison-flow">
+      <span>Owner</span><span class="flow-transfer" id="flow-shared">Shared roots →</span>
+      <span>Search + summary</span>
+    </div>
+    <div class="comparison-phase" id="phase-shared">Not started</div>
+    <dl class="comparison-metrics">
+      <div><dt>Matching events</dt><dd id="matches-shared">—</dd></div>
+      <div><dt>Query + results</dt><dd id="query-shared">—</dd></div>
+      <div><dt>Publish + attach</dt><dd id="publish-shared">—</dd></div>
+      <div><dt>Event copies sent</dt><dd id="copies-shared">—</dd></div>
+    </dl>
+    <p class="comparison-delivery" id="delivery-shared">No dataset has been sent.</p>
+    <div class="comparison-timeline" id="timeline-shared" role="group" aria-label="Error counts by time bucket">
+      <p>Timeline counts will appear here.</p>
+    </div>
+    <div class="comparison-table" tabindex="0" role="region" aria-label="Shared snapshots events">
+      <table><thead><tr><th>Event</th><th>Service</th><th>Message</th></tr></thead>
+        <tbody id="rows-shared"><tr><td colspan="3">Load all four paths to compare their answers.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Inspect selected event</summary><pre tabindex="0" id="detail-shared">Select an event row.</pre></details>
+  </section><section class="comparison-lane immutable" id="lane-immutable" aria-labelledby="title-immutable" aria-busy="false">
+    <header><span class="eyebrow">IMMUTABLE.JS</span><h2 id="title-immutable">Persistent Lists</h2><p>Each reader stores its own Lists and can still read earlier roots.</p></header>
+    <div class="comparison-flow">
+      <span>Owner</span><span class="flow-transfer" id="flow-immutable">Cloned columns →</span>
+      <span>Search + summary</span>
+    </div>
+    <div class="comparison-phase" id="phase-immutable">Not started</div>
+    <dl class="comparison-metrics">
+      <div><dt>Matching events</dt><dd id="matches-immutable">—</dd></div>
+      <div><dt>Query + results</dt><dd id="query-immutable">—</dd></div>
+      <div><dt>Publish + attach</dt><dd id="publish-immutable">—</dd></div>
+      <div><dt>Event copies sent</dt><dd id="copies-immutable">—</dd></div>
+    </dl>
+    <p class="comparison-delivery" id="delivery-immutable">No dataset has been sent.</p>
+    <div class="comparison-timeline" id="timeline-immutable" role="group" aria-label="Error counts by time bucket">
+      <p>Timeline counts will appear here.</p>
+    </div>
+    <div class="comparison-table" tabindex="0" role="region" aria-label="Persistent Lists events">
+      <table><thead><tr><th>Event</th><th>Service</th><th>Message</th></tr></thead>
+        <tbody id="rows-immutable"><tr><td colspan="3">Load all four paths to compare their answers.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Inspect selected event</summary><pre tabindex="0" id="detail-immutable">Select an event row.</pre></details>
+  </section><section class="comparison-lane immer" id="lane-immer" aria-labelledby="title-immer" aria-busy="false">
+    <header><span class="eyebrow">IMMER</span><h2 id="title-immer">Frozen arrays</h2><p>Each reader stores frozen arrays. Appending via produce preserves earlier roots.</p></header>
+    <div class="comparison-flow">
+      <span>Owner</span><span class="flow-transfer" id="flow-immer">Cloned columns →</span>
+      <span>Search + summary</span>
+    </div>
+    <div class="comparison-phase" id="phase-immer">Not started</div>
+    <dl class="comparison-metrics">
+      <div><dt>Matching events</dt><dd id="matches-immer">—</dd></div>
+      <div><dt>Query + results</dt><dd id="query-immer">—</dd></div>
+      <div><dt>Publish + attach</dt><dd id="publish-immer">—</dd></div>
+      <div><dt>Event copies sent</dt><dd id="copies-immer">—</dd></div>
+    </dl>
+    <p class="comparison-delivery" id="delivery-immer">No dataset has been sent.</p>
+    <div class="comparison-timeline" id="timeline-immer" role="group" aria-label="Error counts by time bucket">
+      <p>Timeline counts will appear here.</p>
+    </div>
+    <div class="comparison-table" tabindex="0" role="region" aria-label="Frozen arrays events">
+      <table><thead><tr><th>Event</th><th>Service</th><th>Message</th></tr></thead>
+        <tbody id="rows-immer"><tr><td colspan="3">Load all four paths to compare their answers.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Inspect selected event</summary><pre tabindex="0" id="detail-immer">Select an event row.</pre></details>
+  </section><section class="comparison-lane native" id="lane-native" aria-labelledby="title-native" aria-busy="false">
+    <header><span class="eyebrow">WITHOUT ZEROCOPY · NATIVE</span><h2 id="title-native">Native arrays</h2><p>Each reader has its own arrays. Keeping a prefix length preserves the old view.</p></header>
+    <div class="comparison-flow">
+      <span>Owner</span><span class="flow-transfer" id="flow-native">Cloned columns →</span>
+      <span>Search + summary</span>
+    </div>
+    <div class="comparison-phase" id="phase-native">Not started</div>
+    <dl class="comparison-metrics">
+      <div><dt>Matching events</dt><dd id="matches-native">—</dd></div>
+      <div><dt>Query + results</dt><dd id="query-native">—</dd></div>
+      <div><dt>Publish + attach</dt><dd id="publish-native">—</dd></div>
+      <div><dt>Event copies sent</dt><dd id="copies-native">—</dd></div>
+    </dl>
+    <p class="comparison-delivery" id="delivery-native">No dataset has been sent.</p>
+    <div class="comparison-timeline" id="timeline-native" role="group" aria-label="Error counts by time bucket">
+      <p>Timeline counts will appear here.</p>
+    </div>
+    <div class="comparison-table" tabindex="0" role="region" aria-label="Native arrays events">
+      <table><thead><tr><th>Event</th><th>Service</th><th>Message</th></tr></thead>
+        <tbody id="rows-native"><tr><td colspan="3">Load all four paths to compare their answers.</td></tr></tbody>
+      </table>
+    </div>
+    <details><summary>Inspect selected event</summary><pre tabindex="0" id="detail-native">Select an event row.</pre></details>
+  </section></div>
+      <div class="comparison-bottom">
+        <span id="compare-page">50 results per page on each path.</span>
+        <div>
+          <button id="compare-previous" disabled>← Previous</button><button id="compare-next" disabled>Next →</button>
+          <button id="compare-export" disabled><svg class="icon icon-download" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M12 2v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Export this interaction</button>
+        </div>
+      </div>
+    </div>
+    <section class="history-notes">
+      <div>
+        <span class="eyebrow">What changes</span><h2>How much data moves?</h2>
+        <p>The counter tracks logical event deliveries to readers, not bytes or measured heap. Loading 100,000 events into two readers sends 200,000 event copies per replica implementation. Shared mode sends memory handles and root descriptors instead.</p>
+        <p>All queries return small result pages. Replies, decoded strings, wrappers and caches still allocate memory.</p>
+        <a class="text-link" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-benchmark/">Benchmark both copy strategies <svg class="icon icon-right" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+      </div>
+      <div>
+        <h3>How we check the comparison</h3>
+        <p>All four implementations use five primitive columns and the same search functions. Each has two reader workers. Publication timings include the encoding, transfer and work needed to make the new values readable.</p>
+        <details><summary>Collection updates and retained views</summary>
+          <p>Immutable.js uses Lists and batched <code>withMutations</code> appends. It shares structure across versions within one worker. Each reader reconstructs Lists from cloned columns and queries them directly.</p>
+          <p>Immer arrays use batched <code>produce</code> appends with default auto-freezing. Each reader freezes a full replica or appends the delta. Changed arrays copy on write within each worker.</p>
+          <p>Freeze keeps the actual Immer, Immutable.js and zerocopy roots. Native arrays keep the prefix length for this append-only workload.</p>
+        </details>
+        <h3>How to read the timings</h3>
+        <p>The implementations compete for CPU. Timings cover publication and attachment separately from the queries. They exclude dataset construction, owner-side appends, startup, rendering and result checks.</p>
+        <p id="compare-construction">Construction times appear after loading.</p>
+      </div>
+    </section>
+    <p class="lab-small">Sessions are limited to 200,000 generated events. Stop terminates the coordinator and reader workers. <a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/use-cases/">Explore use cases</a> · <a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/historical/log-explorer/">Open the explorer</a></p>
+    <p class="lab-small">Immer was not measured in the recorded Node.js memory results below.</p>
+    <section class="section recorded-memory prose" aria-labelledby="recorded-memory-title"><span class="eyebrow">Recorded in Node.js</span><h2 id="recorded-memory-title">Memory use with two readers</h2><p>100,000 events. One owner and two readers for Shared, Immutable.js and Native replicas. One native owner has no reader replicas. Compare retained data with total process RAM. Each graph has its own labelled, zero-based scale. The full table below shows post-query retained data memory, in MiB. Lower is better.</p><p><strong>Recorded copy strategy: incremental copy.</strong> Native and Immutable.js replicas copy the initial columns once and receive only appended events on updates. The recorded figures do not measure full-copy updates.</p><div class="memory-overview"><figure class="memory-figure" id="memory-retained" data-memory-chart="retained" data-memory-maximum="52428800" aria-labelledby="memory-retained-title">
+    <figcaption><strong class="memory-chart-title" id="memory-retained-title">Less data memory across two readers</strong><span class="memory-caption">Unique messages · 100,000 events · after queries</span><span class="memory-scope">Recorded Node.js · MiB · lower is better</span></figcaption>
+    <div class="memory-groups "><div class="memory-group"><p class="memory-group-title">Retained data memory</p><div role="list" aria-label="Retained data memory in MiB"><div class="memory-bar" role="listitem" data-memory-kind="shared" data-memory-bytes="9539456">
+    <div class="memory-bar-label"><span>zerocopy</span><strong>9.10 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-shared" style="width:18.195068359375%"></span></div>
+  </div><div class="memory-bar" role="listitem" data-memory-kind="immutable" data-memory-bytes="46616648">
+    <div class="memory-bar-label"><span>Immutable.js</span><strong>44.46 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-immutable" style="width:88.91419982910156%"></span></div>
+  </div><div class="memory-bar" role="listitem" data-memory-kind="native" data-memory-bytes="34976584">
+    <div class="memory-bar-label"><span>Native replicas</span><strong>33.36 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-native" style="width:66.71253967285156%"></span></div>
+  </div><div class="memory-bar" role="listitem" data-memory-kind="centralized" data-memory-bytes="14726792">
+    <div class="memory-bar-label"><span>One native owner</span><strong>14.04 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-centralized" style="width:28.089126586914066%"></span></div>
+  </div></div><div class="memory-scale" aria-hidden="true"><span>0</span><span>25</span><span>50 MiB</span></div></div></div>
+    <p class="memory-note">Shared WASM capacity is counted once. Includes caches and spare capacity; excludes the empty-worker baseline. Replicated paths: one owner + two readers. One native owner: no reader replicas.</p>
+    <details class="memory-values"><summary>Exact values and trial range</summary><p>Median and observed min–max of three fresh processes. These ranges are not confidence intervals.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Less data memory across two readers data"><table><thead><tr><th scope="col">Design · readers</th><th scope="col">Median (MiB)</th><th scope="col">Trial range (MiB)</th></tr></thead><tbody><tr><th scope="row">zerocopy · 2 readers</th><td>9.10</td><td>9.09–9.10</td></tr><tr><th scope="row">Immutable.js · 2 readers</th><td>44.46</td><td>44.27–44.55</td></tr><tr><th scope="row">Native replicas · 2 readers</th><td>33.36</td><td>33.36–33.36</td></tr><tr><th scope="row">One native owner · 0 readers</th><td>14.04</td><td>14.04–14.05</td></tr></tbody></table></div></details>
+    <p class="memory-source">10 October 2026 · Node v22.23.3 · linux x64 · 3 trials per case. Not browser RAM.<br><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/memory-retained.svg">Open SVG</a> · <a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/memory-chart-data.json" download>Download chart data</a></p>
+  </figure><figure class="memory-figure" id="memory-rss" data-memory-chart="rss" data-memory-maximum="262144000" aria-labelledby="memory-rss-title">
+    <figcaption><strong class="memory-chart-title" id="memory-rss-title">The whole process tells a different story</strong><span class="memory-caption">Unique messages · 100,000 events · after queries</span><span class="memory-scope">Recorded Node.js · MiB · lower is better</span></figcaption>
+    <div class="memory-groups "><div class="memory-group"><p class="memory-group-title">Total process RAM (RSS)</p><div role="list" aria-label="Total process RAM (RSS) in MiB"><div class="memory-bar" role="listitem" data-memory-kind="shared" data-memory-bytes="127991808">
+    <div class="memory-bar-label"><span>zerocopy</span><strong>122.06 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-shared" style="width:48.825%"></span></div>
+  </div><div class="memory-bar" role="listitem" data-memory-kind="immutable" data-memory-bytes="223334400">
+    <div class="memory-bar-label"><span>Immutable.js</span><strong>212.99 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-immutable" style="width:85.1953125%"></span></div>
+  </div><div class="memory-bar" role="listitem" data-memory-kind="native" data-memory-bytes="172146688">
+    <div class="memory-bar-label"><span>Native replicas</span><strong>164.17 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-native" style="width:65.66875%"></span></div>
+  </div><div class="memory-bar" role="listitem" data-memory-kind="centralized" data-memory-bytes="121851904">
+    <div class="memory-bar-label"><span>One native owner</span><strong>116.21 <small>MiB</small></strong></div>
+    <div class="memory-track" aria-hidden="true"><span class="memory-fill memory-centralized" style="width:46.4828125%"></span></div>
+  </div></div><div class="memory-scale" aria-hidden="true"><span>0</span><span>125</span><span>250 MiB</span></div></div></div>
+    <p class="memory-note">Absolute resident set size (RSS), including workers and runtime overhead. One native owner uses the least RSS in this run. Replicated paths: one owner + two readers. One native owner: no reader replicas.</p>
+    <details class="memory-values"><summary>Exact values and trial range</summary><p>Median and observed min–max of three fresh processes. These ranges are not confidence intervals.</p><div class="table-scroll" tabindex="0" role="region" aria-label="The whole process tells a different story data"><table><thead><tr><th scope="col">Design · readers</th><th scope="col">Median (MiB)</th><th scope="col">Trial range (MiB)</th></tr></thead><tbody><tr><th scope="row">zerocopy · 2 readers</th><td>122.06</td><td>119.30–122.42</td></tr><tr><th scope="row">Immutable.js · 2 readers</th><td>212.99</td><td>206.97–216.69</td></tr><tr><th scope="row">Native replicas · 2 readers</th><td>164.17</td><td>163.95–164.23</td></tr><tr><th scope="row">One native owner · 0 readers</th><td>116.21</td><td>114.78–117.30</td></tr></tbody></table></div></details>
+    <p class="memory-source">10 October 2026 · Node v22.23.3 · linux x64 · 3 trials per case. Not browser RAM.<br><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/memory-rss.svg">Open SVG</a> · <a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/assets/memory-chart-data.json" download>Download chart data</a></p>
+  </figure></div><div class="table-scroll" tabindex="0" role="region" aria-label="Recorded worker memory comparison"><table><caption>Node.js worker measurements · median of three fresh processes · 10 October 2026</caption><thead><tr><th scope="col">Input</th><th scope="col">Shared</th><th scope="col">Immutable.js</th><th scope="col">Native replicas</th><th scope="col">One native owner</th></tr></thead><tbody><tr><th scope="row">Repeated messages</th><td>4.70</td><td>33.77</td><td>23.35</td><td>6.06</td></tr><tr><th scope="row">Unique messages</th><td>9.10</td><td>44.46</td><td>33.36</td><td>14.04</td></tr><tr><th scope="row">20% Unicode prefix</th><td>9.79</td><td>46.65</td><td>35.86</td><td>14.88</td></tr></tbody></table></div><p>Includes every worker's JavaScript heap change, tracked buffers, caches, and current shared WASM capacity counted once. Excludes the empty-worker baseline. These are Node.js measurements, not measurements of this device or browser. The live event selector does not change this table.</p><p>Total process RAM gives a different result: the one-native-owner control uses the least RSS in this run. Read the full report for RSS, peak process RAM, reader scaling, old snapshots and limits.</p><a class="text-link" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/historical-sharedlist-memory/">Read the memory comparison and method →</a></section>
+  </main>
+  <footer class="site-footer"><div class="wrap">
+    <div class="footer-main">
+      <div><a class="wordmark" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/" aria-label="zerocopy home"><span class="brand-symbol" aria-hidden="true"></span>zerocopy</a><p>Shared immutable collections for JavaScript and TypeScript.</p><a href="https://github.com/natanelia/zerocopy">natanelia/zerocopy</a></div>
+      <div><h2>Learn</h2><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/">All guides</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/getting-started/">Get started</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/mental-model/">How sharing works</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/collections/">API reference</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/use-cases/">Use cases</a></div>
+      <div><h2>Explore</h2><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/playground/">Playground</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/compare/">Live comparison</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/investigation-benchmark/">Benchmarks</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/lab/">Map lab</a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/benchmarks/">Recorded results</a></div>
+      <div><h2>Project</h2><a href="https://github.com/natanelia/zerocopy">GitHub <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://www.npmjs.com/package/zerocopy">npm package <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/issues">Issues <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/blob/main/LICENSE">MIT license <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/llms.txt">Docs for AI agents <svg class="icon icon-file" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg></a></div>
+    </div>
+    <div class="build-info"><span>Source build v0.2.1 · <a href="https://github.com/natanelia/zerocopy/commit/12d0e04699f8624a4e3e90d86434a95d54a9c95e">12d0e04</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
+  </div></footer>
+  <dialog class="search-dialog" aria-labelledby="search-title">
+    <div class="search-top"><label id="search-title" for="search-input" class="sr-only">Search the docs</label><svg class="icon icon-search" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg>
+      <input id="search-input" type="search" placeholder="Search guides, methods, and types…" autocomplete="off" aria-describedby="search-status search-help" aria-controls="search-results">
+      <button class="search-close" aria-keyshortcuts="Escape">Esc<span class="sr-only"> Close search</span></button></div>
+    <p id="search-status" role="status">Type a topic to find a guide.</p>
+    <button id="search-retry" class="text-button" type="button" hidden>Retry search</button>
+    <nav aria-label="Search results"><ol id="search-results"></ol></nav>
+    <div id="search-help"><span>↑ ↓ Navigate &nbsp; ↵ Open</span><a class="search-browse" href="/zerocopy/previews/pr-105/e576b015bb9ddddb6a1b6ad16f3a0d4c83dbd277/docs/">Browse documentation →</a></div>
+  </dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body></html>
