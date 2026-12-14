@@ -28,7 +28,23 @@ try {
 
   const imports = Object.keys(pkg.exports).map(path => path === '.' ? pkg.name : pkg.name + path.slice(1));
   const smoke = `import assert from 'node:assert/strict';
-import { SharedList } from 'zerocopy';
+import { SharedList, SharedMap, resetOrderedMap, resetOrderedSet } from 'zerocopy';
+import { isSharedCollection, isZerocopyCollection } from 'zerocopy/redux';
+import { connect, createSharedState } from 'zerocopy/worker';
+import { createState } from 'zerocopy/state';
+assert.equal(createState, createSharedState);
+assert.equal(resetOrderedMap, resetOrderedSet);
+if (typeof Bun !== 'undefined') {
+  assert.equal(SharedMap.name, 'SharedMap');
+  assert.equal(SharedList.name, 'SharedList');
+  assert.equal(connect.name, 'connect');
+  assert.equal(createState.name, 'createSharedState');
+  assert.equal(resetOrderedSet.name, 'resetOrderedMap');
+}
+assert.equal(isSharedCollection, isZerocopyCollection);
+assert.equal(isSharedCollection.name, 'isSharedCollection');
+assert.equal(Object.hasOwn(connect, 'prototype'), false);
+assert.equal(Object.prototype.toString.call(connect), '[object AsyncFunction]');
 ${imports.map((name, index) => `import * as entry${index} from ${JSON.stringify(name)}; assert.ok(Object.keys(entry${index}).length > 0);`).join('\n')}
 const before = new SharedList('number').pushMany([1, 2]);
 const after = before.push(3);

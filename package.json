@@ -7,12 +7,12 @@
   "types": "./dist/types/shared.d.ts",
   "files": ["dist/*.js", "dist/types/**/*.d.ts", "docs/", "CONTRIBUTING.md", "REDUX.md"],
   "exports": {
-    ".": { "types": "./dist/types/shared.d.ts", "browser": "./dist/shared.js", "bun": "./dist/shared.js", "import": "./dist/shared.js" },
-    "./worker": { "types": "./dist/types/worker.d.ts", "browser": "./dist/worker.js", "bun": "./dist/worker.js", "import": "./dist/worker.js" },
-    "./redux": { "types": "./dist/types/redux.d.ts", "browser": "./dist/redux.js", "bun": "./dist/redux.js", "import": "./dist/redux.js" },
-    "./tanstack": { "types": "./dist/types/tanstack-db-collection.d.ts", "browser": "./dist/tanstack-db-collection.js", "bun": "./dist/tanstack-db-collection.js", "import": "./dist/tanstack-db-collection.js" },
+    ".": { "types": "./dist/types/shared.d.ts", "browser": "./dist/shared.js", "bun": "./dist/bun-shared.js", "import": "./dist/shared.js" },
+    "./worker": { "types": "./dist/types/worker.d.ts", "browser": "./dist/worker.js", "bun": "./dist/bun-worker.js", "import": "./dist/worker.js" },
+    "./redux": { "types": "./dist/types/redux.d.ts", "browser": "./dist/redux.js", "bun": "./dist/bun-redux.js", "import": "./dist/redux.js" },
+    "./tanstack": { "types": "./dist/types/tanstack-db-collection.d.ts", "browser": "./dist/tanstack-db-collection.js", "bun": "./dist/bun-tanstack-db-collection.js", "import": "./dist/tanstack-db-collection.js" },
     "./numeric": { "types": "./dist/types/numeric.d.ts", "browser": "./dist/numeric.js", "bun": "./dist/numeric.js", "import": "./dist/numeric.js" },
-    "./state": { "types": "./dist/types/state.d.ts", "browser": "./dist/state.js", "bun": "./dist/state.js", "import": "./dist/state.js" },
+    "./state": { "types": "./dist/types/state.d.ts", "browser": "./dist/state.js", "bun": "./dist/bun-state.js", "import": "./dist/state.js" },
     "./columnar": { "types": "./dist/types/columnar.d.ts", "browser": "./dist/columnar.js", "bun": "./dist/columnar.js", "import": "./dist/columnar.js" },
     "./geometry": { "types": "./dist/types/geometry.d.ts", "browser": "./dist/geometry.js", "bun": "./dist/geometry.js", "import": "./dist/geometry.js" }
   },

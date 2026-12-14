@@ -215,7 +215,7 @@ async function start<T extends TaskSet<any>, S extends SharedShape<S>>(resource:
     throw error;
   }
 }
-export function connect<T extends TaskSet<any>, S extends SharedShape<S> = StateFor<T>>(endpoint: any, options: ClientOptions<S>): Promise<Executor<T>> {
+export async function connect<T extends TaskSet<any>, S extends SharedShape<S> = StateFor<T>>(endpoint: any, options: ClientOptions<S>): Promise<Executor<T>> {
   return start<T, S>(endpoint, options, false);
 }
 export async function spawn<T extends TaskSet<any>, S extends SharedShape<S> = StateFor<T>>(factory: () => any, options: ClientOptions<S>): Promise<Executor<T>> {

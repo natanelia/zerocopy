@@ -34,4 +34,24 @@ for (const file of result.outputs) {
   if (errors.length) throw new AggregateError(errors, file.path);
   bytes += await Bun.write('dist/' + file.path, code);
 }
-console.log(`Built ${result.outputs.length} portable modules: ${bytes} bytes`);
+
+// Bun previously imported the TypeScript sources. Its bundler can give shared
+// exports a numeric suffix. Restore only the original declarations on the Bun
+// entry path, keeping aliases and class identity across all entry points.
+const bunEntries: Record<string, string> = {
+  state: 'export { createSharedState as createState } from "./bun-worker.js";',
+  redux: 'import "./bun-shared.js"; export * from "./redux.js";',
+  'tanstack-db-collection': 'import "./bun-shared.js"; export * from "./tanstack-db-collection.js";',
+};
+for (const entry of ['shared', 'worker']) {
+  const source = await import(`../${entry}.ts`);
+  const names = Object.keys(source).filter(key => typeof source[key] === 'function' && source[key].name === key);
+  bunEntries[entry] = `${entry === 'worker' ? 'import "./bun-shared.js";' : ''}
+import * as api from "./${entry}.js";
+export * from "./${entry}.js";
+for (const key of ${JSON.stringify(names)}) {
+  if (api[key].name !== key) Object.defineProperty(api[key], 'name', { value: key });
+}`;
+}
+for (const [name, code] of Object.entries(bunEntries)) bytes += await Bun.write(`dist/bun-${name}.js`, code);
+console.log(`Built ${result.outputs.length} portable modules and ${Object.keys(bunEntries).length} Bun entries: ${bytes} bytes`);

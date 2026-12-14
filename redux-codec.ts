@@ -1,7 +1,7 @@
 import type { SharedMap, SharedList, SharedStack, SharedQueue, SharedPriorityQueue } from './shared';
 import { Arena } from './arena';
 import { collectionConstructors as classes, collectionKind as sharedCollectionKind, type CollectionKind as Kind, type SharedCollection } from './redux-internal';
-export { collectionKind as sharedCollectionKind, isZerocopyCollection as isSharedCollection, type SharedCollection } from './redux-internal';
+export { collectionKind as sharedCollectionKind, isSharedCollection, type SharedCollection } from './redux-internal';
 import { structureRegistry } from './codec';
 import { parseNestedType } from './types';
 import { readReduxHeap, restoreReduxHeap } from './redux-heap-codec';

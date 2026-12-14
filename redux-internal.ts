@@ -22,6 +22,7 @@ export function collectionKind(value: unknown): CollectionKind | undefined {
   try { arenaOf(value); return kind; } catch { return undefined; }
 }
 
-export function isZerocopyCollection(value: unknown): value is SharedCollection {
+export function isSharedCollection(value: unknown): value is SharedCollection {
   return collectionKind(value) !== undefined;
 }
+export { isSharedCollection as isZerocopyCollection };
