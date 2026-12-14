@@ -68,4 +68,6 @@ document.querySelector('#export-results').addEventListener('click', () => {
   const link = document.createElement('a'); link.href = url; link.download = 'zerocopy-browser-benchmark.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000); notify('Raw results exported.');
 });
-window.addEventListener('pagehide', () => { clearTimeout(watchdog); worker?.terminate(); });
+window.addEventListener('pagehide', () => {
+  if (worker) fail('Stopped when leaving the page. Run again for a complete result.');
+});

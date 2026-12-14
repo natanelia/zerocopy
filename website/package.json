@@ -8,5 +8,9 @@
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/docs-browser.mjs && node tests/feature-browser.mjs && node tests/memory-charts-browser.mjs && node tests/isolation-browser.mjs && node tests/browser.mjs && node tests/explorer-browser.mjs && node tests/comparison-browser.mjs && node tests/memory-browser.mjs"
   },
-  "devDependencies": { "marked": "16.4.2" }
+  "devDependencies": {
+    "fflate": "0.8.4",
+    "marked": "16.4.2",
+    "simple-icons": "16.41.0"
+  }
 }

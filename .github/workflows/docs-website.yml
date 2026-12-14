@@ -76,6 +76,10 @@ jobs:
           SITE_ORIGIN: https://natanelia.github.io
           SITE_PREVIEW_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
           SITE_HEAD_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
+          GOOGLE_SITE_VERIFICATION: ${{ github.event_name != 'pull_request' && vars.GOOGLE_SITE_VERIFICATION || '' }}
+          BING_SITE_VERIFICATION: ${{ github.event_name != 'pull_request' && vars.BING_SITE_VERIFICATION || '' }}
+          # Public proof of control served at /zerocopy/indexnow.txt.
+          INDEXNOW_KEY: ${{ github.event_name != 'pull_request' && (vars.INDEXNOW_KEY || 'bfac7391f4f1b660ddb2ba42c51abdbc') || '' }}
           BROWSER_ARTIFACTS_DIR: website/artifacts/deployment
         run: |
           node website/build.mjs

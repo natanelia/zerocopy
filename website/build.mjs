@@ -4,15 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { buildIdentity } from './build-identity.mjs';
-import { pages, projectName, repository, basePath } from './config.mjs';
-import { renderMarkdown, escape } from './render.mjs';
+import { pages, projectName, repository, basePath, searchTerms } from './config.mjs';
+import { renderMarkdown, linkedMarkdown, escape } from './render.mjs';
+import { agentDocs } from './discovery.mjs';
+import { guideSource } from './guide-notes.mjs';
+import { indexNowKey } from './ci/discovery.mjs';
 import { comparison } from './comparison-template.mjs';
 import { featureExplorer, featureBenchmark } from './feature-template.mjs';
 import { writeFeatureMemoryAssets, injectFeatureMemoryCharts } from './feature-memory-charts.mjs';
 import { injectMemoryCharts, writeMemoryChartAssets } from './memory-charts.mjs';
 import { explorer } from './explorer-template.mjs';
 import { investigationBenchmark } from './explorer-benchmark-template.mjs';
-import { shell, home, docsLayout, lab, playground, useCaseCards } from './templates.mjs';
+import { shell, home, docsLayout, docsDirectory, lab, playground, useCases } from './templates.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url)), root = resolve(here, '..');
 const out = join(here, '_site'), base = basePath(process.env.SITE_BASE ?? '/');
@@ -47,7 +50,7 @@ cpSync(join(root, 'node_modules/immer/dist/immer.production.mjs'), join(out, 've
 cpSync(join(root, 'node_modules/immer/LICENSE'), join(out, 'vendor/immer-LICENSE.txt'));
 writeFileSync(join(out, 'vendor/version.mjs'), `export const immutableVersion = ${JSON.stringify(immutablePackage.version)};\nexport const immerVersion = ${JSON.stringify(immerPackage.version)};\n`);
 const routes = new Map(pages.map(page => [page.source, `docs/${page.slug}/`]));
-routes.set('README.md', ''); routes.set('docs/README.md', 'docs/getting-started/');
+routes.set('README.md', ''); routes.set('docs/README.md', 'docs/');
 routes.set('playground/', 'playground/'); routes.set('lab/', 'lab/');
 // A controlled page is not sufficient: dedicated worker entry URLs and their
 // dependencies must also be inside the service worker's demo scope.
@@ -71,21 +74,19 @@ for (const [route, scripts] of demoScripts) {
   cpSync(join(out, 'library'), join(out, route, 'library'), { recursive: true });
   if (scripts.includes('immutable-storage.mjs') || scripts.includes('bench-maps.mjs') || scripts.includes('feature-storage.mjs')) cpSync(join(out, 'vendor'), join(out, route, 'vendor'), { recursive: true });
 }
-const search = [], siteRoutes = [];
-function writePage(route, title, description, body, script) {
+const search = [], siteRoutes = [], guides = new Map();
+const verification = { google: process.env.GOOGLE_SITE_VERIFICATION, bing: process.env.BING_SITE_VERIFICATION };
+function writePage(route, title, description, body, script, searchTitle) {
   const destination = join(out, route); mkdirSync(destination, { recursive: true });
-  let html = shell({ title, description, body, script, base, route, version, sha, origin, noindex: !!preview });
+  let html = shell({ title, description, body, script, base, route, version, sha, origin, noindex: !!preview, verification, searchTitle });
   if (catalogRoutes.has(route)) {
     html = html.replace(`href="${base}assets/site.css"`, `href="${base}assets/catalog.css"`);
   } else {
     if (['docs/memory-comparison/', 'docs/historical-sharedlist-memory/', 'historical/log-compare/', 'historical/log-benchmark/'].includes(route)) {
       html = html.replace('</head>', `<link rel="stylesheet" href="${base}assets/memory-charts.css"></head>`);
     }
-    if (route.startsWith('historical/')) html = html.replace('</head>', `<link rel="stylesheet" href="${base}assets/feature.css"></head>`);
   }
-  if (route === 'historical/log-compare/') html = html.replace('</head>', `<link rel="stylesheet" href="${base}assets/comparison.css"></head>`);
   if (preview) {
-    html = html.replace('</head>', `<link rel="stylesheet" href="${base}assets/comparison.css"></head>`);
     html = html.replace('<header class="site-header">', `<aside class="preview-banner">PR #${preview.number} preview · ${preview.headCommit.slice(0, 7)} · Not a release · <a href="${repository}/pull/${preview.number}">Return to PR</a></aside><header class="site-header">`);
   }
   if (demoScripts.has(route)) {
@@ -95,13 +96,9 @@ function writePage(route, title, description, body, script) {
   writeFileSync(join(destination, 'index.html'), html);
   siteRoutes.push(route);
 }
-writePage('', `${projectName}: Immutable collections for JavaScript and TypeScript`, `${projectName} shares immutable maps, lists, and sets across workers with SharedArrayBuffer and WebAssembly. Read locally without cloning the dataset.`, home(base), 'home.mjs');
-writePage('compare/', 'Compare the shared product catalog', 'Compare SharedMap, native Map, Immutable.js Map and Immer Map with the same product records, sparse replacements, retained revisions and real workers.', featureExplorer(base, true), 'feature.mjs');
+writePage('', `${projectName}: Immutable collections for JavaScript and TypeScript`, `${projectName} shares immutable maps, lists, and sets across workers with SharedArrayBuffer and WebAssembly. Read locally without cloning the dataset.`, home(base, version), 'home.mjs');
+writePage('compare/', 'Compare the shared product catalog', 'Compare SharedMap, native Map, Immutable.js Map and Immer Map with the same product records, sparse replacements, retained revisions and real workers.', featureExplorer(base), 'feature.mjs');
 writePage('investigation-benchmark/', 'Product catalog worker benchmark', 'Measure construction, publication, first and repeated keyed reads, and sparse product edits with checked results.', featureBenchmark(base), 'feature-benchmark.mjs');
-function historical(body) {
-  for (const [current, old] of [['compare/', 'historical/log-compare/'], ['explorer/', 'historical/log-explorer/'], ['investigation-benchmark/', 'historical/log-benchmark/'], ['docs/memory-comparison/', 'docs/historical-sharedlist-memory/']]) body = body.replaceAll(`href="${base}${current}"`, `href="${base}${old}"`);
-  return `<aside class="historical-notice">Historical SharedList log workload. These results do not measure the current product catalog. <a href="${base}compare/">Open the live product comparison →</a></aside>` + body;
-}
 function writeRedirect(route, target, title) {
   const destination = join(out, route); mkdirSync(destination, { recursive: true });
   const href = base + target;
@@ -111,25 +108,36 @@ function writeRedirect(route, target, title) {
 }
 writeRedirect('explorer/', 'compare/', 'Live product comparison');
 writeRedirect('docs/maps/', 'docs/catalog/', 'Product catalog guide');
-writePage('historical/log-compare/', 'Historical SharedList comparison', 'Historical log-column workload and its unchanged recorded measurements.', historical(comparison(base)), 'comparison.mjs');
-writePage('historical/log-explorer/', 'Historical SharedList log explorer', 'The original log-column use case, retained as a historical reference.', historical(explorer(base)), 'explorer.mjs');
-writePage('historical/log-benchmark/', 'Historical SharedList investigation benchmark', 'The original log-column timing workload, retained as a historical reference.', historical(investigationBenchmark(base)), 'explorer-benchmark.mjs');
+writePage('historical/log-compare/', 'Historical SharedList comparison', 'Historical log-column workload and its unchanged recorded measurements.', comparison(base), 'comparison.mjs');
+writePage('historical/log-explorer/', 'Historical SharedList log explorer', 'The original log-column use case, retained as a historical reference.', explorer(base), 'explorer.mjs');
+writePage('historical/log-benchmark/', 'Historical SharedList investigation benchmark', 'The original log-column timing workload, retained as a historical reference.', investigationBenchmark(base), 'explorer-benchmark.mjs');
 writePage('lab/', 'Map benchmark: zerocopy vs Immutable.js vs Immer', 'Compare zerocopy, Immutable.js Map, and Immer Map across workers in your browser. Checked outputs, raw samples, and no assumed winner.', lab(base), 'lab.mjs');
 writePage('playground/', 'Snapshot playground', 'Mark headphones as sold out and watch a real worker keep the earlier in-stock snapshot.', playground(base), 'playground.mjs');
-writePage('use-cases/', 'Built for shared work', 'Use shared collections for observability, editors, large tables, product catalogs, graphs, and simulations.', `<main id="main" class="wrap use-case-page"><div class="page-intro"><h1>Use cases</h1><p>See how workers can share product records, document nodes, table rows, and graph edges.</p></div>${useCaseCards(base)}<p><a class="text-link" href="${base}docs/use-cases/">Compare the use cases and alternatives →</a></p><p class="case-footnote">These are implementation patterns, not customer testimonials or measured production case studies.</p></main>`);
+writePage('use-cases/', 'Use cases for shared collections', 'Explore how workers can share product records, document nodes, table rows, and graph edges.', useCases(base));
+writePage('docs/', 'Documentation', 'Browse zerocopy guides for Web Workers and Node.js worker threads, from the first shared map to API references, integrations and memory measurements.', docsDirectory(base), undefined, 'JavaScript worker guides and API reference');
+mkdirSync(join(out, 'markdown'));
 for (const page of pages) {
-  const source = readFileSync(join(root, page.source), 'utf8');
+  const source = guideSource(page, readFileSync(join(root, page.source), 'utf8'));
   const rendered = renderMarkdown(source, page.source, routes, base);
   const html = page.slug === 'historical-sharedlist-memory' ? injectMemoryCharts(rendered.html, base) : page.slug === 'memory-comparison' ? injectFeatureMemoryCharts(rendered.html, base) : rendered.html;
   const { toc } = rendered;
-  writePage(`docs/${page.slug}/`, page.title, page.description, docsLayout(page, html, toc, pages, base, sha));
-  mkdirSync(join(out, 'markdown'), { recursive: true }); writeFileSync(join(out, 'markdown', `${page.slug}.md`), source);
-  for (const section of rendered.sections) search.push({ title: page.title, description: page.description,
-    heading: section.title, context: section.context, route: `docs/${page.slug}/${section.id ? '#' + section.id : ''}`, text: section.text });
+  writePage(`docs/${page.slug}/`, page.title, page.description, docsLayout(page, html, toc, pages, base, sha), 'docs.mjs', page.searchTitle);
+  const markdown = linkedMarkdown(source, page.source, routes, origin + base);
+  guides.set(page.slug, markdown);
+  writeFileSync(join(out, 'docs', page.slug, 'index.md'), markdown);
+  // Keep existing agent bookmarks and integrations working.
+  writeFileSync(join(out, 'markdown', page.slug + '.md'), markdown);
+  for (const section of rendered.sections) {
+    const fragment = section.id ? '#' + section.id : '';
+    search.push({
+      title: page.title, description: page.description, heading: section.title, context: section.context,
+      route: `docs/${page.slug}/${fragment}`, text: section.text, keywords: searchTerms[page.slug + fragment],
+    });
+  }
 }
 writeFileSync(join(out, 'search.json'), JSON.stringify(search));
 writeFileSync(join(out, 'build.json'), JSON.stringify({ sourceCommit: sha, version, dependencies: { immutable: immutablePackage.version, immer: immerPackage.version }, base, ...(preview ? { preview } : {}), pages: siteRoutes, librarySHA256: createHash('sha256').update(readFileSync(join(root, 'dist/shared.js'))).digest('hex'), ...buildIdentity(root, here, [...featureScripts, ...readBenchmarkScripts, 'feature-benchmark.mjs']) }, null, 2));
-writeFileSync(join(out, '404.html'), shell({ title: 'Page not found', route: '404.html', description: 'Find your way back to the zerocopy docs.', base, version, sha, noindex: true, body: `<main id="main" class="wrap not-found"><span class="eyebrow">404 / WRONG TURN</span><h1>This page isn't here.</h1><p>The data didn't disappear. This address just has no page.</p><a class="button primary" href="${base}docs/getting-started/">Open the documentation →</a></main>` }));
+writeFileSync(join(out, '404.html'), shell({ title: 'Page not found', route: '404.html', description: 'Find your way back to the zerocopy docs.', base, version, sha, noindex: true, body: `<main id="main" class="wrap not-found"><span class="error-number" aria-hidden="true">404</span><div><div class="eyebrow">Error 404</div><h1>Page not found</h1><p>Check the address or search the guides for the topic you need.</p><div class="error-actions"><a class="button primary" href="${base}">Back home →</a><a class="button secondary" href="${base}docs/getting-started/">Read the docs</a></div></div></main>` }));
 for (const route of demoScripts.keys()) cpSync(join(here, 'assets/isolation-sw.js'), join(out, route, 'isolation-sw.js'));
 writeFileSync(join(out, '.nojekyll'), '');
 writeFileSync(join(out, '_headers'), '/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
@@ -137,5 +145,10 @@ writeFileSync(join(out, '_headers'), '/*\n  Cross-Origin-Opener-Policy: same-ori
 // A project-site robots.txt is not host-root crawl control on GitHub Pages.
 writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\n${origin && !preview ? `Sitemap: ${origin}${base}sitemap.xml\n` : ''}`);
 if (origin && !preview) writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${siteRoutes.map(route => `<url><loc>${escape(origin + base + route)}</loc></url>`).join('')}</urlset>`);
-writeFileSync(join(out, 'llms.txt'), `# zerocopy\n\nShared immutable collections. Reads are local; tasks are optional.\n\nSource: ${repository}/commit/${sha}\n\n${pages.map(page => `- [${page.title}](${origin}${base}markdown/${page.slug}.md): ${page.description}`).join('\n')}\n`);
+if (origin && !preview && process.env.INDEXNOW_KEY) writeFileSync(join(out, 'indexnow.txt'), indexNowKey(process.env.INDEXNOW_KEY));
+const agent = agentDocs(origin + base, version, sha, guides);
+writeFileSync(join(out, 'index.md'), agent.home);
+writeFileSync(join(out, 'docs', 'index.md'), agent.index);
+writeFileSync(join(out, 'llms.txt'), agent.index);
+writeFileSync(join(out, 'llms-full.txt'), agent.full);
 console.log(`Built ${siteRoutes.length} static pages at ${base}. Source ${sha.slice(0, 7)}. No client-side Markdown or UI framework.`);

@@ -50,7 +50,7 @@ test('invalid, old, or nonlocal search indexes fail before links are rendered', 
   assert.deepEqual(validateSearchIndex([entry()]), [entry()]);
   assert.deepEqual(validateSearchIndex([]), []);
   for (const value of [null, {}, [null], [{ title: 'Old schema', route: 'docs/collections/' }],
-    [entry({ text: 42 })], [entry({ route: '//example.org/' })], [entry({ route: '../escape/' })],
+    [entry({ text: 42 })], [entry({ keywords: [] })], [entry({ route: '//example.org/' })], [entry({ route: '../escape/' })],
     [entry({ route: 'https://example.org/' })], [entry({ route: 'docs/example/#bad"' })]]) {
     assert.throws(() => validateSearchIndex(value), /unsupported format/);
   }

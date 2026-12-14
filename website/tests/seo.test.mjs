@@ -18,7 +18,7 @@ test('the homepage identifies the library, not only its slogan', () => {
   assert.match(html, /<title>natanelia\/zerocopy: Immutable collections for JavaScript and TypeScript<\/title>/);
   const body = html.split('<body')[1];
   assert.ok(body.includes(`<a href="${repository}">${projectName}</a>`));
-  assert.match(body, /A JavaScript and TypeScript library for sharing maps, lists, and sets/);
+  assert.match(body, /A JavaScript and TypeScript library for sharing immutable maps, lists, and sets/);
   assert.ok(body.includes(`href="${npmPackage}"`));
   assert.match(read('index.html'), /SharedArrayBuffer/);
 });
@@ -49,15 +49,20 @@ test('production sitemap and page metadata agree on clean deployment URLs', () =
     const html = read(route + 'index.html');
     assert.ok(html.includes(`<link rel="canonical" href="${url}">`), route);
     assert.ok(html.includes(`<meta property="og:url" content="${url}">`), route);
-    assert.match(html, /<meta name="twitter:card" content="summary">/);
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+    const social = new URL(meta.base + 'assets/social.webp', url).href;
+    assert.ok(html.includes(`<meta property="og:image" content="${social}">`), route);
+    assert.ok(html.includes(`<meta name="twitter:image" content="${social}">`), route);
   }
   assert.doesNotMatch(read('sitemap.xml'), /previews\/|404\.html|markdown\//);
   assert.ok(read('robots.txt').includes(`Sitemap: ${new URL('sitemap.xml', locations[0]).href}`));
 });
 
-function projectData(html) {
+function structuredData(html) {
   return [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(match => JSON.parse(match[1]));
 }
+
+const projectData = html => structuredData(html).filter(data => data['@type'] === 'SoftwareSourceCode');
 
 test('built pages describe the source project only on the canonical production homepage', () => {
   for (const route of meta.pages) {
@@ -80,7 +85,7 @@ test('built pages describe the source project only on the canonical production h
     assert.deepEqual(data[0].sameAs, [npmPackage]);
     assert.deepEqual(data[0].programmingLanguage, ['TypeScript', 'JavaScript']);
   }
-  assert.deepEqual(projectData(read('404.html')), []);
+  assert.deepEqual(structuredData(read('404.html')), []);
 });
 
 test('project identity uses the deployment URL and cannot escape its JSON-LD script', () => {
@@ -95,5 +100,58 @@ test('project identity uses the deployment URL and cannot escape its JSON-LD scr
     assert.deepEqual(projectData(shell({ ...options, base, origin: '' })), []);
     assert.deepEqual(projectData(shell({ ...options, base, noindex: true })), []);
     assert.deepEqual(projectData(shell({ ...options, base, route: 'docs/getting-started/' })), []);
+  }
+});
+
+test('titles and descriptions identify distinct pages, with production breadcrumbs and article metadata', () => {
+  const titles = new Set(), descriptions = new Set();
+  for (const route of meta.pages) {
+    const html = read(route + 'index.html');
+    const title = html.match(/<title>(.+?)<\/title>/)[1];
+    const description = html.match(/<meta name="description" content="([^"]+)"/)[1];
+    assert.ok(!titles.has(title), title);
+    assert.ok(!descriptions.has(description), description);
+    titles.add(title);
+    descriptions.add(description);
+    const canonical = html.match(/<link rel="canonical" href="([^"]+)">/)?.[1];
+    const data = structuredData(html);
+    if (meta.preview || !canonical) {
+      assert.deepEqual(data, []);
+      assert.doesNotMatch(html, /rel="sitemap"/);
+      continue;
+    }
+    const root = new URL(meta.base, canonical);
+    assert.ok(html.includes(`rel="sitemap" type="application/xml" href="${root}sitemap.xml"`));
+    if (!route.startsWith('docs/')) continue;
+    const [page, trail] = data;
+    assert.equal(page.url, canonical);
+    assert.equal(page.about['@id'], repository);
+    assert.equal(page['@context'], 'https://schema.org');
+    if (route === 'docs/') {
+      assert.equal(page['@type'], 'CollectionPage');
+      continue;
+    }
+    assert.equal(page['@type'], 'TechArticle');
+    assert.equal(page.headline, page.name);
+    assert.equal(trail['@type'], 'BreadcrumbList');
+    assert.deepEqual(trail.itemListElement.map(({ item, name }) => [item, name]),
+      [[root + 'docs/', 'Docs'], [canonical, page.name]]);
+  }
+});
+
+test('verification tags are opt-in and confined to the production homepage', () => {
+  const options = { base: '/zerocopy/', title: 'Guide', description: 'Example', body: '', version: '0.2.1', sha: 'a'.repeat(40), origin: 'https://example.test' };
+  const verification = { google: 'abc_123-xyz', bing: 'F123456789ABC' };
+  assert.doesNotMatch(shell(options), /google-site-verification|msvalidate\.01/);
+  const html = shell({ ...options, verification });
+  assert.ok(html.includes(`<meta name="google-site-verification" content="${verification.google}">`));
+  assert.ok(html.includes(`<meta name="msvalidate.01" content="${verification.bing}">`));
+  for (const override of [{ noindex: true }, { origin: '' }, { route: 'docs/' }]) {
+    assert.doesNotMatch(shell({ ...options, verification, ...override }), /google-site-verification|msvalidate\.01/);
+  }
+  assert.throws(() => shell({ ...options, verification: { google: '"><script>' } }), /Invalid google/);
+  for (const route of meta.pages) {
+    if (route || meta.preview || !existsSync(new URL('sitemap.xml', out)))
+      assert.doesNotMatch(read(route + 'index.html'), /google-site-verification|msvalidate\.01/);
   }
 });

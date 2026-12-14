@@ -1,6 +1,22 @@
 # How sharing works
 
-A worker should not need a remote call for every value. With zerocopy, each connected thread has local collection handles that point into shared backing storage.
+Sending a JavaScript `Map` through `postMessage()` makes a copy for each worker. In shared mode, zerocopy stores the collection in WebAssembly memory backed by a `SharedArrayBuffer`. Each connected worker has a local handle that points to the same bytes.
+
+With three readers, cloning creates four stores including the writer’s original. Sharing uses one. The number of local JavaScript handles still grows with the reader count.
+
+## Clone, transfer or share?
+
+Suppose three workers need the same catalog and the main thread still needs to display prices. The question is who needs access after a message arrives.
+
+| Approach | What the sender keeps | A good fit |
+| --- | --- | --- |
+| Clone a native `Map` with `postMessage(map)` | Its original map. Each worker gets a separate copy. | Small inputs or infrequent updates |
+| Transfer an `ArrayBuffer` with `postMessage(buffer, [buffer])` | A detached buffer. The receiver takes ownership of its bytes. | A pipeline where only one thread needs the bytes at a time |
+| Share a zerocopy `SharedMap` through a session | A writable owner and stable snapshots for readers, all backed by the same arena | Repeated reads from a large, changing collection |
+
+The first option uses the [structured clone algorithm](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm). A native `Map` cannot be put on the [transfer list](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects). With a raw `SharedArrayBuffer`, you can design your own data layout and synchronization. zerocopy provides a collection API and immutable snapshots on top of shared storage.
+
+For a browser app, check [cross-origin isolation](../../docs/getting-started.md#set-up-the-browser) before choosing shared mode. To try the same idea without a web server, [run the Node.js example](nodejs.md).
 
 ## Three things, three jobs
 
@@ -8,7 +24,7 @@ A worker should not need a remote call for every value. With zerocopy, each conn
 
 **Sessions distribute snapshots.** A state holder tracks the current collection handles. A session makes new snapshots available to connected workers.
 
-**Tasks schedule calculations.** They are optional. Use them to run a whole catalog filter or analysis, not to turn each `.get()` into a remote request.
+**Tasks schedule calculations.** They are optional. Use them to run a whole catalog filter or analysis. Keep individual `.get()` calls local.
 
 [Watch actual snapshots in the playground](../README.md#playground).
 
@@ -28,7 +44,7 @@ This is an excerpt inside an already connected worker. No request goes to the ow
 
 An arena is a region of backing memory. Each arena has one allocating writer. Other threads attach read-only snapshots. Shared memory does not make allocating writes safe from several threads.
 
-The owner creates a new version with an immutable update. It does not modify the data reachable from an earlier root. A worker can finish a calculation on that earlier snapshot while the owner continues editing.
+An update stores the changed parts and reuses unchanged nodes. The previous version still points to the original values. A worker can finish a calculation on that snapshot while the owner keeps editing.
 
 To change data, send a command to its owner. To create an independent writable copy, use explicit compaction. Both decisions belong in your application's ownership model.
 
@@ -50,6 +66,6 @@ Use `json<T>()` for typed object values. Use the [collection guide](../../docs/a
 
 Connections send messages and attach views. Publications send descriptors and may create fresh WASM instances. Task calls add messages and Promises. Decoding can allocate. Appending versions retains storage until you compact and release old holders.
 
-The benefit is avoiding a full copy of collection storage for every compatible reader—not eliminating every cost of multithreading.
+Sharing helps most when the cost of cloning a large collection for every reader outweighs these overheads.
 
-Read [memory and ownership](../../docs/architecture.md) before keeping a large history. Use the [live benchmark](../README.md#benchmark-lab) to inspect one workload, not to predict all application behavior.
+Read [memory and ownership](../../docs/architecture.md) before keeping a large history. Use the [live benchmark](../README.md#benchmark-lab) to inspect a specific workload, then measure your own application.

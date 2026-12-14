@@ -30,7 +30,7 @@ The collection scan runs inside the worker. Individual reads do not cause remote
 
 ## From in stock to sold out
 
-The [quickstart](../../docs/getting-started.md) follows one product: headphones with 12 units in stock. The owner applies an inventory update to zero. The UI can immediately show **Sold out**. A connected worker receives the new snapshot asynchronously, while its retained first snapshot still reads 12.
+The [snapshot playground](../README.md#playground) starts with 12 headphones in stock. The owner applies an inventory update to zero. The UI can immediately show **Sold out**. A connected worker receives the new snapshot asynchronously, while its retained first snapshot still reads 12.
 
 Use direct reads for product cards. Use the [catalog filter task](../../docs/task-quickstart.md) when background work is useful. It filters candidate product IDs in one call, excludes missing or sold-out products, and returns the available IDs.
 
@@ -48,7 +48,7 @@ Do not send huge result arrays back for every query without measuring that cost.
 
 Measure input construction, data movement, attachment, calculation, and the result. A faster warm lookup does not prove a faster first query.
 
-The [live benchmark](../README.md#benchmark-lab) measures one end-to-end scenario: sending a numeric map to dedicated readers, attaching it, and looking up every key. It includes per-publication attachment cost. Native Map can win. The [recorded report](../../docs/benchmarks.md) measures other collection workloads separately.
+The [live benchmark](../README.md#benchmark-lab) measures one end-to-end scenario: sending a numeric map to dedicated readers, attaching it, and looking up every key. It includes per-publication attachment cost. Compare [native Map in the catalog benchmark](../README.md#catalog-benchmark) for an object workload. The [recorded report](../../docs/benchmarks.md) measures other collection workloads separately.
 
 ## Know when columnar data is a better fit
 

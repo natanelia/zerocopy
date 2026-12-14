@@ -80,14 +80,17 @@ async function assertTimings(page, phase) {
     text: panel.querySelector('[data-timing]').textContent,
     operation: panel.querySelector('[data-timing]').dataset.operation,
     delta: panel.querySelector('[data-delta]').textContent,
+    width: parseFloat(panel.querySelector('.feature-timing-fill').style.width),
     context: panel.querySelector('[data-timing-context]').textContent,
   })));
   assert.equal(new Set(entries.map(entry => entry.operation)).size, 1);
   assert.ok(entries.every(entry => entry.operation.startsWith(phase + ':') && Number.isFinite(entry.value) && entry.value >= 0));
   assert.equal(new Set(entries.map(entry => entry.context)).size, 1);
   const native = entries.find(entry => entry.kind === 'native').value;
+  const maximum = Math.max(...entries.map(entry => entry.value));
   for (const entry of entries) {
     assert.equal(entry.text, formatMilliseconds(entry.value));
+    assert.ok(Math.abs(entry.width - (maximum > 0 ? entry.value / maximum * 100 : 0)) < .001, 'Bars reflect unrounded times on a common scale');
     const comparison = compareElapsed(entry.value, native);
     assert.equal(entry.delta, entry.kind === 'native' ? 'Native baseline · this run' : comparison === '—' ? 'Relative comparison unavailable at this precision.' : `${comparison}. Native: ${formatMilliseconds(native)}.`);
   }

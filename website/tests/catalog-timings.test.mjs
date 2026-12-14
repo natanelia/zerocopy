@@ -56,11 +56,13 @@ test('percentage rounding preserves small differences without claiming zero elap
 test('the comparison leads with measured timing phases and keeps verification secondary', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../_site/compare/index.html', import.meta.url), 'utf8');
-  assert.match(html, /Compare product-catalog/);
+  assert.match(html, /<h1>Product catalog<\/h1>/);
   for (const label of ['Latest read + validate', 'Build collection', 'Initial handoff', 'Replace + handoff']) assert.ok(html.includes(label));
   assert.ok(html.indexOf('data-timing>') < html.indexOf('data-found>'));
   assert.equal((html.match(/data-timing>—/g) || []).length, 4);
   assert.equal((html.match(/class="feature-correctness"/g) || []).length, 4);
-  assert.match(html, /Worker startup and module loading are not measured/);
-  assert.match(html, /single observations from this run/);
+  assert.match(html, /Timings exclude worker startup, imports/);
+  assert.match(html, /Each bar shows one observation/);
+  assert.equal((html.match(/class="feature-timing-fill"/g) || []).length, 4);
+  assert.match(html, /Percentages are relative to native Map/);
 });

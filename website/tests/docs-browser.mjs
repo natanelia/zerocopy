@@ -21,9 +21,22 @@ try {
     context.on('page', page => { page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message)); });
     try {
       const page = await context.newPage();
+      await page.goto(origin + base + 'docs/getting-started/');
+      const runtime = page.getByRole('navigation', { name: 'Quickstart runtime' });
+      for (const [label, file] of [['Browser', 'browser'], ['Node.js', 'node']]) {
+        if (file === 'node') await runtime.getByRole('link', { name: label }).click();
+        assert.equal(await runtime.getByRole('link', { name: label }).getAttribute('aria-current'), 'page');
+        const download = page.waitForEvent('download');
+        const link = page.getByRole('link', { name: 'Download starter' });
+        const data = (await link.getAttribute('href')).split(',')[1];
+        await link.click();
+        const zip = await download;
+        assert.equal(zip.suggestedFilename(), `zerocopy-${file}.zip`);
+        assert.deepEqual(readFileSync(await zip.path()), Buffer.from(data, 'base64'));
+      }
       await page.goto(origin + base + 'docs/collections/');
       assert.equal(await page.locator('.doc-toc a[href="#custom-ordering"]').isVisible(), true);
-      const opener = page.getByRole('button', { name: 'Search documentation' });
+      const opener = page.getByRole('button', { name: 'Search docs' });
       await opener.click();
       await page.locator('.search-result').first().waitFor();
       assert.match(await page.locator('#search-status').innerText(), /Start with a guide/);
@@ -91,12 +104,12 @@ try {
           const failed = await broken.newPage(); failed.setDefaultTimeout(15000);
           failed.on('pageerror', error => errors.push(error.message));
           await failed.goto(origin + base + 'docs/collections/');
-          await failed.getByRole('button', { name: 'Search documentation' }).click();
+          await failed.getByRole('button', { name: 'Search docs' }).click();
           await failed.getByRole('button', { name: 'Retry search' }).waitFor();
           assert.equal(await failed.locator('.search-result').count(), 0);
           if (failure === 'old-schema') {
             await failed.getByRole('button', { name: 'Close search' }).click();
-            await failed.getByRole('button', { name: 'Search documentation' }).click();
+            await failed.getByRole('button', { name: 'Search docs' }).click();
           } else await failed.getByRole('button', { name: 'Retry search' }).click();
           await failed.locator('.search-result').first().waitFor();
           assert.equal(attempts, 2);
@@ -118,10 +131,10 @@ try {
         await waiting.goto(origin + base + 'docs/collections/');
         const started = waiting.waitForRequest('**/search.json');
         started.catch(() => {});
-        await waiting.getByRole('button', { name: 'Search documentation' }).click(); await started;
+        await waiting.getByRole('button', { name: 'Search docs' }).click(); await started;
         await waiting.locator('#search-input').fill('custom ordering');
         await waiting.getByRole('button', { name: 'Close search' }).click();
-        await waiting.getByRole('button', { name: 'Search documentation' }).click();
+        await waiting.getByRole('button', { name: 'Search docs' }).click();
         release(); await waiting.locator('.search-result').first().waitFor();
         assert.equal(attempts, 1, 'Reopening must reuse the pending index request');
         assert.equal(await waiting.locator('.search-result').first().getAttribute('href'), base + 'docs/collections/#custom-ordering');
