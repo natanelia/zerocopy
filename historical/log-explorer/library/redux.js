@@ -619,6 +619,7 @@ function limits(options) {
   return result;
 }
 var nativeToBase64 = Uint8Array.prototype.toBase64;
+var nativeFromBase64 = Uint8Array.fromBase64;
 var byteBuffer = typeof Buffer !== "undefined" && typeof Buffer.from === "function" ? Buffer : undefined;
 function toBase64(bytes) {
   if (typeof nativeToBase64 === "function")
@@ -634,12 +635,21 @@ function toBase64(bytes) {
 function fromBase64(text, length) {
   if (text.length !== Math.ceil(length / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text))
     fail2("invalid base64 arena");
-  const raw = atob(text);
-  if (raw.length !== length)
+  let bytes;
+  if (typeof text === "string" && typeof nativeFromBase64 === "function")
+    bytes = nativeFromBase64.call(Uint8Array, text);
+  else if (typeof text === "string" && byteBuffer)
+    bytes = byteBuffer.from(text, "base64");
+  else {
+    const raw = atob(text);
+    if (raw.length !== length)
+      fail2("arena length does not match its data");
+    bytes = new Uint8Array(length);
+    for (let i = 0;i < length; i++)
+      bytes[i] = raw.charCodeAt(i);
+  }
+  if (bytes.length !== length)
     fail2("arena length does not match its data");
-  const bytes = new Uint8Array(length);
-  for (let i = 0;i < length; i++)
-    bytes[i] = raw.charCodeAt(i);
   return bytes;
 }
 function ownValue(value, key) {
