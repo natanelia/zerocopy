@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "9b5bce35df379aff9dbffd4f946f18a8cc4b1bb3",
+  "sourceCommit": "11d324db0046a83413986f1b06fa4931408a18ec",
   "version": "0.2.1",
   "dependencies": {
     "immutable": "5.1.9",
@@ -40,21 +40,21 @@
     "docs/catalog/",
     "docs/editors/"
   ],
-  "librarySHA256": "41298d16e0386abce1d2945de2847de0d36ab9302a839273e7015b45d6ab9bbe",
+  "librarySHA256": "ae6ef648c97d73193bd1359ad031fa0bf51a69bf430516cf1e2b188478b3546f",
   "sourceDirty": false,
   "libraryFilesSHA256": {
-    "chunk-213snpg2.js": "c3bcc6f573b12bd79da20038f75d294a101c6d68d2a4f32e3fa9c636d7ee6a93",
-    "chunk-6yjw2egh.js": "3b02dbfbcea32838e5b22b1f4b9fbd8f6051b51f805f0014311131f9d367b5fc",
-    "chunk-nb9zwh9g.js": "8146295b3e7aefaa61b355fd333cc5eb1af6cba05e2ff52b814e5c961be93284",
-    "chunk-vb4t84x1.js": "9648570a3b5efb03311edce25f4e51fc32c6df3f3e2ea56d941a032f89f89763",
-    "chunk-xzqqdt65.js": "68a5bc0b281dcd81c19cd193c71f956e83b1121516f470d27f2e0cb27002ed46",
-    "geometry.js": "0564fc635e03c0b7dba639cc0ca8c2820a8f3e2c7b866517c038c7ff122039aa",
-    "numeric.js": "cd4561320f5388dc9cad868ff66bc2c8d4c8c2221f6cb09f7a6dbe99e28bee47",
-    "redux.js": "7ee6efde9f9b195bc2f8acea3ec827d39b8907491976e3564b8f1da095eedcef",
-    "shared.js": "41298d16e0386abce1d2945de2847de0d36ab9302a839273e7015b45d6ab9bbe",
-    "state.js": "7caf16d6df81c40a97635bd0ff66fb878c3a941ebb73e73f617e853a6075f7e4",
-    "tanstack-db-collection.js": "35178b45e86735dd9258c93b8c62086b49e2c56e01c270d266dd856a3db04e9d",
-    "worker.js": "05fee72816781d769a6895807a0ba163496e4cb1d8ffc93403794f5c55feb938"
+    "chunk-1nwkvkkx.js": "744b3e6c8c3ecd0401c4b34b06234c3cedcbe3f5261fb5ae76ed6fa038560749",
+    "chunk-7vr0dqd6.js": "a40c760ac425d8adee24c2433a48d15173761fc207cb4fd2dd23289739d0510c",
+    "chunk-azbm65ss.js": "178a4ae9271efcec6d53d6dc8b90b1194760088f6652d40b17bfc09ab3a6cb88",
+    "chunk-azbxzfc5.js": "a06133f16f87d0392ef13e0f944ddb5ea2503660b9a6c28063398287f9f447c2",
+    "chunk-rknyyeee.js": "233dea6c7165aba36341aa8bae9d1aebf950a4559722bf084b55208f9e8cc6d4",
+    "geometry.js": "9bdd25e4eb7681bdb360c84946219c8469b6fb4733127157e2a23b93d5e83bbc",
+    "numeric.js": "82bd3d9847c73d13868124ae3558dcdc04c8ceab05fa4e9a5f5b2240885ef977",
+    "redux.js": "48b46c24e3a683eee9acacb3fae268759c50b55e26d1c999f97a70d12eeb43aa",
+    "shared.js": "ae6ef648c97d73193bd1359ad031fa0bf51a69bf430516cf1e2b188478b3546f",
+    "state.js": "52dc6e0cee2290755ded40d34b579d3edd568d4fc2d549e25e191ed8d5056478",
+    "tanstack-db-collection.js": "c07af7c0850b222931f56ecd3fed4b3f410dee582e92d55b2bf116fb16cb7ac3",
+    "worker.js": "91ae63c9e143100cc0d703afd225680bad0800c52904dcc4b4d81313a34473e7"
   },
   "wasmFilesSHA256": {
     "doubly-linked-list.wasm": "67a4a8c1569022abf356ed431c53931314f13e8bae00c9996c0649fabd72e0ab",
