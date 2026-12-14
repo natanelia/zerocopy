@@ -12,6 +12,7 @@
     "./tanstack": { "types": "./dist/types/tanstack-db-collection.d.ts", "browser": "./dist/tanstack-db-collection.js", "bun": "./tanstack-db-collection.ts", "import": "./dist/tanstack-db-collection.js" },
     "./numeric": { "types": "./dist/types/numeric.d.ts", "browser": "./dist/numeric.js", "bun": "./numeric.ts", "import": "./dist/numeric.js" },
     "./state": { "types": "./dist/types/state.d.ts", "browser": "./dist/state.js", "bun": "./state.ts", "import": "./dist/state.js" },
+    "./columnar": { "types": "./dist/types/columnar.d.ts", "browser": "./dist/columnar.js", "bun": "./columnar.ts", "import": "./dist/columnar.js" },
     "./geometry": { "types": "./dist/types/geometry.d.ts", "browser": "./dist/geometry.js", "bun": "./geometry.ts", "import": "./dist/geometry.js" }
   },
   "scripts": {
