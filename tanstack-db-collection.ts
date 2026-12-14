@@ -40,9 +40,7 @@ export class SharedCollection<T extends CollectionItem> {
   }
 
   toArray(): T[] {
-    const items: T[] = [];
-    for (const value of this.data.values()) items.push(value as T);
-    return items;
+    return Array.from(this.data.values()) as T[];
   }
 
   *entries(): Generator<[string, T]> {
