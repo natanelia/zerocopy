@@ -96,6 +96,22 @@ describe('JSON shared-byte views', () => {
     expect(view.byteLength).toBe(encoder.encode(text.trim()).length);
   });
 
+  test('finds nearby, earlier and distant fields after skipping a large value', () => {
+    const detail = JSON.stringify('倉庫🙂'.repeat(100));
+    const text = `{"row":{"early":1,"detail":${detail},"longDuration":12, "sta\\u0074us":"failed",
+      "large":{"early":99,"text":${detail}},"tail":true},"sibling":false}`;
+    const { view } = fromText(text);
+    const row = view.get('row') as JsonView;
+    expect(row.get('longDuration')).toBe(12);
+    expect(row.equals('status', 'failed')).toBe(true);
+    expect(row.get('early')).toBe(1);
+    expect(row.has('longDuration')).toBe(true);
+    expect(row.get('tail')).toBe(true);
+    expect(row.get('sibling')).toBeUndefined();
+    expect(row.get('status')).toBe('failed');
+    expect(row.toObject()).toEqual(JSON.parse(text).row);
+  });
+
   test('preserves exact JS number rounding and negative zero', () => {
     const tokens = ['0', '-0', '9007199254740991', '-9007199254740991', '9007199254740992', '9007199254740993',
       '18446744073709551615', '1.234567890123456789', '-0.0', '1e+308', '1e309', '-1e309', '5e-324', '1e-400', '-1e-400'];
@@ -222,7 +238,7 @@ describe('JSON shared-byte views', () => {
 });
 
 test('field offsets distinguish ranges, arenas, and long or missing keys', () => {
-  const padding = 'x'.repeat(40);
+  const padding = 'x'.repeat(300);
   const { arena, view } = fromText(`{"first":"${padding}","later":2}`);
   const text = `{"first":"${padding}","later":4}`;
   const data = encoder.encode(text);
@@ -232,6 +248,8 @@ test('field offsets distinguish ranges, arenas, and long or missing keys', () =>
   const short = new JsonView(arena, raw, text.indexOf(','));
   for (let i = 0; i < 3; i++) {
     expect(complete.get('later')).toBe(4);
+    expect(complete.has('later')).toBe(true);
+    expect(complete.get('first')).toBe(padding);
     expect(short.has('later')).toBe(false);
     expect(view.get('later')).toBe(2);
   }
@@ -268,8 +286,8 @@ test('preserves offsets across the signed and unsigned 16-bit boundaries', () =>
   }
 });
 
-test('preserves reads beyond the per-field and total offset budgets', () => {
-  const rows = Array.from({ length: 2052 }, (_, id) => ({ id, a: id, b: id, c: id, d: id }));
+test('keeps the last field position local to each of thousands of records', () => {
+  const rows = Array.from({ length: 2052 }, (_, id) => ({ id, a: id, b: id, c: id, d: id, pad: 'x'.repeat(256) }));
   const list = new SharedList('object', 0, 0, 0, new Arena()).pushMany(rows);
   for (let i = 0; i < rows.length; i++) {
     const row = list.getView(i)!;

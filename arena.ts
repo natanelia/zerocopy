@@ -1,6 +1,5 @@
-import { memoryDescriptor } from './memory';
+import { memoryDescriptor, NATIVE_LITTLE_ENDIAN, typedArrayBuffer, typedArrayOffset, typedArrayTag } from './memory';
 import { ReadCache } from './read-cache';
-import { JsonFieldIndex } from './json-field-index';
 import { decodeUtf8, encodeUtf8ForWrite } from './utf8';
 import { loadWasm } from './wasm-utils';
 import { structureRegistry } from './codec';
@@ -52,6 +51,9 @@ export function vectorDepth(size: number): number {
   return depth;
 }
 export function validIndex(index: number, size: number): boolean { return typeof index === 'number' && (index >>> 0) === index && index < size; }
+export function validListRange(start: number, end: number, size: number): boolean {
+  return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= size;
+}
 export function checkedSize(size: number): number {
   if (typeof size !== 'number' || (size >>> 0) !== size || size > MAX_SIZE) throw new RangeError(`Size must be between 0 and ${MAX_SIZE}`);
   return size;
@@ -171,8 +173,6 @@ export class Arena {
   }
   private readonly objects = new Map<number, DecodedRecord>();
   private previousReader: WeakRef<Arena> | undefined;
-  private fieldOffsets: JsonFieldIndex | undefined;
-  get jsonFields(): JsonFieldIndex { return this.fieldOffsets ??= new JsonFieldIndex(); }
   private words: Uint32Array | undefined;
   private objectRoot = 0;
   private objectCode = 0;
@@ -339,7 +339,8 @@ export class Arena {
     if (!len) return '';
     const cached = this.strings.get(ptr);
     if (cached !== undefined) return cached;
-    this.refresh();
+    // Published bytes remain readable in the old shared view after growth.
+    if (ptr + len > this.bytes.length) this.refresh();
     let value = '';
     if (len <= 32) {
       for (let i = 0; i < len; i++) {
@@ -539,7 +540,7 @@ export class Arena {
     else if (token.ptr === undefined) token.ptr = this.view.getUint32(0, true) + 16;
     return next;
   }
-  leafKey(p: number): string { return this.string(p + 16, this.dv.getUint32(p + 8, true)); }
+  leafKey(p: number, dv: DataView = this.dv): string { return this.string(p + 16, dv.getUint32(p + 8, true)); }
   leafValue(type: string, p: number, prefix = 0, dv: DataView = this.dv): any {
     const ptr = p + 16 + dv.getUint32(p + 8, true) + prefix;
     if (type === 'number') return dv.getFloat64(ptr, true);
@@ -801,21 +802,22 @@ export class Arena {
   }
 
   *leaves(root: number): Generator<number> {
-    // Each iterator owns its continuation. No shared stack or scratch survives yield.
-    if (root && this.dv.getUint32(root, true) === 0xffffffff) {
-      const n = this.dv.getUint32(root + 12, true), base = this.dv.getUint32(root + 4, true);
-      for (let i = 0; i < n; i++) yield this.dv.getUint32(root + 16 + i * 4, true);
+    if (!root) return;
+    // Published nodes fit this view even if the arena grows between yields.
+    const dv = this.dv;
+    if (dv.getUint32(root, true) === 0xffffffff) {
+      const n = dv.getUint32(root + 12, true), base = dv.getUint32(root + 4, true);
+      for (let i = 0; i < n; i++) yield dv.getUint32(root + 16 + i * 4, true);
       for (const leaf of this.leaves(base)) {
-        const dv = this.dv;
         if (!this.wasm.journalFind(root, leaf + 16, dv.getUint32(leaf + 8, true), dv.getUint32(leaf + 4, true))) yield leaf;
       }
       return;
     }
-    const stack = root ? [root] : [];
+    const stack = [root];
     // These two small work arrays belong to this iterator, not shared memory.
     const lanes = new Uint32Array(16), patches: number[] = [];
     while (stack.length) {
-      const p = stack.pop()!, dv = this.dv, tag = dv.getUint32(p, true);
+      const p = stack.pop()!, tag = dv.getUint32(p, true);
       if (tag === 0) { yield p; continue; }
       if (tag & 0x80000000) {
         const bitmap = dv.getUint32(p + 8, true) >>> 16;
@@ -951,14 +953,27 @@ export class Arena {
     return this.vectorView!.getFloat64(this.vectorAddress + (index & 31) * 8, true);
   }
 
-  encodeRange(type: string, values: readonly any[], prefix = 0, length = 0): number {
+  encodeRange(type: string, values: readonly any[] | Float32Array | Float64Array, count: number, prefix: number, length: number): number {
     this.assertWritable();
     const raw = type === 'number' ? values : values.map(value => this.encode(type, value));
-    const input = this.alloc((length + raw.length) * 8), dv = this.dv;
+    const input = this.alloc((length + count) * 8), destination = input + length * 8;
     if (length) this.bytes.copyWithin(input, prefix, prefix + length * 8);
-    for (let i = 0; i < raw.length; i++) {
-      if (typeof raw[i] !== 'number') throw new TypeError('Expected a number');
-      dv.setFloat64(input + (length + i) * 8, raw[i], true);
+    // For short inputs the scalar loop costs less than setting up typed views.
+    if (count >= 512 && NATIVE_LITTLE_ENDIAN && type === 'number' && ArrayBuffer.isView(raw)) {
+      const kind = typedArrayTag.call(raw);
+      if (kind === 'Float64Array' || kind === 'Float32Array') {
+        const buffer = typedArrayBuffer.call(raw), offset = typedArrayOffset.call(raw);
+        // Fix the copied range at the submitted length even if a shared input grows.
+        if (kind === 'Float64Array') this.bytes.set(new Uint8Array(buffer, offset, count * 8), destination);
+        else new Float64Array(this.buffer, destination, count).set(new Float32Array(buffer, offset, count));
+        return input;
+      }
+    }
+    const view = this.dv;
+    for (let i = 0; i < count; i++) {
+      const value = raw[i];
+      if (typeof value !== 'number') throw new TypeError('Expected a number');
+      view.setFloat64(destination + i * 8, value, true);
     }
     return input;
   }
@@ -993,5 +1008,6 @@ export class Arena {
 export const primitiveReadProtocol = Object.freeze({
   decode: Arena.prototype.decode, view: Object.getOwnPropertyDescriptor(Arena.prototype, 'dv')!.get,
   bytes: Object.getOwnPropertyDescriptor(Arena.prototype, 'buf')!.get, hasNativeWasm: Arena.hasNativeWasm,
+  leaves: Arena.prototype.leaves,
   refresh: Arena.prototype.refresh, owner: Object.getOwnPropertyDescriptor(Snapshot.prototype, 'arena')!.get,
 });

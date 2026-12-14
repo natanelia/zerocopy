@@ -132,7 +132,7 @@ product.get('stock');                // Still 12
 
 Views retain their immutable record and remain valid after collection updates and memory growth. They do not expose writable bytes or create a decoded object cache. View wrappers are small JavaScript objects; returning a selected string decodes that string, and decimal, exponent, or large integer tokens use JavaScript number conversion for the same rounding as normal JSON reads. Unselected values are not converted into JavaScript objects or frozen.
 
-The first lookup of an object field scans preceding members. Later views of the same record in the same arena can reuse its field offset, including a cached miss. Each arena keeps at most 8,192 offsets across 64 field names, with up to 2,048 offsets per name. New field names are indexed from ranges of at least 32 bytes. Field names longer than 64 UTF-16 code units and ranges over 65,535 bytes use the scanner directly. Array views remember their last position and can build sparse checkpoints for indexed reads. Choose views when you need selected fields or predicates and want to avoid materializing the full record. `json<T>()` keeps its typed `get()` contract; a view exposes JSON value kinds rather than promising a typed object tree.
+An object view remembers the byte position of the last field it found and reuses it for the same name up to 256 UTF-16 code units. Each array view tracks its last position and can build sparse checkpoints for repeated seeks. Repeated reads of many fields can therefore favor an ordinary cached `get()`. Choose views when you need selected fields or predicates and want to avoid materializing the full record. `json<T>()` keeps its typed `get()` contract; a view exposes JSON value kinds.
 
 ## Maps
 
@@ -221,6 +221,18 @@ stack.peek();     // 2
 queue.peek();     // 'first'
 remaining.peek(); // 'second'
 ```
+
+Numeric lists accept `Float64Array` and `Float32Array` inputs in `pushMany()`.
+They copy the input into the arena as 64-bit values. Use `toFloat64Array()` to
+copy any numeric snapshot, including a read-only worker attachment, into a
+contiguous `Float64Array` with its own transferable `ArrayBuffer`.
+
+Use `copyToFloat64Array(target, { start, end, offset })` to copy a numeric
+snapshot into an existing `Float64Array`. Source indexes cover `[start, end)`
+and `offset` is the destination element index. They default to `0`, `size`,
+and `0`, respectively. The target must use an ordinary `ArrayBuffer`. The
+method throws `RangeError` for an invalid range or insufficient space and
+preserves destination values outside the copied span.
 
 `SharedList.setMany(entries)` applies several indexed edits to produce one
 new snapshot. It copies each affected tree node once, keeps the list's size,
