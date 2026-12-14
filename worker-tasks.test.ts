@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SharedMap } from './shared';
 import { createSharedState } from './worker';
-import { defineTasks, connect, pool, serve } from './worker-tasks';
+import { defineTasks, connect, pool, serve, local } from './worker-tasks';
 
 class Port {
   peer!: Port;
@@ -38,6 +38,29 @@ describe('typed task executors',()=>{
     const result=executor.run.stable('lane');
     state.update('map',map=>map.set('lane',2));
     expect(await result).toEqual([1,1]);
+  });
+  it('exposes abort state to local task handlers',async()=>{
+    const state=createSharedState<Model>({map:new SharedMap('number')});
+    cleanup.push(()=>state.dispose());
+    let entered!:()=>void,release!:()=>void;
+    const started=new Promise<void>(resolve=>{entered=resolve;});
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const cancellable=defineTasks<Model>()({
+      wait:async({signal,isCancelled})=>{
+        const before=isCancelled?.()??signal.aborted;
+        entered();
+        await gate;
+        return [before,signal.aborted,isCancelled?.()??signal.aborted] as const;
+      },
+    });
+    const executor=local(cancellable,{state});
+    cleanup.push(()=>executor.dispose());
+    const controller=new AbortController();
+    const result=executor.run.wait(undefined,{signal:controller.signal});
+    await started;
+    controller.abort(new Error('cancel local task'));
+    release();
+    expect(await result).toEqual([false,true,true]);
   });
   it('schedules work across borrowed pool endpoints and keeps input order',async()=>{
     const one=pair(),two=pair(),state=createSharedState<Model>({map:new SharedMap('number').set('a',1).set('b',2)});
