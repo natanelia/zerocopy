@@ -395,3 +395,40 @@ describe('UTF-8 value writes', () => {
     expect(fixture.read(old)[0].toArray()).toEqual(expected);
   });
 });
+
+test('staged UTF-8 matches TextEncoder at suffix, surrogate and combined key/value boundaries', () => {
+  const cases = ['\x7f\x80\u07ff\u0800', '\ufeff', 'a\ud800b\udfff', '\ud800\ud800\udc00',
+    '\udbff\udfff', '🙂🙂界é', ...[63, 64, 65].map(n => 'é' + 'a'.repeat(n - 1))];
+  const pairs = cases.map((text, i) => [i + '/' + text, text] as const);
+  // 49,152 bytes are available for both strings together.
+  for (const free of [3, 4, 5, 6]) pairs.push(['x'.repeat(49152 - free), '🙂']);
+  for (const C of [SharedMap, SharedOrderedMap, SharedSortedMap]) {
+    let m = new C('string');
+    for (const [key, text] of pairs) m = m.set(key, text) as typeof m;
+    const a = arenaOf(m), prefix = C === SharedOrderedMap ? 4 : 0;
+    for (const [key, text] of pairs) {
+      const leaf = a.find(m.root, normalized(key), C === SharedSortedMap);
+      expect(leaf).toBeGreaterThan(0);
+      const start = leaf + 16, value = start + a.dv.getUint32(leaf + 8, true) + prefix;
+      const end = value + a.dv.getUint32(leaf + 12, true) - prefix;
+      expect(Buffer.from(a.buf.subarray(start, value - prefix)).equals(encoder.encode(key))).toBe(true);
+      expect(Buffer.from(a.buf.subarray(value, end)).equals(encoder.encode(text))).toBe(true);
+      expect(m.get(key)).toBe(normalized(text));
+    }
+  }
+});
+
+test('short string reads check every byte and never read past the published range', () => {
+  for (let length = 1; length <= 10; length++) {
+    const a = new Arena();
+    for (let i = 0; i <= length; i++) {
+      const text = 'a'.repeat(i) + (i === length ? '' : 'é') + 'b'.repeat(Math.max(0, length - i - 2));
+      const bytes = encoder.encode(text), ptr = a.alloc(bytes.length);
+      a.buf.set(bytes, ptr);
+      expect(a.string(ptr, bytes.length)).toBe(text);
+    }
+    const last = a.buf.length - length;
+    a.buf.fill(0x7f, last);
+    expect(a.string(last, length)).toBe('\x7f'.repeat(length));
+  }
+});

@@ -19,7 +19,7 @@ The runtime is kept in flat, focused modules. Tests sit next to the modules they
 | [`rust/src/memory.rs`](../rust/src/memory.rs), [`rust/src/lib.rs`](../rust/src/lib.rs) | Raw arena access, allocation, and Rust module selection |
 | [`json-view.ts`](../json-view.ts) | Selective JSON views and explicit materialization into JavaScript values |
 | [`codec.ts`](../codec.ts), [`types.ts`](../types.ts) | Value types and nested-collection reconstruction |
-| [`read-cache.ts`](../read-cache.ts), [`utf8.ts`](../utf8.ts), [`set-key.ts`](../set-key.ts) | Bounded read caching, UTF-8 support, and set-key encoding |
+| [`read-cache.ts`](../read-cache.ts), [`shared-scan.ts`](../shared-scan.ts), [`utf8.ts`](../utf8.ts), [`set-key.ts`](../set-key.ts) | Bounded read caching, UTF-8 support, and set-key encoding |
 | [`compaction.ts`](../compaction.ts) | Copy selected live snapshots into fresh storage |
 | [`redux.ts`](../redux.ts), [`redux-codec.ts`](../redux-codec.ts), [`redux-heap-codec.ts`](../redux-heap-codec.ts) | Redux integration and portable value encoding |
 | [`tanstack-db-collection.ts`](../tanstack-db-collection.ts) | Collection wrapper and sync-cache adapters |
@@ -43,7 +43,13 @@ Maps use persistent hash tries. Sets reuse map storage with encoded keys. Lists 
 
 Each arena can reuse two normalized primitive map batches for reads. Each batch is limited to 16,384 entries, 131,072 UTF-16 key units and 1 MiB of value data. Creating the general address cache releases the second batch. Both linked list types share one lazily allocated 16 KiB table per arena. Each entry checks the immutable root and the exact range of a block, including partial blocks created by insertions and removals. These tables stay local to the JavaScript runtime and never enter worker payloads.
 
+A hash lookup can reuse an immutable prefix subtrie. For a reused prefix, the reader follows the remaining packed branches in its existing data view, then checks the hash and the complete key. Collisions still require a byte comparison. The prefix directory belongs to one exact root. Sorted membership checks share the primitive lookup index with reads, and a presence-only entry never supplies a value.
+
+A queue reader keeps the address of its last 32-element vector block. A hit requires the same root, depth and block index. Each peek still decodes the requested element, and the tail is read directly.
+
 Ordered maps keep a persistent insertion log and store each key's insertion position in its live leaf. A staged write finds the previous leaf while inserting its replacement, so it can reuse the original position in one traversal. Iteration and compaction read the log directly for append-only snapshots. After replacements or deletions, they order the live leaves by position. They sort the remaining leaves when the log is sparse, keeping temporary storage proportional to the number of live keys. Reinserting a deleted key gives it a new position.
+
+Repeated `SharedOrderedMap.forEach` and natural `SharedSortedMap.keys` scans can reuse one traversal per arena. The first scan retains no rows. The second records the immutable leaf order and decoded strings only if it completes. An interrupted traversal cannot publish a partial result. The cache uses a weak snapshot key, accepts 64 to 16,384 rows and holds at most 262,144 UTF-16 units of text plus addresses and array storage. A different eligible snapshot replaces the slot. Object values still go through their normal decoder, and custom comparators still run on every sort.
 
 These choices have different costs. A scalar update can allocate path nodes, a string write needs encoding, and a JSON read can allocate decoded values. Repeated reads can hit a process-local cache. First-use construction includes memory and WASM-instance setup. None of these costs disappears because transport shares memory.
 

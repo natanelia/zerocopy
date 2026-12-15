@@ -55,6 +55,38 @@ function writeKey(dest: Uint8Array, start: number, key: string, encoded: Uint8Ar
   return hash >>> 0;
 }
 
+// An ASCII prefix is already in the writer stage. For short suffixes,
+// three bytes per UTF-16 unit bounds even malformed input. A surrogate
+// pair uses two units and only four bytes. Larger inputs use the host codec.
+function stageUtf8(text: string, index: number, out: Uint8Array, start: number, limit: number): number {
+  const remaining = text.length - index;
+  if (remaining > 64 || index + 3 * remaining > limit) {
+    const bytes = encodeUtf8ForWrite(encoder, text);
+    if (bytes.length > limit) return -1;
+    out.set(bytes, start);
+    return bytes.length;
+  }
+  let p = start + index;
+  for (; index < text.length; index++) {
+    let cp = text.codePointAt(index)!;
+    if (cp < 128) { out[p++] = cp; continue; }
+    if (cp < 0x800) out[p++] = 0xc0 | (cp >>> 6);
+    else {
+      if (cp > 0xffff) {
+        index++;
+        out[p++] = 0xf0 | (cp >>> 18);
+        out[p++] = 0x80 | ((cp >>> 12) & 63);
+      } else {
+        if (cp >= 0xd800 && cp <= 0xdfff) cp = 0xfffd;
+        out[p++] = 0xe0 | (cp >>> 12);
+      }
+      out[p++] = 0x80 | ((cp >>> 6) & 63);
+    }
+    out[p++] = 0x80 | (cp & 63);
+  }
+  return p - start;
+}
+
 export function hashBytes(bytes: Uint8Array): number {
   let h = 2166136261;
   for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 16777619);
@@ -195,6 +227,22 @@ export class Arena {
   private buffer: ArrayBufferLike;
   private bytes: Uint8Array;
   private view: DataView;
+  // A dequeue only advances the logical front. Resolve the shared vector
+  // path once per 32 values, leaving each queue handle and its forks compact.
+  private frontRoot = 0;
+  private frontDepth = 0;
+  private frontBlock = -1;
+  private frontLeaf = 0;
+  queueValue(root: number, depth: number, index: number): number {
+    if (this.wasm !== this.#nativeWasm) return this.wasm.vecGet(root, depth, index);
+    const block = index >>> 5;
+    if (root !== this.frontRoot || block !== this.frontBlock || depth !== this.frontDepth) {
+      const leaf = this.wasm.vecLeaf(root, depth, index) >>> 0;
+      if (leaf + 256 > this.view.byteLength) this.refresh();
+      this.frontLeaf = leaf; this.frontBlock = block; this.frontRoot = root; this.frontDepth = depth;
+    }
+    return this.view.getFloat64(this.frontLeaf + (index & 31) * 8, true);
+  }
   // A 16 KiB table caches immutable block ranges. Check the root and the
   // exact logical interval because insertions can shift or split blocks.
   private treeBlocks?: Uint32Array;
@@ -437,7 +485,19 @@ export class Arena {
     // Published bytes remain readable in the old shared view after growth.
     if (ptr + len > this.bytes.length) this.refresh();
     let value = '';
-    if (len <= 32) {
+    // Two overlapping words cover every byte in a 4–8 byte key without
+    // crossing either end. Build short ASCII strings in a single allocation.
+    if (len >= 4 && len <= 8 &&
+        !((this.view.getUint32(ptr, true) | this.view.getUint32(ptr + len - 4, true)) & 0x80808080)) {
+      const bytes = this.bytes, a = bytes[ptr], b = bytes[ptr + 1], c = bytes[ptr + 2], d = bytes[ptr + 3];
+      switch (len) {
+        case 4: value = String.fromCharCode(a, b, c, d); break;
+        case 5: value = String.fromCharCode(a, b, c, d, bytes[ptr + 4]); break;
+        case 6: value = String.fromCharCode(a, b, c, d, bytes[ptr + 4], bytes[ptr + 5]); break;
+        case 7: value = String.fromCharCode(a, b, c, d, bytes[ptr + 4], bytes[ptr + 5], bytes[ptr + 6]); break;
+        case 8: value = String.fromCharCode(a, b, c, d, bytes[ptr + 4], bytes[ptr + 5], bytes[ptr + 6], bytes[ptr + 7]); break;
+      }
+    } else if (len <= 32) {
       for (let i = 0; i < len; i++) {
         const c = this.bytes[ptr + i];
         if (c > 127) { value = decodeUtf8(decoder, this.bytes.subarray(ptr, ptr + len)); break; }
@@ -467,12 +527,7 @@ export class Arena {
     if (n > length) return -1;
     for (let i = 0; i < n; i++) {
       const c = text.charCodeAt(i);
-      if (c > 127) {
-        const bytes = encodeUtf8ForWrite(encoder, text);
-        if (bytes.length > length) return -1;
-        out.set(bytes, start);
-        return bytes.length;
-      }
+      if (c > 127) return stageUtf8(text, i, out, start, length);
       out[start + i] = c;
     }
     return n;
@@ -664,23 +719,31 @@ export class Arena {
     }
   }
   radixFind(root: number, key: string): number { return this.find(root, key, true); }
-  contains(root: number, key: string): boolean {
+  contains(root: number, key: string, sorted = false): boolean {
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
     if (this.absentRoot === root && this.absentKey === key) return false;
-    if (root && !this.valueRoot) this.valueRoot = root;
     if (root && root === this.valueRoot) {
       if (this.batchRoot === root) this.batchRoot = 0;
-      this.valueMap ??= new Map();
-      if (this.valueMap.has(key)) return true;
-      const leaf = this.findUncached(root, key);
-      if (leaf && this.valueMap.size < 16384) {
-        if (this.lastReadAscii) this.cacheRead(key, PRESENT);
-        else this.cachePrimitive(root, root, key, PRESENT, this.valueCode);
-      }
-      return leaf !== 0;
+      if (this.valueMap?.has(key)) return true;
+      // A just-published primitive leaf proves membership without opening
+      // a general read index for an immediate set/get/has chain.
+      if (this.recentKey === key) return true;
+    } else if (!this.valueRoot && root) {
+      this.valueRoot = root;
+    } else {
+      if (this.batch?.root === root) return this.batch.values.has(key) || this.batch.values.has(normalizeKey(key));
+      return this.find(root, key, sorted) !== 0;
     }
-    if (this.batch?.root === root) return this.batch.values.has(key) || this.batch.values.has(normalizeKey(key));
-    return this.find(root, key) !== 0;
+    return this.readPresence(root, key, sorted);
+  }
+  private readPresence(root: number, key: string, sorted: boolean): boolean {
+    this.valueMap ??= new Map();
+    const leaf = this.findUncached(root, key, sorted);
+    if (leaf && this.valueMap.size < 16384) {
+      if (this.lastReadAscii) this.cacheRead(key, PRESENT);
+      else this.cachePrimitive(root, root, key, PRESENT, this.valueCode);
+    }
+    return leaf !== 0;
   }
   find(root: number, key: string, sorted = false): number {
     if (typeof key !== 'string') throw new TypeError('Map keys must be strings');
@@ -784,7 +847,18 @@ export class Arena {
     if (this.prefixChildren[prefix] === 0xffffffff) {
       this.prefixChildren[prefix] = this.wasm.mapHashPrefix(root, hash >>> 0, this.prefixBits) >>> 0;
     }
-    return this.wasm.mapHashCandidateFrom(this.prefixChildren[prefix], hash >>> 0, this.prefixBits) >>> 0;
+    // After the first two or three levels, most lookups have only a couple
+    // of edges left. Walk those in the same view used to compare the key.
+    let node = this.prefixChildren[prefix], shift = this.prefixBits;
+    if (this.wasm !== this.#nativeWasm) return this.wasm.mapHashCandidateFrom(node, hash >>> 0, shift) >>> 0;
+    const view = this.view;
+    while (node) {
+      const tag = view.getInt32(node, true);
+      if (tag === 0 || tag === 2) return view.getInt32(node + 4, true) === (hash | 0) ? node : 0;
+      node = childAt(view, node, tag, (hash >>> shift) & 15);
+      shift += 4;
+    }
+    return 0;
   }
 
   delete(root: number, key: string): number {
@@ -991,7 +1065,9 @@ export class Arena {
 export const primitiveReadProtocol = Object.freeze({
   decode: Arena.prototype.decode, view: Object.getOwnPropertyDescriptor(Arena.prototype, 'dv')!.get,
   bytes: Object.getOwnPropertyDescriptor(Arena.prototype, 'buf')!.get, hasNativeWasm: Arena.hasNativeWasm,
-  leaves: Arena.prototype.leaves,
+  leaves: Arena.prototype.leaves, radixLeaves: Arena.prototype.radixLeaves,
+  leafKey: Arena.prototype.leafKey, leafValue: Arena.prototype.leafValue,
+  string: Arena.prototype.string, decodeAt: Arena.prototype.decodeAt,
   refresh: Arena.prototype.refresh, owner: Object.getOwnPropertyDescriptor(Snapshot.prototype, 'arena')!.get,
 });
 
@@ -1005,6 +1081,27 @@ export function hasNativeReads(arena: Arena, access: 'decode' | 'buf'): boolean 
     && (access === 'decode'
       ? Object.getOwnPropertyDescriptor(proto, 'decode')?.value === primitiveReadProtocol.decode
       : Object.getOwnPropertyDescriptor(proto, 'buf')?.get === primitiveReadProtocol.bytes);
+}
+
+// Same packed branch format as branch_child in rust/src/maps.rs. An
+// overlay stores up to eight changed digits, newest in the low nibble.
+// The lowest zero nibble of the XOR identifies the newest match. No match
+// within the actual chain means the child still belongs to its anchor.
+function childAt(view: DataView, node: number, tag: number, digit: number): number {
+  if (tag < 0) {
+    const x = view.getInt32(node + 4, true) ^ Math.imul(digit, 0x11111111);
+    const mask = (x - 0x11111111) & ~x & 0x88888888;
+    // A zero mask has no matching lane. Only the first match can win.
+    let steps = mask ? (31 - Math.clz32(mask & -mask)) >>> 2 : 8;
+    if (steps < ((tag >>> 21) & 15)) {
+      while (steps-- > 0) node -= (view.getUint32(node, true) & 16383) * 4;
+      const distance = (view.getUint32(node, true) >>> 14) & 127;
+      return distance ? node - distance * 4 : 0;
+    }
+    node -= view.getUint16(node + 8, true) * 4;
+  }
+  const bitmap = view.getUint32(node + 4, true), bit = 1 << digit;
+  return bitmap & bit ? view.getUint32(node + 8 + popcount(bitmap & (bit - 1)) * 4, true) : 0;
 }
 
 /** Push children in reverse order so iterators and callbacks visit the same leaves. */

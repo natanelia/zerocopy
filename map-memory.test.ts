@@ -194,3 +194,29 @@ describe('small root-specific read indexes', () => {
     expect(Buffer.compare(Buffer.from(before), Buffer.from(a.buf))).toBe(0);
   });
 });
+
+test('prefix traversal agrees with complete kernel lookups after edits, collisions and growth', () => {
+  const a = new Arena(), encoder = new TextEncoder();
+  const keys = ['costarring', 'liquid', '', '界🙂', '\ud800', ...Array.from({ length: 4096 }, (_, i) => 'path/' + i)];
+  // Give the kernel an independent encoded key for each probe, including misses.
+  const probes = [...keys, '\ufffd', ...keys.slice(0, 512).map(k => k + '!')].map(key => {
+    const bytes = encoder.encode(key), ptr = a.alloc(bytes.length);
+    a.buf.set(bytes, ptr);
+    return { key, ptr, length: bytes.length, hash: hashBytes(bytes) };
+  });
+  let map = new SharedMap('number', 0, 0, a);
+  for (const [i, key] of keys.entries()) map = map.set(key, i);
+  const original = map;
+  for (let i = 0; i < keys.length; i += 3) map = map.delete(keys[i]);
+  const fork = original.set('liquid', -1).delete('costarring');
+  a.alloc(a.memory.buffer.byteLength);
+  const changed = map.set('costarring', -2).set('liquid', -3);
+  const before = a.copy();
+  for (const { root } of [original, map, fork, changed]) {
+    const reader = new Arena({ memory: a.memory, used: a.used, readOnly: true });
+    for (const { key, ptr, length, hash } of probes) {
+      expect(reader.find(root, key)).toBe(a.wasm.mapFind(root, ptr, length, hash) >>> 0);
+    }
+  }
+  expect(Buffer.compare(Buffer.from(before), Buffer.from(a.copy()))).toBe(0);
+});
