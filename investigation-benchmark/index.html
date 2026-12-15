@@ -19,7 +19,7 @@
   </style></noscript>
   <script type="module" src="/zerocopy/investigation-benchmark/assets/main.mjs"></script>
   <script type="module" src="/zerocopy/investigation-benchmark/assets/feature-benchmark.mjs"></script>
-</head><body data-base="/zerocopy/" data-source="815b7a7b9671426c6de6ad228aaf95fc4e8e383d">
+</head><body data-base="/zerocopy/" data-source="c0fc51f67ff47ff640cd125fd18123c70049b870">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header"><div class="header-inner wrap">
     <a class="wordmark" href="/zerocopy/" aria-label="zerocopy home"><span class="brand-symbol" aria-hidden="true"></span>zerocopy</a>
@@ -147,7 +147,7 @@
         <h2>Copy strategies</h2>
         <p>Incremental-copy replicas publish only changed pairs, while full-copy replicas publish the entire updated catalog. Only “Publish the edited revision” and “Replace and publish 100 products” add full-copy bars, immediately below SharedMap. Native Map makes one shallow index copy to retain revision 0. SharedMap and RecordMap publish descriptors to shared memory. Logical record-delivery counts describe records, independent of byte size or heap use.</p>
         <h2>Reproduce the displayed results</h2>
-        <p>Cases rotate in a fixed order. The versioned JSON export includes every warm-up and measured sample, source and build hashes, API and freeze contracts, IDs, browser details, publication counts, timing boundaries and correctness checks. If you interrupt a run or a case fails, you can export partial results. The charts only show medians from complete runs.</p>
+        <p>Cases rotate in a fixed order. Each run fetches and verifies the worker code once. Fresh workers evaluate that code for each sample. The versioned JSON export includes every warm-up and measured sample, source and build hashes, API and freeze contracts, IDs, browser details, publication counts, timing boundaries and correctness checks. If you interrupt a run or a case fails, you can export partial results. The charts only show medians from complete runs.</p>
         <p><a href="/zerocopy/docs/catalog/">Catalog design and original control</a> · <a href="/zerocopy/build.json">Build identity</a></p>
       </div>
     </details>
@@ -160,7 +160,7 @@
       <div><h2>Explore</h2><a href="/zerocopy/playground/">Playground</a><a href="/zerocopy/compare/">Live comparison</a><a href="/zerocopy/investigation-benchmark/">Benchmarks</a><a href="/zerocopy/lab/">Map lab</a><a href="/zerocopy/docs/benchmarks/">Recorded results</a></div>
       <div><h2>Project</h2><a href="https://github.com/natanelia/zerocopy">GitHub <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://www.npmjs.com/package/zerocopy">npm package <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/issues">Issues <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/blob/main/LICENSE">MIT license <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="/zerocopy/llms.txt">Docs for AI agents <svg class="icon icon-file" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg></a></div>
     </div>
-    <div class="build-info"><span>Source build v0.2.1 · <a href="https://github.com/natanelia/zerocopy/commit/815b7a7b9671426c6de6ad228aaf95fc4e8e383d">815b7a7</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
+    <div class="build-info"><span>Source build v0.2.1 · <a href="https://github.com/natanelia/zerocopy/commit/c0fc51f67ff47ff640cd125fd18123c70049b870">c0fc51f</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
   </div></footer>
   <dialog class="search-dialog" aria-labelledby="search-title">
     <div class="search-top"><label id="search-title" for="search-input" class="sr-only">Search the docs</label><svg class="icon icon-search" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg>
