@@ -25,10 +25,11 @@ export function validateUpdateMode(updateMode = 'incremental') {
 /** Count logical product deliveries, not bytes, local copies, or result messages. */
 export function publicationFor(storage, current, { initial = false, changes, updateMode = 'incremental' } = {}) {
   validateUpdateMode(updateMode);
-  const complete = initial || storage.kind === 'shared' || updateMode === 'full';
+  const shared = storage.kind === 'shared' || storage.kind === 'records';
+  const complete = initial || shared || updateMode === 'full';
   return {
     type: initial ? 'load' : complete ? 'replace' : 'edit',
     body: complete ? { payload: storage.payload(current) } : { changes },
-    recordsPerReader: storage.kind === 'shared' ? 0 : complete ? current.size : changes.length,
+    recordsPerReader: shared ? 0 : complete ? current.size : changes.length,
   };
 }

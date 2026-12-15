@@ -178,7 +178,7 @@ export function featureBenchmark(base) {
           <h2 id="benchmark-performance-title">Read performance</h2></div>
         <span class="benchmark-badge">Lower time is better</span>
       </div>
-      <p>Read full objects with <code>.get()</code>, request selected fields with <code>getView()</code> and time the first useful answer. Each case starts with fresh workers. The view API uses the <a class="text-link" href="${base}docs/builds/">source build</a>.</p>
+      <p>Read full objects with <code>.get()</code>, request selected fields with <code>getView()</code> and time the first useful answer. Each case starts with fresh workers. SharedMap accepts general objects. RecordMap packs products using a <a class="text-link" href="${base}docs/records/">declared schema</a>. Both use the <a class="text-link" href="${base}docs/builds/">source build</a>.</p>
       ${isolationNotice()}
       <noscript><p>Enable JavaScript to run the browser benchmark. Recorded results are available above.</p></noscript>
       <div class="feature-console">
@@ -189,7 +189,7 @@ export function featureBenchmark(base) {
           <button id="feature-export" type="button" class="button secondary" disabled>${icon('download', 16)} Export raw JSON</button>
         </form>
         <p id="feature-benchmark-status" role="status">Two warm-ups and seven measured samples per case. All workloads run in one action.</p>
-        <progress id="feature-benchmark-progress" value="0" max="162" hidden aria-label="Benchmark progress"></progress>
+        <progress id="feature-benchmark-progress" value="0" max="189" hidden aria-label="Benchmark progress"></progress>
       </div>
       <p id="feature-build-identity" class="benchmark-identity" role="status">Checking the source build metadata…</p>
       <div id="feature-benchmark-results" aria-live="polite"></div>
@@ -200,16 +200,16 @@ export function featureBenchmark(base) {
         <h2>Four separate questions</h2>
         <ul>
           <li><strong>Full-object .get()</strong> returns ordinary, deeply frozen records. The cold query is the first access in a fresh reader. The repeat query immediately requests the same IDs. No validation pass runs between them.</li>
-          <li><strong>Selective query</strong> finds available books and returns ID, name, price and revision. Native Map, Immutable.js, Immer, zerocopy .get() and zerocopy getView() return the same ordered result. This query skips the full-record fingerprint.</li>
+          <li><strong>Selective query</strong> finds available books and returns ID, name, price and revision. Native Map, Immutable.js, Immer, SharedMap and RecordMap return the same ordered result. This query skips the full-record fingerprint.</li>
           <li><strong>Construction through first answer</strong> includes construction, initial publication and the first worker round trip. Each sample is summed before taking the median. Reader work runs in parallel. We exclude worker startup, module import and compilation, fixture generation and reference checks.</li>
           <li><strong>Legacy catalog control</strong> runs the original lookup and validation tasks, including full-record fingerprint generation inside the query timer and worker response transport. Only the independent reference comparison runs after timing.</li>
         </ul>
         <h2>Equal work and retained revisions</h2>
         <p>Each sample starts with fresh owner and reader workers. Two readers receive the same 1,000 requested IDs with 910 hits and 90 misses. The new workloads capture all rows and compare every value, count, miss and position with an independent reference once the first query and repeat query finish. After 100 replacements, we check current revision 1 and retained revision 0 too.</p>
         <p>Read bars show the slower of the two readers’ local query times. The export includes both durations. Worker round trips also include scheduling, messaging and result transport. We report them separately.</p>
-        <p>Replicas decode and freeze records during attachment. The zerocopy <code>.get()</code> method decodes and freezes records on demand, then can reuse its bounded cache. Each shared reader passes its previous attachment on edits so it can reuse frozen values for unchanged records. We measure <code>getView().toObject()</code> separately. It creates a fresh mutable object by default. Passing <code>{ freeze: true }</code> deeply freezes it.</p>
+        <p>Replicas decode and freeze records during attachment. The zerocopy <code>.get()</code> method decodes and freezes records on demand, then can reuse its bounded cache. SharedMap reuses unchanged cached values across edits. RecordMap attaches each snapshot independently and reads fields at schema-defined offsets. We measure SharedMap <code>getView().toObject()</code> separately. It creates a fresh mutable object by default. Passing <code>{ freeze: true }</code> deeply freezes it.</p>
         <h2>Copy strategies</h2>
-        <p>Incremental-copy replicas publish only changed pairs, while full-copy replicas publish the entire updated catalog. Only “Publish the edited revision” and “Replace and publish 100 products” add full-copy bars, immediately below SharedMap. Native Map makes one shallow index copy to retain revision 0. SharedMap publishes descriptors to shared memory. Logical record-delivery counts describe records, independent of byte size or heap use.</p>
+        <p>Incremental-copy replicas publish only changed pairs, while full-copy replicas publish the entire updated catalog. Only “Publish the edited revision” and “Replace and publish 100 products” add full-copy bars, immediately below SharedMap. Native Map makes one shallow index copy to retain revision 0. SharedMap and RecordMap publish descriptors to shared memory. Logical record-delivery counts describe records, independent of byte size or heap use.</p>
         <h2>Reproduce the displayed results</h2>
         <p>Cases rotate in a fixed order. The versioned JSON export includes every warm-up and measured sample, source and build hashes, API and freeze contracts, IDs, browser details, publication counts, timing boundaries and correctness checks. If you interrupt a run or a case fails, you can export partial results. The charts only show medians from complete runs.</p>
         <p><a href="${base}docs/catalog/">Catalog design and original control</a> · <a href="${base}build.json">Build identity</a></p>
