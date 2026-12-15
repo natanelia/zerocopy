@@ -211,7 +211,7 @@ export function featureBenchmark(base) {
         <h2>Copy strategies</h2>
         <p>Incremental-copy replicas publish only changed pairs, while full-copy replicas publish the entire updated catalog. Only “Publish the edited revision” and “Replace and publish 100 products” add full-copy bars, immediately below SharedMap. Native Map makes one shallow index copy to retain revision 0. SharedMap and RecordMap publish descriptors to shared memory. Logical record-delivery counts describe records, independent of byte size or heap use.</p>
         <h2>Reproduce the displayed results</h2>
-        <p>Cases rotate in a fixed order. The versioned JSON export includes every warm-up and measured sample, source and build hashes, API and freeze contracts, IDs, browser details, publication counts, timing boundaries and correctness checks. If you interrupt a run or a case fails, you can export partial results. The charts only show medians from complete runs.</p>
+        <p>Cases rotate in a fixed order. Each run fetches and verifies the worker code once. Fresh workers evaluate that code for each sample. The versioned JSON export includes every warm-up and measured sample, source and build hashes, API and freeze contracts, IDs, browser details, publication counts, timing boundaries and correctness checks. If you interrupt a run or a case fails, you can export partial results. The charts only show medians from complete runs.</p>
         <p><a href="${base}docs/catalog/">Catalog design and original control</a> · <a href="${base}build.json">Build identity</a></p>
       </div>
     </details>

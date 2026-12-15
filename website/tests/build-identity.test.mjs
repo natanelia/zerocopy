@@ -28,3 +28,35 @@ test('benchmark build identifies every copied library chunk and workload', () =>
   assert.equal(metadata.buildEnvironment.rustToolchain, /channel\s*=\s*"([^"]+)"/.exec(readFileSync(new URL('../../rust-toolchain.toml', import.meta.url), 'utf8'))[1]);
   assert.ok(Object.keys(metadata.wasmFilesSHA256).includes('persistent-core.wasm'));
 });
+
+test('catalog workers link verified modules once and release all URLs, including on failure', async t => {
+  const { createWorkerModules } = await import('../assets/catalog-worker-modules.mjs');
+  const { resolveObjectURL } = await import('node:buffer');
+  const revoke = t.mock.method(URL, 'revokeObjectURL');
+  const sources = new Map();
+  for (const [path] of metadata.workerModules) {
+    const [directory, name] = path.split('/');
+    const hashes = { assets: metadata.benchmarkFilesSHA256, library: metadata.libraryFilesSHA256, vendor: metadata.vendorFilesSHA256 };
+    const url = new URL('investigation-benchmark/' + path, site);
+    assert.equal(sha256(url), hashes[directory][name]);
+    sources.set(path, readFileSync(url));
+  }
+  for (const path of ['assets/read-benchmark-reader.mjs', 'assets/feature-reader.mjs', 'library/shared.js',
+    'library/records.js', 'vendor/immutable.mjs', 'vendor/immer.mjs']) assert.ok(sources.has(path), path);
+  const workers = createWorkerModules(metadata.workerModules, sources);
+  for (const url of [workers.reads, workers.legacy]) {
+    const body = await resolveObjectURL(url.href).text();
+    assert.match(body, /new URL\(['"]blob:/);
+    assert.doesNotMatch(body, /from ['"]\.\//);
+  }
+  workers.close(); workers.close();
+  assert.equal(revoke.mock.callCount(), sources.size);
+  for (const call of revoke.mock.calls) assert.equal(resolveObjectURL(call.arguments[0]), undefined);
+
+  const broken = structuredClone(metadata.workerModules);
+  broken.at(-1)[1][0][0]++;
+  assert.throws(() => createWorkerModules(broken, sources), /mismatch/);
+  assert.equal(revoke.mock.callCount(), sources.size * 2 - 1);
+  sources.delete('library/records.js');
+  assert.throws(() => createWorkerModules(metadata.workerModules, sources), /Unverified/);
+});

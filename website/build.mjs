@@ -65,7 +65,7 @@ const historicalDemos = new Map([['historical/log-compare/', demoScripts.get('co
 const featureScripts = ['main.mjs', 'capability.mjs', 'isolation.mjs', 'feature-core.mjs', 'catalog-core.mjs', 'catalog-reference.mjs', 'catalog-peer.mjs', 'catalog-timings.mjs', 'catalog-benchmark-core.mjs', 'feature-storage.mjs', 'feature-peer.mjs', 'feature-reader.mjs', 'feature-owner.mjs'];
 demoScripts.set('compare/', [...featureScripts, 'feature.mjs']);
 demoScripts.delete('explorer/');
-const readBenchmarkScripts = ['catalog-read-workloads.mjs', 'catalog-read-reference.mjs', 'read-benchmark-reader.mjs', 'read-benchmark-owner.mjs', 'read-benchmark-runner.mjs', 'catalog-benchmark-results.mjs'];
+const readBenchmarkScripts = ['catalog-worker-modules.mjs', 'catalog-read-workloads.mjs', 'catalog-read-reference.mjs', 'read-benchmark-reader.mjs', 'read-benchmark-owner.mjs', 'read-benchmark-runner.mjs', 'catalog-benchmark-results.mjs'];
 demoScripts.set('investigation-benchmark/', [...featureScripts, ...readBenchmarkScripts, 'feature-benchmark.mjs']);
 for (const [route, scripts] of historicalDemos) demoScripts.set(route, scripts);
 for (const [route, scripts] of demoScripts) {

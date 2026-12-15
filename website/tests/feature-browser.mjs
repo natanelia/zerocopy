@@ -15,12 +15,17 @@ const server = createPreview({ base: meta.base });
 // after hundreds of short-lived workers can wait on stale Chromium targets.
 // Keep normal responses unchanged and toggle only the requested metadata fault.
 let overrideBuildMetadata = false;
+const moduleRequests = new Map();
 const requestListeners = server.listeners('request');
 assert.equal(requestListeners.length, 1, 'Expected one preview request handler');
 const [serveRequest] = requestListeners;
 server.removeListener('request', serveRequest);
 server.on('request', (request, response) => {
-  if (overrideBuildMetadata && new URL(request.url, 'http://localhost').pathname === meta.base + 'build.json') {
+  const path = new URL(request.url, 'http://localhost').pathname;
+  if (path.startsWith(meta.base + 'investigation-benchmark/') && /\.m?js$/.test(path)) {
+    moduleRequests.set(path, (moduleRequests.get(path) ?? 0) + 1);
+  }
+  if (overrideBuildMetadata && path === meta.base + 'build.json') {
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
       'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
     response.end(JSON.stringify({ ...meta, sourceCommit: 'f'.repeat(40) }));
@@ -235,8 +240,12 @@ try {
       assert.equal((await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim(), 'Worker benchmarks');
       assert.equal(await page.locator('.feature-benchmark-preview, [data-preview-case], #feature-preview-status').count(), 0, 'No preview panel or placeholder bars');
       assert.equal(await page.locator('#feature-benchmark-results').innerText(), '', 'Charts appear only after a completed run');
+      moduleRequests.clear();
       await page.locator('#feature-count').selectOption('1000'); await page.locator('#feature-run').click();
       await page.waitForFunction(() => document.querySelector('#feature-benchmark-status').textContent.startsWith('Complete.'), undefined, { timeout: 240000 });
+      for (const [path] of meta.workerModules) {
+        assert.equal(moduleRequests.get(meta.base + 'investigation-benchmark/' + path), 1, path + ' fetched once for all samples');
+      }
       const downloadPromise = page.waitForEvent('download'); await page.locator('#feature-export').click(); const download = await downloadPromise;
       const suite = await downloadJSON(download, 'completed benchmark');
       // Preserve the run even if a later presentation assertion fails.
