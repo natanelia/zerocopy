@@ -150,8 +150,6 @@ Retained snapshots remain readable. Worker writes to an attached arena throw a r
 
 ## Memory and limits
 
-> **Package support** The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds `transferCopies`. On npm 0.2.1, use `copy: true` for an independent copy and omit `transferCopies`.
-
 With `copy: false`, each newly needed memory handle is shared with a connection. Later frames carry root descriptors, arena IDs, and used lengths. Reset, compaction, and new nested arenas cause new attachment. Backing storage is shared, not transferred or detached.
 
 Bun defaults to `copy: true`; Node and supported browsers default to shared mode. Copy mode copies used arena prefixes and is not zero-copy. A page-to-SharedWorker connection cannot share backing memory across the agent-cluster boundary; see the [SharedWorker task example](https://natanelia.github.io/zerocopy/docs/workers/#connect-a-sharedworker). Copy mode still requires an environment able to create the engine's shared WASM arenas.

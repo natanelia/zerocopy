@@ -19,7 +19,7 @@
   </style></noscript>
   <script type="module" src="/zerocopy/assets/main.mjs"></script>
   <script type="module" src="/zerocopy/assets/docs.mjs"></script>
-</head><body data-base="/zerocopy/" data-source="adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8">
+</head><body data-base="/zerocopy/" data-source="f69e642d75cfba2edd1c6cc6eb9c697bdbd12582">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header"><div class="header-inner wrap">
     <a class="wordmark" href="/zerocopy/" aria-label="zerocopy home"><span class="brand-symbol" aria-hidden="true"></span>zerocopy</a>
@@ -88,7 +88,7 @@
   </nav>
       
       <article class="prose"><p>Import collections from <code>zerocopy</code>. Import optional adapters from <code>zerocopy/redux</code> or <code>zerocopy/tanstack</code>.</p>
-<p>For records with a declared shape, see <a href="/zerocopy/docs/records/">RecordMap in the source build</a>. It has its own worker transport and typed field views.</p>
+<p>For records with a declared shape, see <a href="/zerocopy/docs/records/">RecordMap</a>. It has its own worker transport and typed field views.</p>
 <h2 id="updates-and-values">Updates and values<a class="heading-link" href="#updates-and-values" aria-label="Link to Updates and values">#</a></h2>
 <p>Updates return a collection rather than editing the receiver. Keep the result of <code>set</code>, <code>add</code>, <code>push</code>, <code>pop</code>, <code>enqueue</code>, <code>dequeue</code>, and removal methods. <code>pop()</code> and <code>dequeue()</code> return the remaining collection, not the removed value. Read that value first when needed: use <code>peek()</code> for stacks and queues, or <code>get(list.size - 1)</code> for a list.</p>
 <p>Handles are frozen. Earlier versions remain readable. An update can reuse a handle, but equal content does not guarantee the same handle. Do not use wrapper identity as a general value-equality test.</p>
@@ -177,11 +177,11 @@
 </tr>
 <tr>
 <td>Read selected fields by ID from records with a fixed schema</td>
-<td><a href="/zerocopy/docs/records/">RecordMap</a> (source build)</td>
+<td><a href="/zerocopy/docs/records/">RecordMap</a></td>
 </tr>
 <tr>
 <td>Filter and sum numeric or boolean columns across a fixed set of rows</td>
-<td><a href="/zerocopy/docs/columnar/">ColumnTable</a> (source build)</td>
+<td><a href="/zerocopy/docs/columnar/">ColumnTable</a></td>
 </tr>
 </tbody></table></div>
 <h2 id="typed-json-objects">Typed JSON objects<a class="heading-link" href="#typed-json-objects" aria-label="Link to Typed JSON objects">#</a></h2>
@@ -222,9 +222,6 @@ restored.categories.<span class="kw">get</span>(<span class="str">&#39;electroni
 <p>The generic type is retained in <code>WorkerData&lt;T&gt;</code>, <code>initWorker()</code>, <code>compact()</code>, and <code>compactMany()</code>. A worker message received as <code>unknown</code> still needs the application&#39;s matching transport type and validation at the message boundary. Type annotations do not validate a different process&#39;s input. The legacy <code>initWorker&lt;T&gt;(untypedData)</code> form remains available; its explicit type argument is a caller assertion, not a check of the payload.</p>
 <p>This feature keeps JSON byte storage. Writes serialize the value; a <code>get()</code> cache miss decodes a local, deeply frozen object. For selected fields, use the separate view API below. Existing Redux import checks remain in place; they are separate from ordinary collection writes.</p>
 <h2 id="read-selected-json-fields">Read selected JSON fields<a class="heading-link" href="#read-selected-json-fields" aria-label="Link to Read selected JSON fields">#</a></h2>
-<blockquote>
-<p><strong>Package support</strong> The <a href="/zerocopy/docs/builds/">source build</a> adds <code>getView()</code>. With npm 0.2.1, read the full object with <code>get()</code> and access its fields locally.</p>
-</blockquote>
 <p><code>SharedMap.getView(key)</code> and <code>SharedList.getView(index)</code> return a <code>JsonView</code> for an <code>&#39;object&#39;</code> or <code>json&lt;T&gt;()</code> value. A missing key or index returns <code>undefined</code>. Other value codecs reject this method. Existing <code>get()</code> behavior is unchanged.</p>
 <!-- example: json-view -->
 <div class="code-block"><div class="code-label"><span>ts</span><button type="button" class="copy-code" aria-label="Copy ts code"><svg class="icon icon-copy" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg><svg class="icon icon-check" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m4 12 5 5 11-11"/></svg>Copy</button></div><pre tabindex="0"><code><span class="kw">import</span> { <span class="type">SharedMap</span>, <span class="type">SharedList</span>, <span class="type">JsonView</span> } <span class="kw">from</span> <span class="str">&#39;zerocopy&#39;</span>;
@@ -389,9 +386,6 @@ history.<span class="fn">toArray</span>();       <span class="comment">// [&#39;
 [...firstSeen.<span class="fn">values</span>()]; <span class="comment">// [&#39;pen&#39;, &#39;book&#39;]</span>
 [...byId.<span class="fn">values</span>()];      <span class="comment">// [&#39;book&#39;, &#39;pen&#39;]</span></code></pre></div>
 <h2 id="lists-stacks-and-queues">Lists, stacks, and queues<a class="heading-link" href="#lists-stacks-and-queues" aria-label="Link to Lists, stacks, and queues">#</a></h2>
-<blockquote>
-<p><strong>Package support</strong> For lists, <code>setMany()</code>, typed-array imports, <code>toFloat64Array()</code> and <code>copyToFloat64Array()</code> require the <a href="/zerocopy/docs/builds/">source build</a>. On npm 0.2.1 use <code>set()</code> for each list edit and pass an ordinary array to <code>pushMany()</code>.</p>
-</blockquote>
 <ul>
 <li>Use <strong>SharedList</strong> for a sequence you read or edit by position. Append log entries as they arrive and use <code>get(42)</code> to revisit a specific entry. Repeated messages keep their own positions.</li>
 <li>Use <strong>SharedStack</strong> for last-in, first-out (LIFO) work, such as undoing the most recent edit.</li>
@@ -536,7 +530,7 @@ records.<span class="kw">get</span>(<span class="num">0</span>)!.<span class="kw
       <nav class="doc-related" aria-label="Related guides"><p><a href="/zerocopy/docs/">Documentation</a> · <a href="/zerocopy/docs/transport/">Worker sharing</a> · <a href="/zerocopy/docs/memory/">Memory</a></p>
 </nav>
       <div class="doc-bottom"><a href="/zerocopy/docs/collections/index.md" type="text/markdown"><svg class="icon icon-file" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg> Open Markdown</a>
-        <a href="https://github.com/natanelia/zerocopy/blob/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8/docs/api.md"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg> View source</a>
+        <a href="https://github.com/natanelia/zerocopy/blob/f69e642d75cfba2edd1c6cc6eb9c697bdbd12582/docs/api.md"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg> View source</a>
         <a href="https://github.com/natanelia/zerocopy/issues/new">Improve this guide <svg class="icon icon-external" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div>
       <nav class="doc-pagination" aria-label="More in Build with it"><a class="doc-next" rel="next" href="/zerocopy/docs/text-search/"><span>Next</span><strong><svg class="icon icon-right" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>Search shared text</strong></a></nav>
     </main>
@@ -552,7 +546,7 @@ records.<span class="kw">get</span>(<span class="num">0</span>)!.<span class="kw
       <div><h2>Explore</h2><a href="/zerocopy/playground/">Playground</a><a href="/zerocopy/compare/">Live comparison</a><a href="/zerocopy/investigation-benchmark/">Benchmarks</a><a href="/zerocopy/lab/">Map lab</a><a href="/zerocopy/docs/benchmarks/">Recorded results</a></div>
       <div><h2>Project</h2><a href="https://github.com/natanelia/zerocopy">GitHub <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://www.npmjs.com/package/zerocopy">npm package <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/issues">Issues <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/blob/main/LICENSE">MIT license <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="/zerocopy/llms.txt">Docs for AI agents <svg class="icon icon-file" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg></a></div>
     </div>
-    <div class="build-info"><span>Source build v0.2.1 · <a href="https://github.com/natanelia/zerocopy/commit/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8">adc0ff2</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
+    <div class="build-info"><span>Source build v0.3.0 · <a href="https://github.com/natanelia/zerocopy/commit/f69e642d75cfba2edd1c6cc6eb9c697bdbd12582">f69e642</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
   </div></footer>
   <dialog class="search-dialog" aria-labelledby="search-title">
     <div class="search-top"><label id="search-title" for="search-input" class="sr-only">Search the docs</label><svg class="icon icon-search" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg>

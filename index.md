@@ -8,7 +8,7 @@ zerocopy is a JavaScript and TypeScript library for sharing immutable maps, list
 
 ## Share a map with a Node.js worker
 
-Use Node.js 22.12 or newer. Run `npm install zerocopy@0.2.1` and save both files in one directory.
+Use Node.js 22.12 or newer. Run `npm install zerocopy@0.3.0` and save both files in one directory.
 
 ### main.mjs
 

@@ -29,8 +29,6 @@ The runtime is kept in flat, focused modules. Tests sit next to the modules they
 
 ## Rust WASM engine
 
-> **Package support** This section describes the [source build](https://natanelia.github.io/zerocopy/docs/builds/), including JSON field views. The npm 0.2.1 package uses `get()` for JSON values.
-
 The engine is a Rust `no_std` crate: it uses Rust's core library without its standard library or a Rust heap allocator. Its exported functions pass byte offsets, lengths, numeric values, and flags directly. This scalar ABI—the calling convention between JavaScript and WASM—does not pass Rust strings, vectors, or serialized Rust objects across the boundary. The crate has no Cargo dependencies or generated host bindings.
 
 The Rust kernels operate on the existing shared arena records. Persistent updates allocate new path nodes where required and reuse unchanged nodes and value bytes. Read-only operations inspect published spans directly. Moving the implementation to Rust does not change the record layout, JSON encoding, snapshot descriptors, or transport version 4.

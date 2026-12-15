@@ -1,7 +1,5 @@
 # Column tables
 
-> **Package support** Use the [source build](https://natanelia.github.io/zerocopy/docs/builds/) for `zerocopy/columnar`. This module is unavailable in npm 0.2.1.
-
 Use `ColumnTable` from `zerocopy/columnar` when you repeatedly filter or sum numeric and boolean columns across a fixed set of rows. For example, a dashboard can total the prices of active products by scanning only the price and availability columns. Edits produce new snapshots, and readers can keep using older ones.
 
 If readers look up a product by string ID and read a few fields from a fixed schema, use [RecordMap](https://natanelia.github.io/zerocopy/docs/records/). If new rows keep arriving, use [SharedList](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) to append them.

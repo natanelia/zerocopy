@@ -2,9 +2,9 @@
 
 > zerocopy is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.
 
-Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8).
+Install with `npm install zerocopy`. These docs cover [source v0.3.0](https://github.com/natanelia/zerocopy/commit/f69e642d75cfba2edd1c6cc6eb9c697bdbd12582).
 
-The two quickstarts use npm 0.2.1. This source build adds getView(), SharedList.setMany(), typed-array helpers and transferCopies. See the [package comparison](https://natanelia.github.io/zerocopy/docs/builds/index.md) before using those APIs.
+Both quickstarts use `zerocopy@0.3.0`. The [npm package](https://natanelia.github.io/zerocopy/docs/builds/index.md) includes zerocopy/records, zerocopy/columnar, getView(), SharedList.setMany(), typed-array helpers and transferCopies.
 
 Each arena has one writer. Readers keep stable snapshots and read locally. An update publishes a new snapshot asynchronously.
 
@@ -28,7 +28,7 @@ Browser shared mode requires cross-origin isolation. Bun copies by default. Brow
 - [Collections API](https://natanelia.github.io/zerocopy/docs/collections/index.md): Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.
 - [Search shared text](https://natanelia.github.io/zerocopy/docs/text-search/index.md): Match UTF-8 text locally without decoding every row. Exact literal search and stable snapshots.
 - [Record maps](https://natanelia.github.io/zerocopy/docs/records/index.md): Declare a schema, read selected fields and publish immutable RecordMap snapshots to workers with zerocopy/records.
-- [Column tables](https://natanelia.github.io/zerocopy/docs/columnar/index.md): Scan the columns you need, edit rows and share snapshots with workers using zerocopy/columnar in the source build.
+- [Column tables](https://natanelia.github.io/zerocopy/docs/columnar/index.md): Scan the columns you need, edit rows and share snapshots with workers using zerocopy/columnar.
 - [Numeric ranges](https://natanelia.github.io/zerocopy/docs/numeric/index.md): Count numbers inside an inclusive range without making a temporary array or decoding every value in JavaScript.
 - [Coordinates & bounds](https://natanelia.github.io/zerocopy/docs/points/index.md): Find the bounds of a set of points and count how many lie in a viewport. See what changes when you move a point.
 - [State & subscriptions](https://natanelia.github.io/zerocopy/docs/sessions/index.md): Connect workers to a state holder, publish immutable snapshots and subscribe to updates.
@@ -43,7 +43,7 @@ Browser shared mode requires cross-origin isolation. Bun copies by default. Brow
 
 ## Go deeper
 
-- [npm and source builds](https://natanelia.github.io/zerocopy/docs/builds/index.md): Check which methods are in the published package, find alternatives for newer APIs and reproduce a build from source.
+- [npm and source builds](https://natanelia.github.io/zerocopy/docs/builds/index.md): Explore the new APIs in 0.3.0, check your installed package and reproduce the website build.
 - [Memory & ownership](https://natanelia.github.io/zerocopy/docs/memory/index.md): See how a shared memory arena stores data, why snapshots retain space and when to compact.
 - [SharedMap memory comparison](https://natanelia.github.io/zerocopy/docs/memory-comparison/index.md): Measured worker memory, shared buffer accounting, reader scaling, retained snapshots and process RAM.
 - [SharedList memory archive](https://natanelia.github.io/zerocopy/docs/historical-sharedlist-memory/index.md): Original log-column memory measurements, preserved as a distinct historical workload.

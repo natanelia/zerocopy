@@ -4,7 +4,7 @@ A shared numeric list can store a sequence of two-dimensional points as alternat
 
 ## Measure a set of points
 
-This example works with `zerocopy@0.2.1`. Save it as `points.mjs` and run `node points.mjs`.
+This example works with `zerocopy@0.3.0`. Save it as `points.mjs` and run `node points.mjs`.
 
 ```js
 import { SharedList } from 'zerocopy';
@@ -39,6 +39,6 @@ Supply complete x/y pairs. An odd list length throws `RangeError`. A point with 
 
 ## Hand coordinates to a renderer
 
-When a renderer needs a contiguous buffer, `new Float64Array(points.toArray())` produces an independent array with the published package. This step copies values. You can transfer its buffer without detaching the shared collection.
+When a renderer needs a contiguous buffer, `points.toFloat64Array()` copies the coordinates into an independent array. You can transfer its buffer without detaching the shared collection. To reuse an existing array, call `points.copyToFloat64Array(target)`.
 
-The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds typed-array imports, reusable output buffers and `bboxXY` over an index range. Both range endpoints must be even. Each index counts an individual number and the end is exclusive. See the [range example and measurements](https://github.com/natanelia/zerocopy/blob/main/docs/geometry.md#refresh-an-edited-lane).
+Use `bboxXY(points, { start, end })` to measure a range. Both range endpoints must be even. Each index counts an individual number and the end is exclusive. See the [range example and measurements](https://github.com/natanelia/zerocopy/blob/main/docs/geometry.md#refresh-an-edited-lane).

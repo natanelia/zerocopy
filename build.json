@@ -1,6 +1,6 @@
 {
-  "sourceCommit": "adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8",
-  "version": "0.2.1",
+  "sourceCommit": "f69e642d75cfba2edd1c6cc6eb9c697bdbd12582",
+  "version": "0.3.0",
   "dependencies": {
     "immutable": "5.1.9",
     "immer": "11.1.21"

@@ -4,7 +4,7 @@
 
 Import collections from `zerocopy`. Import optional adapters from `zerocopy/redux` or `zerocopy/tanstack`.
 
-For records with a declared shape, see [RecordMap in the source build](https://natanelia.github.io/zerocopy/docs/records/). It has its own worker transport and typed field views.
+For records with a declared shape, see [RecordMap](https://natanelia.github.io/zerocopy/docs/records/). It has its own worker transport and typed field views.
 
 ## Updates and values
 
@@ -41,8 +41,8 @@ Choose a data structure by the question you ask most often. In a catalog, a **ma
 | Prepend, append, or insert and remove after an index | [SharedLinkedList](https://natanelia.github.io/zerocopy/docs/collections/#linked-list-interfaces) |
 | Remove from either end, insert before an index or traverse backward | [SharedDoublyLinkedList](https://natanelia.github.io/zerocopy/docs/collections/#linked-list-interfaces) |
 | Remove values by numeric priority | [SharedPriorityQueue](https://natanelia.github.io/zerocopy/docs/collections/#priority-queues) |
-| Read selected fields by ID from records with a fixed schema | [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) (source build) |
-| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) (source build) |
+| Read selected fields by ID from records with a fixed schema | [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) |
+| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) |
 
 ## Typed JSON objects
 
@@ -94,8 +94,6 @@ The generic type is retained in `WorkerData<T>`, `initWorker()`, `compact()`, an
 This feature keeps JSON byte storage. Writes serialize the value; a `get()` cache miss decodes a local, deeply frozen object. For selected fields, use the separate view API below. Existing Redux import checks remain in place; they are separate from ordinary collection writes.
 
 ## Read selected JSON fields
-
-> **Package support** The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds `getView()`. With npm 0.2.1, read the full object with `get()` and access its fields locally.
 
 `SharedMap.getView(key)` and `SharedList.getView(index)` return a `JsonView` for an `'object'` or `json<T>()` value. A missing key or index returns `undefined`. Other value codecs reject this method. Existing `get()` behavior is unchanged.
 
@@ -215,8 +213,6 @@ history.toArray();       // ['pen', 'book', 'pen']
 ```
 
 ## Lists, stacks, and queues
-
-> **Package support** For lists, `setMany()`, typed-array imports, `toFloat64Array()` and `copyToFloat64Array()` require the [source build](https://natanelia.github.io/zerocopy/docs/builds/). On npm 0.2.1 use `set()` for each list edit and pass an ordinary array to `pushMany()`.
 
 - Use **SharedList** for a sequence you read or edit by position. Append log entries as they arrive and use `get(42)` to revisit a specific entry. Repeated messages keep their own positions.
 - Use **SharedStack** for last-in, first-out (LIFO) work, such as undoing the most recent edit.

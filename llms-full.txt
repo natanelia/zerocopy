@@ -2,9 +2,9 @@
 
 > zerocopy is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.
 
-Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8).
+Install with `npm install zerocopy`. These docs cover [source v0.3.0](https://github.com/natanelia/zerocopy/commit/f69e642d75cfba2edd1c6cc6eb9c697bdbd12582).
 
-The two quickstarts use npm 0.2.1. This source build adds getView(), SharedList.setMany(), typed-array helpers and transferCopies. See the [package comparison](https://natanelia.github.io/zerocopy/docs/builds/index.md) before using those APIs.
+Both quickstarts use `zerocopy@0.3.0`. The [npm package](https://natanelia.github.io/zerocopy/docs/builds/index.md) includes zerocopy/records, zerocopy/columnar, getView(), SharedList.setMany(), typed-array helpers and transferCopies.
 
 Each arena has one writer. Readers keep stable snapshots and read locally. An update publishes a new snapshot asynchronously.
 
@@ -28,7 +28,7 @@ Browser shared mode requires cross-origin isolation. Bun copies by default. Brow
 - [Collections API](https://natanelia.github.io/zerocopy/docs/collections/index.md): Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.
 - [Search shared text](https://natanelia.github.io/zerocopy/docs/text-search/index.md): Match UTF-8 text locally without decoding every row. Exact literal search and stable snapshots.
 - [Record maps](https://natanelia.github.io/zerocopy/docs/records/index.md): Declare a schema, read selected fields and publish immutable RecordMap snapshots to workers with zerocopy/records.
-- [Column tables](https://natanelia.github.io/zerocopy/docs/columnar/index.md): Scan the columns you need, edit rows and share snapshots with workers using zerocopy/columnar in the source build.
+- [Column tables](https://natanelia.github.io/zerocopy/docs/columnar/index.md): Scan the columns you need, edit rows and share snapshots with workers using zerocopy/columnar.
 - [Numeric ranges](https://natanelia.github.io/zerocopy/docs/numeric/index.md): Count numbers inside an inclusive range without making a temporary array or decoding every value in JavaScript.
 - [Coordinates & bounds](https://natanelia.github.io/zerocopy/docs/points/index.md): Find the bounds of a set of points and count how many lie in a viewport. See what changes when you move a point.
 - [State & subscriptions](https://natanelia.github.io/zerocopy/docs/sessions/index.md): Connect workers to a state holder, publish immutable snapshots and subscribe to updates.
@@ -43,7 +43,7 @@ Browser shared mode requires cross-origin isolation. Bun copies by default. Brow
 
 ## Go deeper
 
-- [npm and source builds](https://natanelia.github.io/zerocopy/docs/builds/index.md): Check which methods are in the published package, find alternatives for newer APIs and reproduce a build from source.
+- [npm and source builds](https://natanelia.github.io/zerocopy/docs/builds/index.md): Explore the new APIs in 0.3.0, check your installed package and reproduce the website build.
 - [Memory & ownership](https://natanelia.github.io/zerocopy/docs/memory/index.md): See how a shared memory arena stores data, why snapshots retain space and when to compact.
 - [SharedMap memory comparison](https://natanelia.github.io/zerocopy/docs/memory-comparison/index.md): Measured worker memory, shared buffer accounting, reader scaling, retained snapshots and process RAM.
 - [SharedList memory archive](https://natanelia.github.io/zerocopy/docs/historical-sharedlist-memory/index.md): Original log-column memory measurements, preserved as a distinct historical workload.
@@ -84,7 +84,7 @@ The first snapshot contains 10,000 event messages. The owner appends a timeout w
 
 ## Before you start
 
-Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **zerocopy 0.2.1**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
+Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **zerocopy 0.3.0**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
 
 You will see the owner and worker reach **10,001 events**, while the worker's retained snapshot stays at **10,000**. To see the result before setting up a project, open the [snapshot playground](https://natanelia.github.io/zerocopy/playground/).
 
@@ -98,7 +98,7 @@ Create a small application with the [npm package](https://www.npmjs.com/package/
 mkdir zerocopy-starter
 cd zerocopy-starter
 npm init -y
-npm install --save-exact zerocopy@0.2.1
+npm install --save-exact zerocopy@0.3.0
 npm install --save-dev --save-exact vite@8.3.4
 ```
 
@@ -297,7 +297,7 @@ npm pack --ignore-scripts
 Install the archive printed by `npm pack` in your application, for example:
 
 ```sh
-npm install /path/to/zerocopy-0.2.1.tgz
+npm install /path/to/zerocopy-0.3.0.tgz
 ```
 
 The repository's CI uses Bun 1.4.2, Node.js 22, and the Rust compiler pinned in `rust-toolchain.toml`. Install rustup before running the source-build commands. The archive's version follows the source checkout; applications installing it do not need the Rust toolchain.
@@ -318,7 +318,7 @@ Make a folder for the two files and install the [npm package](https://www.npmjs.
 mkdir zerocopy-node
 cd zerocopy-node
 npm init -y
-npm install --save-exact zerocopy@0.2.1
+npm install --save-exact zerocopy@0.3.0
 ```
 
 ## Create the owner
@@ -470,7 +470,7 @@ Read [memory and ownership](https://natanelia.github.io/zerocopy/docs/memory/) b
 
 Import collections from `zerocopy`. Import optional adapters from `zerocopy/redux` or `zerocopy/tanstack`.
 
-For records with a declared shape, see [RecordMap in the source build](https://natanelia.github.io/zerocopy/docs/records/). It has its own worker transport and typed field views.
+For records with a declared shape, see [RecordMap](https://natanelia.github.io/zerocopy/docs/records/). It has its own worker transport and typed field views.
 
 ## Updates and values
 
@@ -507,8 +507,8 @@ Choose a data structure by the question you ask most often. In a catalog, a **ma
 | Prepend, append, or insert and remove after an index | [SharedLinkedList](https://natanelia.github.io/zerocopy/docs/collections/#linked-list-interfaces) |
 | Remove from either end, insert before an index or traverse backward | [SharedDoublyLinkedList](https://natanelia.github.io/zerocopy/docs/collections/#linked-list-interfaces) |
 | Remove values by numeric priority | [SharedPriorityQueue](https://natanelia.github.io/zerocopy/docs/collections/#priority-queues) |
-| Read selected fields by ID from records with a fixed schema | [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) (source build) |
-| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) (source build) |
+| Read selected fields by ID from records with a fixed schema | [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) |
+| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) |
 
 ## Typed JSON objects
 
@@ -560,8 +560,6 @@ The generic type is retained in `WorkerData<T>`, `initWorker()`, `compact()`, an
 This feature keeps JSON byte storage. Writes serialize the value; a `get()` cache miss decodes a local, deeply frozen object. For selected fields, use the separate view API below. Existing Redux import checks remain in place; they are separate from ordinary collection writes.
 
 ## Read selected JSON fields
-
-> **Package support** The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds `getView()`. With npm 0.2.1, read the full object with `get()` and access its fields locally.
 
 `SharedMap.getView(key)` and `SharedList.getView(index)` return a `JsonView` for an `'object'` or `json<T>()` value. A missing key or index returns `undefined`. Other value codecs reject this method. Existing `get()` behavior is unchanged.
 
@@ -681,8 +679,6 @@ history.toArray();       // ['pen', 'book', 'pen']
 ```
 
 ## Lists, stacks, and queues
-
-> **Package support** For lists, `setMany()`, typed-array imports, `toFloat64Array()` and `copyToFloat64Array()` require the [source build](https://natanelia.github.io/zerocopy/docs/builds/). On npm 0.2.1 use `set()` for each list edit and pass an ordinary array to `pushMany()`.
 
 - Use **SharedList** for a sequence you read or edit by position. Append log entries as they arrive and use `get(42)` to revisit a specific entry. Repeated messages keep their own positions.
 - Use **SharedStack** for last-in, first-out (LIFO) work, such as undoing the most recent edit.
@@ -918,7 +914,7 @@ Use `RecordMap` when many records have the same shape and workers need to look t
 
 Choose [SharedMap with typed JSON](https://natanelia.github.io/zerocopy/docs/collections/#typed-json-objects) if products have different fields or you usually replace whole objects. Choose [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) if you need a total across a fixed set of products, such as the sum of prices for available items.
 
-Import `zerocopy/records` from the [source build](https://natanelia.github.io/zerocopy/docs/builds/). The published 0.2.1 package does not include this entry point.
+Install `zerocopy@0.3.0` and import `RecordMap` from `zerocopy/records`.
 
 ## Build and read a snapshot
 
@@ -984,8 +980,6 @@ Shared transport requires `SharedArrayBuffer` and [browser isolation](https://na
 [Read this guide online](https://natanelia.github.io/zerocopy/docs/columnar/)
 
 # Column tables
-
-> **Package support** Use the [source build](https://natanelia.github.io/zerocopy/docs/builds/) for `zerocopy/columnar`. This module is unavailable in npm 0.2.1.
 
 Use `ColumnTable` from `zerocopy/columnar` when you repeatedly filter or sum numeric and boolean columns across a fixed set of rows. For example, a dashboard can total the prices of active products by scanning only the price and availability columns. Edits produce new snapshots, and readers can keep using older ones.
 
@@ -1088,7 +1082,7 @@ A shared numeric list can store a sequence of two-dimensional points as alternat
 
 ## Measure a set of points
 
-This example works with `zerocopy@0.2.1`. Save it as `points.mjs` and run `node points.mjs`.
+This example works with `zerocopy@0.3.0`. Save it as `points.mjs` and run `node points.mjs`.
 
 ```js
 import { SharedList } from 'zerocopy';
@@ -1123,9 +1117,9 @@ Supply complete x/y pairs. An odd list length throws `RangeError`. A point with 
 
 ## Hand coordinates to a renderer
 
-When a renderer needs a contiguous buffer, `new Float64Array(points.toArray())` produces an independent array with the published package. This step copies values. You can transfer its buffer without detaching the shared collection.
+When a renderer needs a contiguous buffer, `points.toFloat64Array()` copies the coordinates into an independent array. You can transfer its buffer without detaching the shared collection. To reuse an existing array, call `points.copyToFloat64Array(target)`.
 
-The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds typed-array imports, reusable output buffers and `bboxXY` over an index range. Both range endpoints must be even. Each index counts an individual number and the end is exclusive. See the [range example and measurements](https://github.com/natanelia/zerocopy/blob/main/docs/geometry.md#refresh-an-edited-lane).
+Use `bboxXY(points, { start, end })` to measure a range. Both range endpoints must be even. Each index counts an individual number and the end is exclusive. See the [range example and measurements](https://github.com/natanelia/zerocopy/blob/main/docs/geometry.md#refresh-an-edited-lane).
 
 ---
 
@@ -1282,8 +1276,6 @@ Use matching `channel` names on each end when several sessions share an endpoint
 Retained snapshots remain readable. Worker writes to an attached arena throw a read-only error. Send edit commands to the allocating owner, or explicitly [compact](https://natanelia.github.io/zerocopy/docs/memory/#compact-at-an-application-boundary) into an independent writable arena.
 
 ## Memory and limits
-
-> **Package support** The [source build](https://natanelia.github.io/zerocopy/docs/builds/) adds `transferCopies`. On npm 0.2.1, use `copy: true` for an independent copy and omit `transferCopies`.
 
 With `copy: false`, each newly needed memory handle is shared with a connection. Later frames carry root descriptors, arena IDs, and used lengths. Reset, compaction, and new nested arenas cause new attachment. Backing storage is shared, not transferred or detached.
 
@@ -2290,21 +2282,25 @@ For worker data today, keep application data in exported core collections and us
 
 # npm and source builds
 
-Use the [npm package](https://www.npmjs.com/package/zerocopy) for the [browser](https://natanelia.github.io/zerocopy/docs/getting-started/) and [Node.js](https://natanelia.github.io/zerocopy/docs/nodejs/) quickstarts. Both starters pin `zerocopy@0.2.1`. The API reference, playground and benchmarks follow the repository build identified in the footer.
+The [browser](https://natanelia.github.io/zerocopy/docs/getting-started/) and [Node.js](https://natanelia.github.io/zerocopy/docs/nodejs/) starters both use [`zerocopy@0.3.0`](https://www.npmjs.com/package/zerocopy/v/0.3.0). Install it in your application with:
 
-## What works in npm 0.2.1?
+```sh
+npm install --save-exact zerocopy@0.3.0
+```
 
-| Task | Published API | Additional options in the source build |
-| --- | --- | --- |
-| Read a JSON record | `map.get(key)` or `list.get(index)` returns a decoded value | [`getView()`](https://natanelia.github.io/zerocopy/docs/collections/#read-selected-json-fields) reads selected fields from the stored bytes |
-| Read records with a fixed shape | Store objects in SharedMap | [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) uses schema-defined field offsets |
-| Edit a map | `map.set(key, value)` or `map.setMany(entries)` | The same public methods |
-| Edit several list items | Keep the list returned by each `list.set(index, value)` | [`list.setMany(entries)`](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) applies a batch |
-| Import and export numbers | `list.pushMany(array)` and `new Float64Array(list.toArray())` | Typed-array inputs, `toFloat64Array()` and `copyToFloat64Array()` |
-| Find the bounds of points | [`bboxXY(points)`](https://natanelia.github.io/zerocopy/docs/points/) reads the entire list | `bboxXY(points, { start, end })` reads a range |
-| Send a private copy | [`copy: true`](https://natanelia.github.io/zerocopy/docs/sessions/#memory-and-limits) | `transferCopies: true` can transfer a fresh copy on supported connections |
+## What changed since 0.2.1?
 
-The shared snapshot pattern works with both builds. For example, a worker on npm 0.2.1 can call `products.get(id)?.price` to read a price. The first access can decode the whole record. With the source build, `products.getView(id)?.get('price')` can read the price directly.
+| Task | API in 0.3.0 |
+| --- | --- |
+| Read one field from a JSON object | [`products.getView(id)?.get('price')`](https://natanelia.github.io/zerocopy/docs/collections/#read-selected-json-fields) reads the price without decoding the whole record. |
+| Look up records with a fixed shape | [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) from `zerocopy/records` locates fields by schema. |
+| Filter and sum columns | [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) from `zerocopy/columnar` scans numeric and boolean columns. |
+| Edit several list items | [`list.setMany(entries)`](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) applies a batch and returns the updated list. |
+| Import and export numbers | Pass a typed array to `pushMany()`. Use `toFloat64Array()` or reuse a buffer with `copyToFloat64Array(target)`. |
+| Find bounds for part of a list | [`bboxXY(points, { start, end })`](https://natanelia.github.io/zerocopy/docs/points/) reads a range of coordinate pairs. |
+| Send a private copy | In a [copy session](https://natanelia.github.io/zerocopy/docs/sessions/#memory-and-limits), connect with `transferCopies: true` on endpoints that support transfer lists. |
+
+Rebuild the owner and workers together when you [upgrade from 0.2.1](https://natanelia.github.io/zerocopy/docs/migration/#upgrade-from-021).
 
 ## Check an installed package
 
@@ -2325,11 +2321,11 @@ console.log({
 });
 ```
 
-Both checks return `false` in the published 0.2.1 package and `true` in the source build used here.
+Both checks return `true` in 0.3.0 and `false` in 0.2.1.
 
-## Try source features
+## Reproduce the website build
 
-Follow the [source installation steps](https://natanelia.github.io/zerocopy/docs/getting-started/#install-the-source-package). To reproduce a particular deployment, check out the commit linked in its footer before building. Use the same build for the owner and all workers.
+The playground and live benchmarks use the repository build identified in the footer. Follow the [source installation steps](https://natanelia.github.io/zerocopy/docs/getting-started/#install-the-source-package). To reproduce a particular deployment, check out the commit linked in its footer before building. Use the same build for the owner and all workers.
 
 ---
 
@@ -2365,8 +2361,6 @@ The runtime is kept in flat, focused modules. Tests sit next to the modules they
 | [`proofs/`](https://github.com/natanelia/zerocopy/blob/main/proofs) | Benchmark drivers, correctness experiments, and recorded results |
 
 ## Rust WASM engine
-
-> **Package support** This section describes the [source build](https://natanelia.github.io/zerocopy/docs/builds/), including JSON field views. The npm 0.2.1 package uses `get()` for JSON values.
 
 The engine is a Rust `no_std` crate: it uses Rust's core library without its standard library or a Rust heap allocator. Its exported functions pass byte offsets, lengths, numeric values, and flags directly. This scalar ABI—the calling convention between JavaScript and WASM—does not pass Rust strings, vectors, or serialized Rust objects across the boundary. The crate has no Cargo dependencies or generated host bindings.
 
@@ -3018,11 +3012,21 @@ The driver starts isolated child processes with explicit garbage collection. It 
 
 [Read this guide online](https://natanelia.github.io/zerocopy/docs/migration/)
 
-# Migration to v0.2
+# Migration to v0.3
 
 [Documentation](https://natanelia.github.io/zerocopy/docs/) · [Architecture](https://natanelia.github.io/zerocopy/docs/memory/) · [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/)
 
-The persistent engine changes memory lifetime and binary representation. Treat this as a data-format migration, not a drop-in binary performance patch.
+## Upgrade from 0.2.1
+
+Run `npm install zerocopy@0.3.0` and rebuild the owner and worker bundles together. Use the public package imports in Node.js, Bun and the browser. The package ships compiled JavaScript with embedded WebAssembly. Remove any direct imports of TypeScript or WASM files from inside the package.
+
+Existing collection snapshots use wire version 4. Keep using `get()` for a full object or switch to [`getView()`](https://natanelia.github.io/zerocopy/docs/collections/#read-selected-json-fields) for individual fields. Use [`SharedList.setMany()`](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) to apply several edits in one update.
+
+For a fixed schema, import [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) from `zerocopy/records` for keyed lookups or [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) from `zerocopy/columnar` for scans. Each has its own worker transport. Build these structures from your application data and follow the corresponding guide to share them.
+
+## Upgrade from v0.1
+
+The persistent engine introduced in v0.2 changes memory lifetime and binary representation. Recreate your collections from application data before sharing them.
 
 ## Keep returned snapshots
 
@@ -3494,9 +3498,7 @@ SharedMap uses generic object `setMany` for initial construction and replacement
 
 ## Read the measurements
 
-> **Package support** The selective `getView()` and `toObject()` cases use the [source build](https://natanelia.github.io/zerocopy/docs/builds/). With npm 0.2.1, use `get()` to read object values.
-
-The read benchmark also runs [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) from the source build. It uses the same products and IDs with an explicit schema. A worker can read selected fields directly from the packed rows. SharedMap keeps its general object encoding. Both pay for full decoding and freezing on a cold `.get()`.
+The read benchmark also runs [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) with the same products and IDs and an explicit schema. A worker can read selected fields directly from the packed rows. SharedMap keeps its general object encoding. Both pay for full decoding and freezing on a cold `.get()`.
 
 The browser benchmark starts fresh owner and reader workers for every sample and API. Its primary charts distinguish full-object `.get()`, the immediate cached repeat, and an identical selective projection using either `.get()` or `getView()`. The selective query returns ID, name, price and revision for available books; it never computes a full-record fingerprint. Explicit mutable and frozen `toObject()` materialization appears separately.
 

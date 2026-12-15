@@ -8,7 +8,7 @@ The first snapshot contains 10,000 event messages. The owner appends a timeout w
 
 ## Before you start
 
-Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **zerocopy 0.2.1**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
+Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **zerocopy 0.3.0**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
 
 You will see the owner and worker reach **10,001 events**, while the worker's retained snapshot stays at **10,000**. To see the result before setting up a project, open the [snapshot playground](https://natanelia.github.io/zerocopy/playground/).
 
@@ -22,7 +22,7 @@ Create a small application with the [npm package](https://www.npmjs.com/package/
 mkdir zerocopy-starter
 cd zerocopy-starter
 npm init -y
-npm install --save-exact zerocopy@0.2.1
+npm install --save-exact zerocopy@0.3.0
 npm install --save-dev --save-exact vite@8.3.4
 ```
 
@@ -221,7 +221,7 @@ npm pack --ignore-scripts
 Install the archive printed by `npm pack` in your application, for example:
 
 ```sh
-npm install /path/to/zerocopy-0.2.1.tgz
+npm install /path/to/zerocopy-0.3.0.tgz
 ```
 
 The repository's CI uses Bun 1.4.2, Node.js 22, and the Rust compiler pinned in `rust-toolchain.toml`. Install rustup before running the source-build commands. The archive's version follows the source checkout; applications installing it do not need the Rust toolchain.

@@ -1,8 +1,18 @@
-# Migration to v0.2
+# Migration to v0.3
 
 [Documentation](https://natanelia.github.io/zerocopy/docs/) · [Architecture](https://natanelia.github.io/zerocopy/docs/memory/) · [Worker sharing](https://natanelia.github.io/zerocopy/docs/transport/)
 
-The persistent engine changes memory lifetime and binary representation. Treat this as a data-format migration, not a drop-in binary performance patch.
+## Upgrade from 0.2.1
+
+Run `npm install zerocopy@0.3.0` and rebuild the owner and worker bundles together. Use the public package imports in Node.js, Bun and the browser. The package ships compiled JavaScript with embedded WebAssembly. Remove any direct imports of TypeScript or WASM files from inside the package.
+
+Existing collection snapshots use wire version 4. Keep using `get()` for a full object or switch to [`getView()`](https://natanelia.github.io/zerocopy/docs/collections/#read-selected-json-fields) for individual fields. Use [`SharedList.setMany()`](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) to apply several edits in one update.
+
+For a fixed schema, import [RecordMap](https://natanelia.github.io/zerocopy/docs/records/) from `zerocopy/records` for keyed lookups or [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) from `zerocopy/columnar` for scans. Each has its own worker transport. Build these structures from your application data and follow the corresponding guide to share them.
+
+## Upgrade from v0.1
+
+The persistent engine introduced in v0.2 changes memory lifetime and binary representation. Recreate your collections from application data before sharing them.
 
 ## Keep returned snapshots
 
