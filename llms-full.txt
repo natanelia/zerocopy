@@ -2,7 +2,7 @@
 
 > zerocopy is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.
 
-Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/8bcc341c124024da4542936f79730b93ae006e97).
+Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/6501dbf7131e5613a4258eae7b6c4606e9c50f39).
 
 The two quickstarts use npm 0.2.1. This source build adds getView(), SharedList.setMany(), typed-array helpers and transferCopies. See the [package comparison](https://natanelia.github.io/zerocopy/docs/builds/index.md) before using those APIs.
 
@@ -2244,7 +2244,7 @@ The runtime is kept in flat, focused modules. Tests sit next to the modules they
 | [`rust/src/memory.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/memory.rs), [`rust/src/lib.rs`](https://github.com/natanelia/zerocopy/blob/main/rust/src/lib.rs) | Raw arena access, allocation, and Rust module selection |
 | [`json-view.ts`](https://github.com/natanelia/zerocopy/blob/main/json-view.ts) | Selective JSON views and explicit materialization into JavaScript values |
 | [`codec.ts`](https://github.com/natanelia/zerocopy/blob/main/codec.ts), [`types.ts`](https://github.com/natanelia/zerocopy/blob/main/types.ts) | Value types and nested-collection reconstruction |
-| [`read-cache.ts`](https://github.com/natanelia/zerocopy/blob/main/read-cache.ts), [`utf8.ts`](https://github.com/natanelia/zerocopy/blob/main/utf8.ts), [`set-key.ts`](https://github.com/natanelia/zerocopy/blob/main/set-key.ts) | Bounded read caching, UTF-8 support, and set-key encoding |
+| [`read-cache.ts`](https://github.com/natanelia/zerocopy/blob/main/read-cache.ts), [`shared-scan.ts`](https://github.com/natanelia/zerocopy/blob/main/shared-scan.ts), [`utf8.ts`](https://github.com/natanelia/zerocopy/blob/main/utf8.ts), [`set-key.ts`](https://github.com/natanelia/zerocopy/blob/main/set-key.ts) | Bounded read caching, UTF-8 support, and set-key encoding |
 | [`compaction.ts`](https://github.com/natanelia/zerocopy/blob/main/compaction.ts) | Copy selected live snapshots into fresh storage |
 | [`redux.ts`](https://github.com/natanelia/zerocopy/blob/main/redux.ts), [`redux-codec.ts`](https://github.com/natanelia/zerocopy/blob/main/redux-codec.ts), [`redux-heap-codec.ts`](https://github.com/natanelia/zerocopy/blob/main/redux-heap-codec.ts) | Redux integration and portable value encoding |
 | [`tanstack-db-collection.ts`](https://github.com/natanelia/zerocopy/blob/main/tanstack-db-collection.ts) | Collection wrapper and sync-cache adapters |
@@ -2270,7 +2270,15 @@ Maps use persistent hash tries. Sets reuse map storage with encoded keys. Lists 
 
 Each arena can reuse two normalized primitive map batches for reads. Each batch is limited to 16,384 entries, 131,072 UTF-16 key units and 1 MiB of value data. Creating the general address cache releases the second batch. Both linked list types share one lazily allocated 16 KiB table per arena. Each entry checks the immutable root and the exact range of a block, including partial blocks created by insertions and removals. These tables stay local to the JavaScript runtime and never enter worker payloads.
 
+A hash lookup can reuse an immutable prefix subtrie. For a reused prefix, the reader follows the remaining packed branches in its existing data view, then checks the hash and the complete key. Collisions still require a byte comparison. The prefix directory belongs to one exact root. Sorted membership checks share the primitive lookup index with reads, and a presence-only entry never supplies a value.
+
+An attached read-only arena uses a direct kernel lookup outside its active primitive root, including sparse JSON and view reads. For unsorted numeric maps, it caches the first 256 entries eagerly. After that, an 8 KiB bitset tracks the low 16 hash bits of successful lookups. A second encounter admits the verified value to the bounded cache. A collision can admit an entry early. It cannot substitute another key's value. A single scan stores fewer JavaScript entries, at the cost of repeating some lookups on the second pass.
+
+A queue reader keeps the address of its last 32-element vector block. A hit requires the same root, depth and block index. Each peek still decodes the requested element, and the tail is read directly.
+
 Ordered maps keep a persistent insertion log and store each key's insertion position in its live leaf. A staged write finds the previous leaf while inserting its replacement, so it can reuse the original position in one traversal. Iteration and compaction read the log directly for append-only snapshots. After replacements or deletions, they order the live leaves by position. They sort the remaining leaves when the log is sparse, keeping temporary storage proportional to the number of live keys. Reinserting a deleted key gives it a new position.
+
+Repeated `SharedOrderedMap.forEach` and natural `SharedSortedMap.keys` scans can reuse one traversal per arena. The first scan retains no rows. The second records the immutable leaf order and decoded strings only if it completes. An interrupted traversal cannot publish a partial result. The cache uses a weak snapshot key, accepts 64 to 16,384 rows and holds at most 262,144 UTF-16 units of text plus addresses and array storage. A different eligible snapshot replaces the slot. Object values still go through their normal decoder, and custom comparators still run on every sort.
 
 These choices have different costs. A scalar update can allocate path nodes, a string write needs encoding, and a JSON read can allocate decoded values. Repeated reads can hit a process-local cache. First-use construction includes memory and WASM-instance setup. None of these costs disappears because transport shares memory.
 
@@ -2554,15 +2562,121 @@ The tables on the website are recorded results, not a live browser RAM meter. Th
 
 # Benchmarks
 
-The [product-catalog worker benchmark](https://natanelia.github.io/zerocopy/investigation-benchmark/) separates cold full-object `.get()`, cached reads, selective `.get()`/`getView()` queries and construction through first answer. Its preserved legacy control measures four baseline cases (SharedMap plus incremental-copy native Map, Immutable.js Map and Immer Map) across all phases. It adds **full copy** (the entire updated dataset to both readers) only for **Publish the edited revision** and **Replace and publish 100 products**, listing the full-copy cases immediately after SharedMap. The [SharedMap memory report](https://natanelia.github.io/zerocopy/docs/memory-comparison/) preserves an earlier workload using incremental copies only. View results describe their explicitly different API; historical tables and memory bars are not refreshed by rebuilding the library.
-
-The collection timing tables below retain their original historical values and methods. They measure local collection operations; worker copy strategies do not apply to these tables.
-
-[README](https://natanelia.github.io/zerocopy/) · [Documentation](https://natanelia.github.io/zerocopy/docs/)
-
-Historical collection measurements, including slower workloads, memory costs, and reproduction commands. These are not measurements of task dispatch or worker-pool overhead.
+[README](https://natanelia.github.io/zerocopy/) · [Documentation](https://natanelia.github.io/zerocopy/docs/) · [Reproduction and raw samples](https://github.com/natanelia/zerocopy/blob/main/proofs/collection-timings-20261215/README.md) · [September timings](https://natanelia.github.io/zerocopy/docs/benchmarks/#september-2026-collection-timings) · [Memory measurements](https://natanelia.github.io/zerocopy/docs/benchmarks/#memory-shared-vs-immutablejs-vs-native)
 
 ## Performance
+
+**Run the browser benchmarks** with the [product catalog](https://natanelia.github.io/zerocopy/investigation-benchmark/) or the [map transport lab](https://natanelia.github.io/zerocopy/lab/). The catalog separates the first local read, repeat reads, edits and the time from construction to the first answer. The lab times publishing a numeric map through the last worker reply. Both export individual samples and check both readers at the default settings.
+
+The local collection timings below were recorded before the follow-up changes to worker lookups and JSON handling. They exclude worker communication.
+
+**Repeated scans improved most.** For 10,000 items, ordered `forEach` fell from 0.4605 to 0.0506 ms and sorted `keys` from 0.7409 to 0.1643 ms. Ordered iteration finished ahead of Immutable.js and close to native Map. Sorted key iteration finished ahead of native Map plus sorting. The [bounded scan cache](https://natanelia.github.io/zerocopy/docs/memory/#storage-choices) takes work to populate. On Bun the second traversal was slower in a separate four-pass test. Both scans were faster by the third pass.
+
+**Point reads and writes depend on the workload.** First reads improved by 18% in throughput but still took 1.0227 ms versus 0.6496 ms for Immutable.js. The 32,768-key read finished ahead of Immutable.js. Inserting Unicode keys and values was 1.42× as fast as before. Warm map reads took 0.1256 ms versus 0.1154 ms before. Mutable native construction still wins most build comparisons.
+
+**Sequence results varied.** Queue construction took 0.7281 ms versus 0.4862 ms before in the initialized benchmark. Stack and linked-list builds also had slower rows. In [alternating same-process builds](https://github.com/natanelia/zerocopy/blob/main/proofs/collection-timings-20261215/README.md#paired-sequence-builds), the median paired throughput ratio for enqueue was 0.92× on Bun and 1.01× on Node. Small differences on this machine may reflect runtime or scheduling variation.
+
+### How to read these results
+
+Measured December 15, 2026 (Singapore time) on an Apple M3 Pro running macOS arm64, Bun 1.4.2, Immutable.js 5.1.9 and the Rust 1.100.0 WASM kernel. **Before** is [8bcc341c](https://github.com/natanelia/zerocopy/commit/8bcc341c124024da4542936f79730b93ae006e97). **Shared** is the revised library identified by the [recorded source hashes](https://github.com/natanelia/zerocopy/blob/main/proofs/collection-timings-20261215/README.md). All times are **milliseconds per complete workload**, with lower times better. A ratio above 1 means Shared was faster than Before. A dash means the driver has no comparable Immutable.js case.
+
+Each cell is the median of 45 samples from three process rounds with ten warm-ups per case. The drivers rotate library order and validate outputs and retained bases outside timing. Native builds use a mutable Map or Array. Updates to an existing native collection copy once per workload unless indicated. Shared and Immutable.js produce persistent versions at each scalar update. These local timings exclude worker dispatch and transfer.
+
+### Initialized collections
+
+Builds create 10,000 items with individual calls. Reads, peeks and scans repeat on an unchanged 10,000-item snapshot. Each non-build sample averages 20 workloads. Removals change ten items. The linked-list reads cover the first 100 positions or 50 at each end. Map and ordered-map values are strings. Sequence and sorted-map values are numbers. Native sorted iteration includes sorting. Ordered iteration counts callbacks. The [scan control](https://github.com/natanelia/zerocopy/blob/main/proofs/collection-timings-20261215/README.md#consecutive-scans) also consumes and verifies every returned key and value.
+
+| Workload | Before | Shared | Before / Shared | Immutable.js | Native |
+|---|---:|---:|---:|---:|---:|
+| SharedMap.set | 1.5448 | 1.5664 | 0.99× | 2.6376 | 0.1651 |
+| SharedMap.get | 0.1154 | 0.1256 | 0.92× | 0.5297 | 0.0726 |
+| SharedMap.has | 0.2395 | 0.2427 | 0.99× | 0.8286 | 0.2342 |
+| SharedMap.delete | 0.001879 | 0.002042 | 0.92× | 0.002619 | 0.0246 |
+| SharedMap.setMany(100) | 0.0219 | 0.0223 | 0.98× | 0.0295 | 0.0261 |
+| SharedList.push | 0.7012 | 0.8387 | 0.84× | 0.8300 | 0.0252 |
+| SharedList.get | 0.0470 | 0.0495 | 0.95× | 0.0819 | 0.0248 |
+| SharedList.pop | 0.000321 | 0.000458 | 0.70× | 0.001194 | 0.0146 |
+| SharedList.forEach | 0.0227 | 0.0247 | 0.92× | 0.1137 | 0.0168 |
+| SharedStack.push | 0.3654 | 0.4498 | 0.81× | 0.1065 | 0.0256 |
+| SharedStack.peek | 0.0771 | 0.0787 | 0.98× | 0.0758 | 0.0724 |
+| SharedStack.pop | 0.000352 | 0.000354 | 0.99× | 0.000502 | 0.0125 |
+| SharedQueue.enqueue | 0.4862 | 0.7281 | 0.67× | — | 0.0262 |
+| SharedQueue.peek | 0.1046 | 0.1018 | 1.03× | — | 0.0287 |
+| SharedQueue.dequeue | 0.000260 | 0.000263 | 0.99× | — | 0.0196 |
+| SharedQueue.enq+deq(100) | 0.005212 | 0.005162 | 1.01× | — | 0.0249 |
+| SharedLinkedList.prepend | 1.9127 | 2.0330 | 0.94× | — | 6.8004 |
+| SharedLinkedList.append | 0.6217 | 0.8800 | 0.71× | — | 0.0259 |
+| SharedLinkedList.get(0-99) | 0.002525 | 0.003429 | 0.74× | — | 0.000279 |
+| SharedLinkedList.removeFirst | 0.001054 | 0.001404 | 0.75× | — | 0.0243 |
+| SharedDoublyLinkedList.prepend | 2.0770 | 2.0555 | 1.01× | — | 6.5988 |
+| SharedDoublyLinkedList.append | 0.5401 | 0.7785 | 0.69× | — | 0.0222 |
+| SharedDoublyLinkedList.get(front) | 0.001673 | 0.001844 | 0.91× | — | 0.000148 |
+| SharedDoublyLinkedList.get(back) | 0.002285 | 0.002069 | 1.10× | — | 0.000154 |
+| SharedDoublyLinkedList.removeFirst | 0.001002 | 0.001108 | 0.90× | — | 0.0270 |
+| SharedDoublyLinkedList.removeLast | 0.000465 | 0.000460 | 1.01× | — | 0.007394 |
+| SharedOrderedMap.set | 1.9413 | 1.9871 | 0.98× | 4.3357 | 0.2468 |
+| SharedOrderedMap.get | 0.1871 | 0.1815 | 1.03× | 0.9240 | 0.2237 |
+| SharedOrderedMap.has | 0.2432 | 0.2416 | 1.01× | 1.1612 | 0.2434 |
+| SharedOrderedMap.delete | 0.001756 | 0.001846 | 0.95× | 0.004452 | 0.0180 |
+| SharedOrderedMap.forEach | 0.4605 | 0.0506 | 9.10× | 0.1853 | 0.0511 |
+| SharedSortedMap.set | 2.0495 | 2.0410 | 1.00× | — | 0.3075 |
+| SharedSortedMap.get | 0.2408 | 0.2521 | 0.96× | — | 0.1697 |
+| SharedSortedMap.has | 0.3365 | 0.2489 | 1.35× | — | 0.1713 |
+| SharedSortedMap.delete | 0.002410 | 0.002208 | 1.09× | — | 0.0342 |
+| SharedSortedMap.keys(sorted) | 0.7409 | 0.1643 | 4.51× | — | 0.4117 |
+
+### Builds including arena creation
+
+These builds time the reset, memory and WASM instance creation together with the same 10,000 updates. Each sample builds one collection. All modules have already loaded.
+
+| Workload | Before | Shared | Before / Shared | Immutable.js | Native |
+|---|---:|---:|---:|---:|---:|
+| SharedMap.set | 2.2134 | 2.2114 | 1.00× | 2.6443 | 0.1651 |
+| SharedList.push | 1.2282 | 1.2148 | 1.01× | 0.7206 | 0.0272 |
+| SharedStack.push | 0.9510 | 0.8544 | 1.11× | 0.1012 | 0.0270 |
+| SharedQueue.enqueue | 1.1787 | 1.1485 | 1.03× | — | 0.0232 |
+| SharedLinkedList.prepend | 2.6371 | 2.5225 | 1.05× | — | 6.5681 |
+| SharedLinkedList.append | 1.2723 | 1.1607 | 1.10× | — | 0.0230 |
+| SharedDoublyLinkedList.prepend | 3.2119 | 2.7177 | 1.18× | — | 6.5129 |
+| SharedDoublyLinkedList.append | 2.8842 | 1.7289 | 1.67× | — | 0.0176 |
+| SharedOrderedMap.set | 4.3727 | 4.3116 | 1.01× | 4.7098 | 0.2381 |
+| SharedSortedMap.set | 4.8803 | 4.9571 | 0.98× | — | 0.3203 |
+
+### Cold reads, large maps and mixed access
+
+Each cold scan starts with an attached reader and empty caches. The large scan reads 32,768 keys, twice the entry limit of the primary value cache. Mixed access changes 1,024 distinct values and immediately calls `get` and `has` on each. The fork scan alternates 10,000 reads between two retained versions.
+
+| Workload | Before | Shared | Before / Shared | Immutable.js | Native |
+|---|---:|---:|---:|---:|---:|
+| cold.get | 1.2052 | 1.0227 | 1.18× | 0.6496 | 0.1544 |
+| beyond-cache.get | 2.4726 | 1.9343 | 1.28× | 2.3075 | 0.5247 |
+| mixed.set-get-has | 0.2281 | 0.1594 | 1.43× | 0.3615 | 0.0896 |
+| forks.get | 0.2560 | 0.2565 | 1.00× | 0.7601 | 0.2425 |
+
+### Scalar writes on shuffled keys
+
+These independent processes use a fixed shuffle. Inserts build 10,000 distinct entries. Overwrites and mixed chains change 1,000 entries. The fork case creates 64 independent updates from the same retained base and copies the native map once per fork. Only `build.first-use` times arena creation. All ten Shared cases produced byte-identical published data and unchanged arena allocation counts versus the baseline.
+
+| Workload | Before | Shared | Before / Shared | Immutable.js | Native |
+|---|---:|---:|---:|---:|---:|
+| build.string | 1.1789 | 1.1866 | 0.99× | 3.2379 | 0.1309 |
+| build.number | 1.0620 | 1.0347 | 1.03× | 3.4115 | 0.1308 |
+| build.unicode | 2.1121 | 1.4869 | 1.42× | 3.3384 | 0.1319 |
+| build.long-prefix | 3.7260 | 3.7068 | 1.01× | 11.7205 | 0.1625 |
+| overwrite.string | 0.1653 | 0.1737 | 0.95× | 0.3638 | 0.0401 |
+| overwrite.number | 0.1605 | 0.1553 | 1.03× | 0.8639 | 0.0392 |
+| overwrite.after-read | 0.1972 | 0.1948 | 1.01× | 0.7169 | 0.0344 |
+| forks.set | 0.0422 | 0.0378 | 1.12× | 0.0240 | 2.1292 |
+| mixed.set-get-has | 0.2372 | 0.1790 | 1.32× | 0.9461 | 0.0608 |
+| build.first-use | 1.9401 | 1.2434 | 1.56× | 3.3695 | 0.1383 |
+
+## Worker benchmarks
+
+The [product-catalog worker benchmark](https://natanelia.github.io/zerocopy/investigation-benchmark/) separates cold full-object `.get()`, cached reads, selective `.get()`/`getView()` queries and construction through first answer. Its preserved legacy control measures four baseline cases (SharedMap plus incremental-copy native Map, Immutable.js Map and Immer Map) across all phases. It adds **full copy** (the entire updated dataset to both readers) only for **Publish the edited revision** and **Replace and publish 100 products**, listing the full-copy cases immediately after SharedMap. The [SharedMap memory report](https://natanelia.github.io/zerocopy/docs/memory-comparison/) preserves an earlier workload using incremental copies only. View results describe their explicitly different API; historical tables and memory bars are not refreshed by rebuilding the library.
+
+## September 2026 collection timings
+
+The following historical timings and memory measurements retain their original source, platform and methodology. The December run above uses a different machine and kernel. Compare versions within each run.
 
 **Zerocopy vs Immutable.js vs native collections.** `Shared` means zerocopy. Times cover complete workloads, not single calls. Lower times are better. Ratios compare Shared with the named reference.
 
