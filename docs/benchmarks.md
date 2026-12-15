@@ -4,7 +4,7 @@
 
 ## Performance
 
-**Run the browser benchmarks** with the [product catalog](https://natanelia.github.io/zerocopy/investigation-benchmark/) or the [map transport lab](https://natanelia.github.io/zerocopy/lab/). The catalog separates the first local read, repeat reads, edits and the time from construction to the first answer. The lab times publishing a numeric map through the last worker reply. Both export individual samples and check both readers at the default settings.
+**Run the browser benchmarks** with the [product catalog](../website/README.md#catalog-benchmark) or the [map transport lab](../website/README.md#benchmark-lab). The catalog separates the first local read, repeat reads, edits and the time from construction to the first answer. The lab times publishing a numeric map through the last worker reply. Both export individual samples and check both readers at the default settings.
 
 The local collection timings below were recorded before the follow-up changes to worker lookups and JSON handling. They exclude worker communication.
 
