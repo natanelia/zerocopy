@@ -1,8 +1,18 @@
-# Migration to v0.2
+# Migration to v0.3
 
 [Documentation](README.md) · [Architecture](architecture.md) · [Worker sharing](worker-sharing.md)
 
-The persistent engine changes memory lifetime and binary representation. Treat this as a data-format migration, not a drop-in binary performance patch.
+## Upgrade from 0.2.1
+
+Run `npm install zerocopy@0.3.0` and rebuild the owner and worker bundles together. Use the public package imports in Node.js, Bun and the browser. The package ships compiled JavaScript with embedded WebAssembly. Remove any direct imports of TypeScript or WASM files from inside the package.
+
+Existing collection snapshots use wire version 4. Keep using `get()` for a full object or switch to [`getView()`](api.md#read-selected-json-fields) for individual fields. Use [`SharedList.setMany()`](api.md#lists-stacks-and-queues) to apply several edits in one update.
+
+For a fixed schema, import [RecordMap](records.md) from `zerocopy/records` for keyed lookups or [ColumnTable](columnar.md) from `zerocopy/columnar` for scans. Each has its own worker transport. Build these structures from your application data and follow the corresponding guide to share them.
+
+## Upgrade from v0.1
+
+The persistent engine introduced in v0.2 changes memory lifetime and binary representation. Recreate your collections from application data before sharing them.
 
 ## Keep returned snapshots
 

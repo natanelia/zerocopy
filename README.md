@@ -86,13 +86,14 @@ The [collection API](docs/api.md) includes maps, sets, lists, stacks, queues, or
 | --- | --- |
 | Read shared state on the main thread and in a worker | [Two-file quickstart](docs/getting-started.md) |
 | Receive updates or connect a Redux store | [State sessions](docs/worker-sessions.md) · [Redux](docs/redux.md) |
-| Read selected fields from records with a fixed schema | [RecordMap in the source build](docs/records.md) |
+| Read selected fields from records with a fixed schema | [RecordMap](docs/records.md) |
+| Filter rows and sum numeric columns | [ColumnTable](docs/columnar.md) |
 | Keep an existing RPC or message protocol | [Manual snapshot transport](docs/worker-sharing.md) |
 | Run whole calculations in workers or a pool | [Optional typed tasks](docs/workers.md) |
 
 <a id="read-shared-state-directly"></a>
 <a id="build-from-source"></a>
-**Ready to try it?** [Install zerocopy and connect your first worker](docs/getting-started.md). Browser setup and cleanup are included. The first npm release is `zerocopy@0.2.0`; source-build instructions remain available for unreleased changes.
+**Ready to try it?** [Install zerocopy and connect your first worker](docs/getting-started.md). Browser setup and cleanup are included. If you’re upgrading from 0.2.1, see the [migration guide](docs/migration.md).
 
 <a id="run-a-typed-task"></a>
 Tasks are an optional execution layer. Use them for catalog filtering or a background calculation—not to wrap each `.get()`. The [task guide](docs/workers.md) covers existing workers, independent workers, pools, MessagePorts, SharedWorker connections, and Node.js.

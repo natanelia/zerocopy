@@ -10,7 +10,7 @@ Make a folder for the two files and install the [npm package](https://www.npmjs.
 mkdir zerocopy-node
 cd zerocopy-node
 npm init -y
-npm install --save-exact zerocopy@0.2.1
+npm install --save-exact zerocopy@0.3.0
 ```
 
 ## Create the owner
