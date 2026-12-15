@@ -4,6 +4,10 @@
 
 ## Performance
 
+**Run the browser benchmarks** with the [product catalog](https://natanelia.github.io/zerocopy/investigation-benchmark/) or the [map transport lab](https://natanelia.github.io/zerocopy/lab/). The catalog separates the first local read, repeat reads, edits and the time from construction to the first answer. The lab times publishing a numeric map through the last worker reply. Both export individual samples and check both readers at the default settings.
+
+The local collection timings below were recorded before the follow-up changes to worker lookups and JSON handling. They exclude worker communication.
+
 **Repeated scans improved most.** For 10,000 items, ordered `forEach` fell from 0.4605 to 0.0506 ms and sorted `keys` from 0.7409 to 0.1643 ms. Ordered iteration finished ahead of Immutable.js and close to native Map. Sorted key iteration finished ahead of native Map plus sorting. The [bounded scan cache](architecture.md#storage-choices) takes work to populate. On Bun the second traversal was slower in a separate four-pass test. Both scans were faster by the third pass.
 
 **Point reads and writes depend on the workload.** First reads improved by 18% in throughput but still took 1.0227 ms versus 0.6496 ms for Immutable.js. The 32,768-key read finished ahead of Immutable.js. Inserting Unicode keys and values was 1.42× as fast as before. Warm map reads took 0.1256 ms versus 0.1154 ms before. Mutable native construction still wins most build comparisons.

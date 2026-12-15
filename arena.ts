@@ -282,6 +282,7 @@ export class Arena {
   private prefixChildren: Uint32Array | undefined;
   private prefixValid: Uint32Array | undefined;
   private lastReadAscii = true;
+  private seenNumbers?: Uint32Array;
   // Match repeated primitive writes without creating a read cache for a writer.
   // The one retained key belongs to valueRoot and is bounded independently.
   private recentKey?: string;
@@ -395,7 +396,7 @@ export class Arena {
       if (typeof value !== 'string') throw new TypeError('Expected a string');
       return value;
     }
-    const nested = parseNestedType(type);
+    const nested = type === 'object' ? null : parseNestedType(type);
     let text: string | undefined;
     if (nested) {
       const dependency = arenaOf(value);
@@ -451,7 +452,7 @@ export class Arena {
     if (type === 'string') return this.string(ptr, len);
     const cached = this.objects.get(ptr);
     if (cached !== undefined) return cached.value;
-    this.refresh();
+    if (ptr + len > this.bytes.length) this.refresh();
     if (type === 'object' && this.previousReader && this.objects.size < MAX_DECODED_RECORDS && this.objectBytes + len <= MAX_DECODED_BYTES) {
       const prior = this.previousReader.deref();
       const record = prior?.objects.get(ptr);
@@ -463,7 +464,7 @@ export class Arena {
     }
     const text = decodeUtf8(decoder, this.bytes.subarray(ptr, ptr + len));
     const parsed = JSON.parse(text);
-    const nested = parseNestedType(type);
+    const nested = type === 'object' ? null : parseNestedType(type);
     let result: any;
     if (nested) {
       const factory = structureRegistry[parsed.__t];
@@ -690,6 +691,14 @@ export class Arena {
     const ascii = this.lastReadAscii, view = this.view, ptr = leaf + 16 + view.getUint32(leaf + 8, true) + prefix;
     const value = type === 'number' ? view.getFloat64(ptr, true) : type === 'boolean' ? this.bytes[ptr] !== 0
       : decodeUtf8(decoder, this.bytes.subarray(ptr, ptr + view.getUint32(leaf + 12, true) - prefix));
+    // A worker scanning a numeric map once would otherwise allocate one JS
+    // Map entry per key. Keep small hot sets eager. A bit only admits an
+    // already verified value to the cache, so collisions cannot change reads.
+    if (this.readOnly && type === 'number' && !sorted && !present && map.size >= 256 && map.size < 16384) {
+      const seen = this.seenNumbers ??= new Uint32Array(2048);
+      const hash = view.getUint32(leaf + 4, true), index = (hash >>> 5) & 2047, bit = 1 << (hash & 31);
+      if (!(seen[index] & bit)) { seen[index] |= bit; return value; }
+    }
     if (map === this.valueMap && this.valueRoot === root && (present || map.size < 16384)) {
       if (ascii) this.cacheRead(key, value, present ? PRESENT : undefined);
       else this.cachePrimitive(root, root, key, value, code);
@@ -825,9 +834,13 @@ export class Arena {
     return 0;
   }
   private candidate(root: number, hash: number): number {
-    // Historical roots also need prefix reuse after their value cache fills.
-    // The exact-root check below invalidates the directory before any reuse.
     if (!root) return 0;
+    // Sparse object and view queries in a fresh reader rarely reuse a
+    // prefix enough to amortize a directory. Primitive scans and writers
+    // still benefit from it. Both paths verify the complete candidate key.
+    if (this.readOnly && this.valueRoot !== root && this.wasm === this.#nativeWasm)
+      return this.wasm.mapHashCandidate(root, hash >>> 0) >>> 0;
+    // The exact-root check invalidates the directory before any reuse.
     if (this.prefixRoot !== root) {
       const bits = this.wasm.mapSize(root) > 16384 ? 12 : 8;
       if (!this.prefixChildren || bits !== this.prefixBits) {
@@ -975,7 +988,7 @@ export class Arena {
       for (let i = first; i < leaves.length; i++) leaves[i] += base;
       first = leaves.length; length = 0;
     };
-    for (const [key, value] of latest) {
+    latest.forEach((value, key) => {
       const text = this.text(type, value);
       let valueBytes = encodeUtf8ForWrite(encoder, text);
       const keyBytes = nonAsciiBytes(key), keyLength = keyBytes?.length ?? key.length;
@@ -983,7 +996,7 @@ export class Arena {
       if (recordLength > stage.length) {
         flush();
         leaves.push(this.leaf(type, key, value, undefined, encodeUtf8ForWrite(encoder, text)));
-        first = leaves.length; continue;
+        first = leaves.length; return;
       }
       if (length + recordLength > stage.length) {
         flush();
@@ -995,7 +1008,7 @@ export class Arena {
       view.setUint32(length + 8, keyLength, true); view.setUint32(length + 12, valueBytes.length, true);
       stage.set(valueBytes, length + 16 + keyLength);
       leaves.push(length); length += recordLength;
-    }
+    });
     flush();
     return leaves;
   }

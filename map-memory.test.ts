@@ -124,6 +124,46 @@ describe('small root-specific read indexes', () => {
     expect(read.has('missing')).toBe(false); expect(read.get('missing')).toBeUndefined();
     expect(() => read.set('no', false)).toThrow(/read-only/);
   });
+  test.each([false, true])('numeric scans defer caching without losing exact keys (copy=%s)', async copy => {
+    const entries = Array.from({ length: 4096 }, (_, i) => ['item/' + i, i] as const);
+    const source = new SharedMap('number', 0, 0, new Arena()).setMany(entries)
+      .set('costarring', -0).set('liquid', 42).set('\ud800', 7).set('界🙂', 9);
+    const edited = source.delete('liquid').set('item/3000', -1);
+    const { base, next } = await initWorker(getWorkerData({ base: source, next: edited }, { copy }));
+    const arena: any = arenaOf(base), before = arena.buf.slice();
+    for (const [key, n] of entries) expect(base.get(key)).toBe(n);
+    expect(arena.seenNumbers.byteLength).toBe(8192);
+    expect(arena.valueMap.size).toBeLessThan(entries.length / 2);
+    for (let pass = 0; pass < 2; pass++) {
+      expect(base.get('costarring')).toBe(-0);
+      expect(base.get('liquid')).toBe(42); // Same full FNV hash as costarring.
+      expect(base.has('界🙂')).toBe(true);
+      expect(base.get('界🙂')).toBe(9);
+      expect(base.get('\ufffd')).toBe(7);
+      expect(base.get('\ud800')).toBe(7);
+      expect(base.get('absent')).toBeUndefined();
+      expect(next.get('liquid')).toBeUndefined();
+      expect(next.get('item/3000')).toBe(-1);
+      for (const [key, n] of entries) expect(base.get(key)).toBe(n);
+    }
+    expect(arena.valueMap.size).toBeGreaterThanOrEqual(entries.length);
+    expect(Buffer.compare(Buffer.from(before), Buffer.from(arena.buf))).toBe(0);
+  });
+  test('sparse object and view readers handle hash collisions and shared memory growth', () => {
+    const owner = new Arena();
+    const map = new SharedMap('object', 0, 0, owner).set('costarring', { n: 1 }).set('liquid', { n: 2 });
+    const old = attached(map) as SharedMap<'object'>, reader: any = arenaOf(old);
+    expect(old.getView('liquid')?.get('n')).toBe(2);
+    expect(old.get('costarring')).toEqual({ n: 1 });
+    expect(reader.prefixChildren).toBeUndefined();
+    owner.alloc(owner.buf.length);
+    const changed = map.set('liquid', { n: 3 }).set('界🙂', { n: 4 });
+    const fresh = new SharedMap('object', changed.root, changed.size, reader);
+    expect(fresh.get('liquid')).toEqual({ n: 3 });
+    expect(fresh.getView('界🙂')?.get('n')).toBe(4);
+    expect(old.get('liquid')).toEqual({ n: 2 });
+    expect(old.getView('界🙂')).toBeUndefined();
+  });
   test('prefix indexes are root-specific through forks, removals, and shared memory growth', () => {
     let base: any = ownerMap();
     for (let i = 0; i < 10000; i++) base = base.set(`key${i}`, i);

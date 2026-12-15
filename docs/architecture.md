@@ -45,6 +45,8 @@ Each arena can reuse two normalized primitive map batches for reads. Each batch 
 
 A hash lookup can reuse an immutable prefix subtrie. For a reused prefix, the reader follows the remaining packed branches in its existing data view, then checks the hash and the complete key. Collisions still require a byte comparison. The prefix directory belongs to one exact root. Sorted membership checks share the primitive lookup index with reads, and a presence-only entry never supplies a value.
 
+An attached read-only arena uses a direct kernel lookup outside its active primitive root, including sparse JSON and view reads. For unsorted numeric maps, it caches the first 256 entries eagerly. After that, an 8 KiB bitset tracks the low 16 hash bits of successful lookups. A second encounter admits the verified value to the bounded cache. A collision can admit an entry early. It cannot substitute another key's value. A single scan stores fewer JavaScript entries, at the cost of repeating some lookups on the second pass.
+
 A queue reader keeps the address of its last 32-element vector block. A hit requires the same root, depth and block index. Each peek still decodes the requested element, and the tail is read directly.
 
 Ordered maps keep a persistent insertion log and store each key's insertion position in its live leaf. A staged write finds the previous leaf while inserting its replacement, so it can reuse the original position in one traversal. Iteration and compaction read the log directly for append-only snapshots. After replacements or deletions, they order the live leaves by position. They sort the remaining leaves when the log is sparse, keeping temporary storage proportional to the number of live keys. Reinserting a deleted key gives it a new position.

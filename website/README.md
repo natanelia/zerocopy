@@ -58,6 +58,8 @@ The demo is opt-in. Disconnect and page navigation remove the session and termin
 
 ## Benchmark lab
 
+To record the default transport and catalog runs together, build the website, install the Playwright Chromium and WebKit browsers and run `node website/tests/benchmark-defaults.mjs` from the repository root. It drives both pages at 10,000 entries with two readers, verifies the downloaded results and saves four JSON files to `website/artifacts/`. Use a separate `BROWSER_ARTIFACTS_DIR` for each build. Compare matching browser, case and phase medians. A cold local query and the time through the first answer measure different work.
+
 At `/lab/`, a dedicated coordinator builds deterministic string-keyed numeric maps, starts one to four reader workers, and measures full-snapshot fan-out plus a lookup for every key. The three paths use real zerocopy `SharedMap`, Immutable.js `Map`, and Immer-managed `Map` implementations. **Immutable.js and Immer use full copy on every publication**; zerocopy publishes shared descriptors. This control does not send incremental updates.
 
 Each path gets two warm-ups and seven samples, in rotating order. Every reader checksum is verified. Bars show the median; text shows the interquartile range. Worker creation and library loading are outside timing. Every publication includes zerocopy descriptor creation and shared attachment, Immutable.js entry encoding plus structured cloning and Map reconstruction, or Immer Map structured cloning and replica freezing.
