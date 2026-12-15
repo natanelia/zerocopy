@@ -1,6 +1,7 @@
 import { checkCapability } from './capability.mjs';
 import { BENCHMARK_CASES, EDIT_PUBLICATION_PHASES, casesForPhase } from './catalog-benchmark-core.mjs';
 import { READ_CASES, READ_WORKLOAD_VERSION } from './catalog-read-workloads.mjs';
+import { createWorkerModules } from './catalog-worker-modules.mjs';
 import { sampleReadCase } from './read-benchmark-runner.mjs';
 import { WARMUPS, SAMPLES, READ_PHASES, summarizeCases } from './catalog-benchmark-results.mjs';
 import { queryIds } from './catalog-core.mjs';
@@ -30,25 +31,28 @@ async function fetchJSON(url, signal) {
   if (!response.ok) throw new Error(`Could not read build identity (${response.status})`);
   return response.json();
 }
-async function verifyFiles(hashes, baseURL, signal) {
+async function verifyFiles(hashes, directory, signal, sources) {
+  const baseURL = new URL('../' + directory + '/', import.meta.url);
   if (!hashes || !Object.keys(hashes).length) throw new Error('Build identity is missing file hashes');
   const entries = await Promise.all(Object.entries(hashes).map(async ([filename, expected]) => {
     if (!/^[a-zA-Z0-9_.-]+$/.test(filename) || !/^[a-f0-9]{64}$/.test(expected)) throw new Error('Invalid build file identity');
     const response = await fetch(new URL(filename, baseURL), { cache: 'no-store', signal });
     if (!response.ok) throw new Error(`Could not verify ${filename} (${response.status})`);
-    const digest = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+    const bytes = await response.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
     const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     if (actual !== expected) throw new Error(`Build mismatch for ${filename}; reload this page before running`);
+    sources.set(directory + '/' + filename, bytes);
     return [filename, actual];
   }));
   return Object.fromEntries(entries);
 }
-async function loadIdentity(runToken = generation, verifyAssets = false) {
+async function loadIdentity(runToken = generation, sources) {
   const check = ++identityGeneration;
   identityController?.abort();
   const request = identityController = new AbortController();
   identityLoading = true; buildIdentity = assetVerification = undefined;
-  $('feature-build-identity').textContent = verifyAssets ? 'Checking the current source build and fetched files…' : 'Checking the source build metadata…';
+  $('feature-build-identity').textContent = sources ? 'Checking the current source build and fetched files…' : 'Checking the source build metadata…';
   $('feature-build-identity').classList.remove('feature-error'); controls();
   const isCurrent = () => check === identityGeneration && runToken === generation;
   try {
@@ -57,7 +61,7 @@ async function loadIdentity(runToken = generation, verifyAssets = false) {
     if (!/^[a-f0-9]{64}$/.test(value.librarySHA256)) throw new Error('Build identity is missing the library hash');
     // Passive setup must not load library/Wasm bytes. The run action repeats
     // metadata checks and verifies every asset before it creates any workers.
-    if (!verifyAssets) {
+    if (!sources) {
       if (!isCurrent()) return false;
       buildIdentity = value;
       $('feature-build-identity').textContent = `Source ${value.sourceCommit.slice(0, 12)}${value.sourceDirty ? ' · uncommitted build' : ''} · metadata checked · files verified when you run`;
@@ -65,9 +69,9 @@ async function loadIdentity(runToken = generation, verifyAssets = false) {
       return true;
     }
     const [libraryFilesSHA256, benchmarkFilesSHA256, vendorFilesSHA256] = await Promise.all([
-      verifyFiles(value.libraryFilesSHA256, new URL('../library/', import.meta.url), request.signal),
-      verifyFiles(value.benchmarkFilesSHA256, new URL('./', import.meta.url), request.signal),
-      verifyFiles(value.vendorFilesSHA256, new URL('../vendor/', import.meta.url), request.signal),
+      verifyFiles(value.libraryFilesSHA256, 'library', request.signal, sources),
+      verifyFiles(value.benchmarkFilesSHA256, 'assets', request.signal, sources),
+      verifyFiles(value.vendorFilesSHA256, 'vendor', request.signal, sources),
     ]);
     const serviceWorker = { policy: 'The shipped isolation service worker forwards to the network and stores no asset cache.' };
     try {
@@ -174,8 +178,8 @@ function render(value) {
 }
 
 // Original catalog sampler: measurement boundaries and fingerprints stay intact.
-async function sampleLegacy({ id, kind, updateMode }, count, token) {
-  const peer = current = new Peer(new URL('./feature-owner.mjs', import.meta.url));
+async function sampleLegacy({ id, kind, updateMode }, count, token, ownerURL) {
+  const peer = current = new Peer(ownerURL);
   try {
     await peer.request('prepare', { kind, readers: 2, updateMode: updateMode === 'shared' ? 'incremental' : updateMode });
     const setup = await peer.request('load', { count });
@@ -224,11 +228,15 @@ $('feature-benchmark-form').addEventListener('submit', async event => {
   run.buildIdentity = run.assetVerification = null; run.identityStatus = 'checking'; activeAttempt = { phase: 'build-verification' };
   running = true; controls(); $('feature-benchmark-results').replaceChildren();
   $('feature-benchmark-progress').max = TOTAL_SAMPLES; $('feature-benchmark-progress').value = 0; $('feature-benchmark-progress').hidden = false;
-  let attempt;
+  let attempt, workers;
   try {
-    const verified = await loadIdentity(token, true);
+    const sources = new Map();
+    const verified = await loadIdentity(token, sources);
     if (token !== generation) return;
     if (!verified) throw new Error($('feature-build-identity').textContent);
+    workers = createWorkerModules(buildIdentity.workerModules, sources);
+    sources.clear();
+    assetVerification.workerModules = 'Fresh module workers linked from verified per-run source blobs';
     run.buildIdentity = buildIdentity; run.assetVerification = assetVerification; run.environment = browserDetails;
     run.legacy.environment = browserDetails; run.identityStatus = 'verified';
     for (let round = 0; round < WARMUPS + SAMPLES; round++) {
@@ -236,7 +244,7 @@ $('feature-benchmark-form').addEventListener('submit', async event => {
         const { track, definition } = SCHEDULE[(offset + round) % SCHEDULE.length];
         attempt = activeAttempt = { round: round + 1, warmup: round < WARMUPS, sequence: run.execution.length + 1, track, caseId: definition.id };
         $('feature-benchmark-status').textContent = `${round < WARMUPS ? 'Warm-up' : 'Measured sample'} ${round < WARMUPS ? round + 1 : round - WARMUPS + 1}/${round < WARMUPS ? WARMUPS : SAMPLES} · ${definition.label} · ${track === 'legacy' ? 'legacy control' : definition.api} · fresh workers`;
-        const record = track === 'legacy' ? await sampleLegacy(definition, count, token) : await sampleReadCase(definition, count, { signal: controller.signal });
+        const record = track === 'legacy' ? await sampleLegacy(definition, count, token, workers.legacy) : await sampleReadCase(definition, count, { signal: controller.signal, ownerURL: workers.reads });
         if (token !== generation) return;
         const { track: _, ...sampleOrder } = attempt;
         (track === 'legacy' ? run.legacy.raw : run.raw).push({ ...sampleOrder, ...record });
@@ -259,6 +267,7 @@ $('feature-benchmark-form').addEventListener('submit', async event => {
       $('feature-benchmark-status').textContent = `Run failed: ${error.message}. Export keeps ${run.raw.length + run.legacy.raw.length} completed samples and the failure. No incomplete medians are shown.`;
     }
   } finally {
+    workers?.close();
     if (token === generation) { running = false; controller = undefined; activeAttempt = undefined; $('feature-benchmark-progress').hidden = true; controls(); }
   }
 });
