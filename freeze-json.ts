@@ -14,7 +14,9 @@ export function freezeJSON<T>(value: T): T {
         if (child !== null && typeof child === 'object') todo.push(child);
       }
     } else {
-      for (const child of Object.values(item)) {
+      for (const key in item) {
+        if (!Object.hasOwn(item, key)) continue;
+        const child = (item as Record<string, unknown>)[key];
         if (child !== null && typeof child === 'object') todo.push(child);
       }
     }

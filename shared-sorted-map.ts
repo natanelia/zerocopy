@@ -1,3 +1,4 @@
+import { finishScan, scanFor, scanKey } from './shared-scan';
 import { Arena, Snapshot, createDefaultArena } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
@@ -24,7 +25,7 @@ export class SharedSortedMap<T extends string = SharedSortedMapType> extends Sna
     return root === this.root ? this : new SharedSortedMap(this.valueType, this.comparator, root, a.writeSize, a);
   }
   get(key: string): ValueOf<T> | undefined { return this.arena.value(this.root, key, this.valueType, 0, true); }
-  has(key: string): boolean { return this.arena.radixFind(this.root, key) !== 0; }
+  has(key: string): boolean { return this.arena.contains(this.root, key, true); }
   delete(key: string): SharedSortedMap<T> {
     const a = this.arena; a.assertWritable(); const leaf = a.radixFind(this.root, key); if (!leaf) return this;
     return new SharedSortedMap(this.valueType, this.comparator, a.wasm.radixDelete(this.root, leaf + 16, a.dv.getUint32(leaf + 8, true)) >>> 0, undefined, a);
@@ -40,7 +41,28 @@ export class SharedSortedMap<T extends string = SharedSortedMapType> extends Sna
       for (const leaf of a.radixLeaves(this.root)) keys.push(a.leafKey(leaf));
       // Stable sorting preserves radix order when a custom comparator ties.
       yield* keys.sort((a, b) => this.comparator!(a, b));
-    } else for (const leaf of a.radixLeaves(this.root)) yield a.leafKey(leaf);
+      return;
+    }
+    const scan = scanFor(a, this, 'radix');
+    if (scan === undefined) {
+      for (const leaf of a.radixLeaves(this.root)) yield a.leafKey(leaf);
+      return;
+    }
+    const view = a.dv;
+    if (scan.ready) {
+      for (let i = 0; i < scan.leaves.length; i++) yield scanKey(a, scan, i, view);
+      return;
+    }
+    let i = 0;
+    for (const leaf of a.radixLeaves(this.root)) {
+      if (i >= scan.leaves.length) yield a.leafKey(leaf, view);
+      else {
+        scan.leaves[i] = leaf;
+        yield scanKey(a, scan, i, view);
+      }
+      i++;
+    }
+    finishScan(a, this, scan, i);
   }
   *values(): Generator<ValueOf<T>> {
     if (this.comparator) { for (const [, value] of this.entries()) yield value; }

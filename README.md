@@ -104,7 +104,7 @@ Tasks are an optional execution layer. Use them for catalog filtering or a backg
 
 The main advantage is sharing collection storage across threads. Collection performance is measured separately.
 
-In the recorded 10,000-key test, warm `SharedMap` reads were **3.99× faster than Immutable.js**, but **1.51× slower than native Map**. Cold reads and other operations have different results. These are historical Bun collection benchmarks, not worker-transfer or application speed claims.
+In the December 2026 Bun run, reading 10,000 warm keys took **0.1256 ms** with `SharedMap`, 0.5297 ms with Immutable.js and 0.0726 ms with native Map. The first read of 10,000 numeric keys took 1.0227 ms with `SharedMap` and 0.6496 ms with Immutable.js. The report separates cold reads, repeated scans and construction costs.
 
 [Read the full benchmark report](docs/benchmarks.md) for all results, memory measurements, methods, and reproduction commands. No slower results are omitted.
 

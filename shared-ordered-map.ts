@@ -1,3 +1,4 @@
+import { orderedValue, finishScan, scanFor, scanKey } from './shared-scan';
 import { Arena, Snapshot, createDefaultArena } from './arena';
 import { structureRegistry } from './codec';
 import type { ValueOf } from './types';
@@ -14,7 +15,7 @@ export type SharedOrderedMapType = import('./types').ValueType;
 /** The log is newest first. After edits, the live HAMT already contains the
  * latest leaf for each key, with its original insertion position. Reinsertions
  * get a new position. Never allocate or walk a long history for a small map. */
-export function orderedLeaves(a: Arena, view: DataView, map: { root: number; head: number; tail: number; size: number; orderStable?: boolean }): Iterable<number> {
+export function orderedLeaves(a: Arena, view: DataView, map: { root: number; head: number; tail: number; size: number; orderStable?: boolean }): number[] | Uint32Array {
   if (map.orderStable) {
     const order: number[] = [];
     for (let p = map.head; p; p = view.getUint32(p, true)) order.push(view.getUint32(p + 4, true));
@@ -88,11 +89,24 @@ export class SharedOrderedMap<T extends string = SharedOrderedMapType> extends S
       return;
     }
     if (!this.head) return;
-    const a = this.arena, view = a.dv;
-    for (const leaf of orderedLeaves(a, view, this)) {
-      const key = a.leafKey(leaf, view);
-      fn(a.leafValue(this.valueType, leaf, 4, view), key);
+    const a = this.arena, view = a.dv, type = this.valueType;
+    const scan = scanFor(a, this, 'insertion');
+    if (!scan?.ready) {
+      const order = orderedLeaves(a, view, this);
+      if (!scan || order.length !== this.size) {
+        for (const leaf of order) {
+          const key = a.leafKey(leaf, view);
+          fn(a.leafValue(type, leaf, 4, view), key);
+        }
+        return;
+      }
+      scan.leaves.set(order);
     }
+    for (let i = 0; i < scan.leaves.length; i++) {
+      const key = scanKey(a, scan, i, view);
+      fn(orderedValue(a, type, scan, i, view), key);
+    }
+    if (!scan.ready) finishScan(a, this, scan, scan.leaves.length);
   }
   toWorkerData() { return Object.freeze({ root: this.root, head: this.head, tail: this.tail, size: this.size, valueType: this.valueType, orderStable: this.orderStable }); }
   static fromWorkerData<T extends string>(d: { root: number; head: number; tail: number; size: number; valueType: T; orderStable?: boolean }, source: Arena = defaultArena()): SharedOrderedMap<T> { return new SharedOrderedMap(d.valueType, d.root, d.head, d.tail, d.size, source, d.orderStable ?? false); }
