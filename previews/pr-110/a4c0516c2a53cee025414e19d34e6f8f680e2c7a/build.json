@@ -1,0 +1,447 @@
+{
+  "sourceCommit": "565bfd39fd5168bda5804978ab0523b999912b47",
+  "version": "0.2.1",
+  "dependencies": {
+    "immutable": "5.1.9",
+    "immer": "11.1.21"
+  },
+  "base": "/zerocopy/previews/pr-110/a4c0516c2a53cee025414e19d34e6f8f680e2c7a/",
+  "preview": {
+    "number": 110,
+    "headCommit": "a4c0516c2a53cee025414e19d34e6f8f680e2c7a"
+  },
+  "pages": [
+    "",
+    "compare/",
+    "investigation-benchmark/",
+    "historical/log-compare/",
+    "historical/log-explorer/",
+    "historical/log-benchmark/",
+    "lab/",
+    "playground/",
+    "use-cases/",
+    "docs/",
+    "docs/getting-started/",
+    "docs/nodejs/",
+    "docs/mental-model/",
+    "docs/collections/",
+    "docs/text-search/",
+    "docs/records/",
+    "docs/columnar/",
+    "docs/numeric/",
+    "docs/points/",
+    "docs/sessions/",
+    "docs/transport/",
+    "docs/tasks/",
+    "docs/workers/",
+    "docs/redux/",
+    "docs/tanstack/",
+    "docs/builds/",
+    "docs/memory/",
+    "docs/memory-comparison/",
+    "docs/historical-sharedlist-memory/",
+    "docs/benchmarks/",
+    "docs/migration/",
+    "docs/use-cases/",
+    "docs/log-explorer/",
+    "docs/data-tables/",
+    "docs/graphs/",
+    "docs/simulations/",
+    "docs/analytics/",
+    "docs/catalog/",
+    "docs/editors/"
+  ],
+  "librarySHA256": "0f893837f5159c299016d7c0a3b7a5f61e9882109a4be42e9d217d391c833ba7",
+  "sourceDirty": false,
+  "workerModules": [
+    [
+      "assets/catalog-core.mjs",
+      []
+    ],
+    [
+      "assets/feature-core.mjs",
+      []
+    ],
+    [
+      "library/chunk-yzmw1v54.js",
+      []
+    ],
+    [
+      "library/chunk-g94x6r5n.js",
+      [
+        [
+          123,
+          "./chunk-yzmw1v54.js",
+          "library/chunk-yzmw1v54.js"
+        ]
+      ]
+    ],
+    [
+      "library/chunk-tawsg85s.js",
+      [
+        [
+          136,
+          "./chunk-g94x6r5n.js",
+          "library/chunk-g94x6r5n.js"
+        ]
+      ]
+    ],
+    [
+      "library/chunk-t8hp1am9.js",
+      [
+        [
+          123,
+          "./chunk-yzmw1v54.js",
+          "library/chunk-yzmw1v54.js"
+        ],
+        [
+          302,
+          "./chunk-g94x6r5n.js",
+          "library/chunk-g94x6r5n.js"
+        ]
+      ]
+    ],
+    [
+      "library/chunk-acdsgh6w.js",
+      [
+        [
+          290,
+          "./chunk-g94x6r5n.js",
+          "library/chunk-g94x6r5n.js"
+        ],
+        [
+          366,
+          "./chunk-tawsg85s.js",
+          "library/chunk-tawsg85s.js"
+        ],
+        [
+          444,
+          "./chunk-t8hp1am9.js",
+          "library/chunk-t8hp1am9.js"
+        ]
+      ]
+    ],
+    [
+      "library/shared.js",
+      [
+        [
+          453,
+          "./chunk-acdsgh6w.js",
+          "library/chunk-acdsgh6w.js"
+        ],
+        [
+          517,
+          "./chunk-tawsg85s.js",
+          "library/chunk-tawsg85s.js"
+        ],
+        [
+          589,
+          "./chunk-t8hp1am9.js",
+          "library/chunk-t8hp1am9.js"
+        ],
+        [
+          829,
+          "./chunk-g94x6r5n.js",
+          "library/chunk-g94x6r5n.js"
+        ],
+        [
+          884,
+          "./chunk-yzmw1v54.js",
+          "library/chunk-yzmw1v54.js"
+        ]
+      ]
+    ],
+    [
+      "library/records.js",
+      []
+    ],
+    [
+      "vendor/immutable.mjs",
+      []
+    ],
+    [
+      "vendor/immer.mjs",
+      []
+    ],
+    [
+      "assets/feature-storage.mjs",
+      [
+        [
+          35,
+          "./feature-core.mjs",
+          "assets/feature-core.mjs"
+        ],
+        [
+          339,
+          "../library/shared.js",
+          "library/shared.js"
+        ],
+        [
+          428,
+          "../library/records.js",
+          "library/records.js"
+        ],
+        [
+          522,
+          "../vendor/immutable.mjs",
+          "vendor/immutable.mjs"
+        ],
+        [
+          610,
+          "../vendor/immer.mjs",
+          "vendor/immer.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/catalog-benchmark-core.mjs",
+      [
+        [
+          24,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/feature-peer.mjs",
+      [
+        [
+          21,
+          "./feature-core.mjs",
+          "assets/feature-core.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/catalog-peer.mjs",
+      [
+        [
+          34,
+          "./feature-peer.mjs",
+          "assets/feature-peer.mjs"
+        ],
+        [
+          79,
+          "./feature-peer.mjs",
+          "assets/feature-peer.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/catalog-read-workloads.mjs",
+      [
+        [
+          43,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/catalog-read-reference.mjs",
+      [
+        [
+          37,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/read-benchmark-reader.mjs",
+      [
+        [
+          31,
+          "./feature-storage.mjs",
+          "assets/feature-storage.mjs"
+        ],
+        [
+          79,
+          "./catalog-peer.mjs",
+          "assets/catalog-peer.mjs"
+        ],
+        [
+          177,
+          "./catalog-read-workloads.mjs",
+          "assets/catalog-read-workloads.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/read-benchmark-owner.mjs",
+      [
+        [
+          75,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ],
+        [
+          127,
+          "./feature-storage.mjs",
+          "assets/feature-storage.mjs"
+        ],
+        [
+          183,
+          "./catalog-benchmark-core.mjs",
+          "assets/catalog-benchmark-core.mjs"
+        ],
+        [
+          244,
+          "./catalog-peer.mjs",
+          "assets/catalog-peer.mjs"
+        ],
+        [
+          291,
+          "./catalog-read-workloads.mjs",
+          "assets/catalog-read-workloads.mjs"
+        ],
+        [
+          371,
+          "./catalog-read-reference.mjs",
+          "assets/catalog-read-reference.mjs"
+        ],
+        [
+          1687,
+          "./read-benchmark-reader.mjs",
+          "assets/read-benchmark-reader.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/catalog-reference.mjs",
+      [
+        [
+          155,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/feature-reader.mjs",
+      [
+        [
+          27,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ],
+        [
+          79,
+          "./feature-storage.mjs",
+          "assets/feature-storage.mjs"
+        ],
+        [
+          127,
+          "./catalog-peer.mjs",
+          "assets/catalog-peer.mjs"
+        ]
+      ]
+    ],
+    [
+      "assets/feature-owner.mjs",
+      [
+        [
+          97,
+          "./catalog-core.mjs",
+          "assets/catalog-core.mjs"
+        ],
+        [
+          159,
+          "./catalog-reference.mjs",
+          "assets/catalog-reference.mjs"
+        ],
+        [
+          216,
+          "./feature-storage.mjs",
+          "assets/feature-storage.mjs"
+        ],
+        [
+          270,
+          "./catalog-peer.mjs",
+          "assets/catalog-peer.mjs"
+        ],
+        [
+          343,
+          "./catalog-benchmark-core.mjs",
+          "assets/catalog-benchmark-core.mjs"
+        ],
+        [
+          1876,
+          "./feature-reader.mjs",
+          "assets/feature-reader.mjs"
+        ]
+      ]
+    ]
+  ],
+  "libraryFilesSHA256": {
+    "bun-redux.js": "ee734a07b0e7cbffde294524f57a392543b9da33462abc29512a0a311565c587",
+    "bun-shared.js": "b0afde01cc418a03f4612b3266508584dcb88fb1d41ef04f24a6859444377d70",
+    "bun-state.js": "47fefbc69c74121aee9b52f101f716190b08a783d123c6ded879b7d1f3d09cd8",
+    "bun-tanstack-db-collection.js": "86b7d95318276a9ddf61d85e53ab885adfabc4a20844fad8e183d319e157ddbf",
+    "bun-worker.js": "52cb0599615c813750ed126986f3f07ae2195041160bfd048f71e94a69165315",
+    "chunk-acdsgh6w.js": "70690f5089672cfc4bd2a1e35139ccff795e5e12863c51991b9e7156a07952b7",
+    "chunk-g94x6r5n.js": "6ed0065f8a66416ed6e9687fcdbe9fa2941075a2642606a355e7f97736a30b79",
+    "chunk-t8hp1am9.js": "f939718d0b4989b1300d350bc940b5d6b9f6176f08529bb24b84e0b7d5424f17",
+    "chunk-tawsg85s.js": "749ddaa02adcf1dc0c33bb2d8b888b535a7c04435f594fd26ac390702e37d5d0",
+    "chunk-yzmw1v54.js": "fbfa556f12cbca868a8d21874bcc1054a73d8637b477abce4dc0a165e95596d4",
+    "chunk-z1xz65w2.js": "db8c2c70202a1cbc3affdb0dd7a13f0d5337815fed6260deab678c0c422353d0",
+    "columnar.js": "1ad156a0ad75367ff7f834fda05f3a6af30c6190f77c1fbf9331ca09fad607f8",
+    "geometry.js": "ce73f8c25e8441320e07d143a6ec5bfd04762d2eb61ffd0fc90f844db063f78d",
+    "numeric.js": "7bbbb1e3bc352a09b93d3e8e3d4538d47834a60629028bbccdc9a7425f958614",
+    "records.js": "53853e49da0a4a80b2ec9cf169a05c1835dd67c4688727c40edcc940de0e6e10",
+    "redux.js": "06fb6e8589bc467a62fe69b39dc8566bf43beec225f1aa63695afe9fab00b394",
+    "shared.js": "0f893837f5159c299016d7c0a3b7a5f61e9882109a4be42e9d217d391c833ba7",
+    "state.js": "1a3ab2b5ff4c3fb0cb752528c17c2da782486fdb8e98ab3a844ca8a12153d638",
+    "tanstack-db-collection.js": "edc20042ef735975c17af4bd861dd5a388ede20fba851e42610260a7add12dd9",
+    "worker.js": "50c9d3381aceb715bdcd55367739541abd0647ecf5c5f1621593d02c14cf9b68"
+  },
+  "wasmFilesSHA256": {
+    "doubly-linked-list.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "geometry-kernels.wasm": "4388f5acf80a1db6e9b42fbd25ae5c875461ca0f936fba386182c5b2573600cd",
+    "linked-list.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "numeric-kernels-simd.wasm": "c5add861369e2083a0d8057ecca3c51da68809667cdc556e855bfe74c12a1b3e",
+    "numeric-kernels.wasm": "83f2f34d65e02cdf4d2a4ae2446ec8e9cf1841e2c9a8bab6a002ce3bcd5cea13",
+    "ordered-map.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "persistent-core.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "priority-queue.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "shared-list.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "shared-map.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "singly-linked-list.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d",
+    "sorted-tree.wasm": "2d2f46ae88e7d5a26e55c9b5b5ac9be4b91471b36b9742643069136388978f6d"
+  },
+  "benchmarkFilesSHA256": {
+    "capability.mjs": "7dc1a7e62083113be550670d68f89b8baf40426693b3579418b43f9396746a17",
+    "catalog-benchmark-core.mjs": "6642af5a2742bc13346b3fdbf477372f29163959ec18c76a7acd5cc94da1ca4b",
+    "catalog-benchmark-results.mjs": "0bd170116f3f5edafd88f60928c2f482a5b96d8c7c254fb0ebd441684b1429eb",
+    "catalog-core.mjs": "7188f9839b48791b3f6ac85ec8218572ca0bae9c842302047153a2c123d8fd07",
+    "catalog-peer.mjs": "77bcc6361e620e37dff010a0fa3d3b88fb575aa5a4deb52c26dae41521be06ec",
+    "catalog-read-reference.mjs": "2f2a2c373462a26119798f3ac877f3212c05cb9410c529eed30542a75e210ec6",
+    "catalog-read-workloads.mjs": "90eaba8fcce40fd94e94b3c86f3690c6c2711292adac0d48cf6ac4999136b264",
+    "catalog-reference.mjs": "5d1fc2d5b1271531a302cd5d112a66822bf20e57e21c0b9315ffb093fb110022",
+    "catalog-timings.mjs": "481bdde316655e38efe77e6acfbc6bc36c1a26c7952ee61ce066fc29419b2250",
+    "catalog-worker-modules.mjs": "e0d3f70b1a43e80d2ad1a3af9926c7024bdf69650f65af8ed783d245f2d807c1",
+    "feature-benchmark.mjs": "93cdae6ed1806c22792b159600faf10c683bd36fbeb72bed456dc4a92a736efa",
+    "feature-core.mjs": "2507d69a7cbec0f390a91d8ffb0d2e53e734849818cdf7d2064d7d166677d5d9",
+    "feature-owner.mjs": "e2232ec76008d5936faa69d03f5ce8de2d02ea9e4e3a22f969284e925bc4e6bc",
+    "feature-peer.mjs": "368fd54a9a935a7881a8f50b5cbe11c8b5156d10bf57ab98e208a07906ae7c49",
+    "feature-reader.mjs": "fafad8320aaa4d8b34a880d0eb6c79cbb08a50bc36acf791790410f966789b1c",
+    "feature-storage.mjs": "2f56536d3e43724812682b608ba67ce09d83073d254ac5dc8f27ae5d1dfded7a",
+    "isolation.mjs": "a578e2eb149cbe4c8471a8e68b564a40830682f1474646470ae7f07d4cf7e7d3",
+    "main.mjs": "f35a1c458b0e0b68012171f1cffe3c37762762829ed43e6e5ce509dac8fc26e1",
+    "read-benchmark-owner.mjs": "e355bf7611e5ff47f257dd5d00d74146e4d33c6dddcb391dd4f2db7eefbd4b55",
+    "read-benchmark-reader.mjs": "bb2d2c0cba965738404cb015aa573dd7a5a5160793c7dccc5c426a8d1c516ba8",
+    "read-benchmark-runner.mjs": "75e4326faa4df3175ccb02f90513ee2c769659cd24919e0d55d5f667ed5db310"
+  },
+  "vendorFilesSHA256": {
+    "immer.mjs": "25b6f977bce9f776b18fa555a1e4fb5b9589f1ea0de06c45d63efed2875394d2",
+    "immutable.mjs": "521270c998410a0c1835fc027620308acd97dc090584c44225d8d9dabb6f300c",
+    "version.mjs": "1ac55c72fcc3e0112d2af8c87bac15ff781e3fe4d1316ed8a06e4ee0565b70a9"
+  },
+  "buildEnvironment": {
+    "node": "v22.23.5",
+    "bun": "1.4.2",
+    "rustCompiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "rustToolchain": "1.100.0"
+  }
+}
