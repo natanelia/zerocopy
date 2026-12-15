@@ -78,6 +78,8 @@ On a deployed host, use HTTPS and configure the same isolation headers for the p
 
 Save both files beside `index.html`. The [standard worker URL syntax](https://vite.dev/guide/features.html#web-workers) lets Vite include the worker in development and production builds.
 
+The owner uses a [SharedList](api.md#lists-stacks-and-queues) because every event needs its own position, even when two messages are identical. If readers look up events by a unique string ID, use a [SharedMap](api.md#maps).
+
 **main.ts**
 
 <!-- example: readme-direct-owner -->
@@ -203,7 +205,7 @@ Disposal does not free individual collection nodes. Retained snapshots can keep 
 
 ## Next steps
 
-[Typed objects and nested collections](api.md) · [Subscriptions and Redux sources](worker-sessions.md) · [Optional tasks and pools](workers.md) · [Manual snapshot transport](worker-sharing.md)
+[Choose a data structure](api.md#choose-a-collection) · [Typed objects and nested collections](api.md) · [Subscriptions and Redux sources](worker-sessions.md) · [Optional tasks and pools](workers.md) · [Manual snapshot transport](worker-sharing.md)
 
 ## Install the source package
 

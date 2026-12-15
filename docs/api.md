@@ -27,7 +27,7 @@ The `'object'` codec is not an arbitrary-object serializer. Functions, prototype
 
 ## Choose a collection
 
-Choose a task below to find methods and examples. The [update and value rules](#updates-and-values) apply to every collection.
+Choose a data structure by the question you ask most often. In a catalog, a **map** holds stock counts by product ID, a **set** tracks which IDs are selected, and a **list** holds IDs in display order. Sorting the list leaves the selection intact.
 
 | Task | Collection |
 | --- | --- |
@@ -38,8 +38,11 @@ Choose a task below to find methods and examples. The [update and value rules](#
 | Read or update values by index | [SharedList](#lists-stacks-and-queues) |
 | Use last-in, first-out order | [SharedStack](#lists-stacks-and-queues) |
 | Use first-in, first-out order | [SharedQueue](#lists-stacks-and-queues) |
-| Prepend, append, or insert after an index | [SharedLinkedList](#linked-list-interfaces) or [SharedDoublyLinkedList](#linked-list-interfaces) |
+| Prepend, append, or insert and remove after an index | [SharedLinkedList](#linked-list-interfaces) |
+| Remove from either end, insert before an index or traverse backward | [SharedDoublyLinkedList](#linked-list-interfaces) |
 | Remove values by numeric priority | [SharedPriorityQueue](#priority-queues) |
+| Read selected fields by ID from records with a fixed schema | [RecordMap](records.md) (source build) |
+| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](columnar.md) (source build) |
 
 ## Typed JSON objects
 
@@ -138,11 +141,13 @@ An object view remembers the byte position of the last field it found and reuses
 
 ## Maps
 
-| Class | Constructor | Iteration order |
+Use a map when a string key identifies a value. If you only need to know whether a key is present, use a [set](#sets).
+
+| Class | Constructor | When to use it |
 | --- | --- | --- |
-| `SharedMap<T>` | `new SharedMap(type)` | Unspecified |
-| `SharedOrderedMap<T>` | `new SharedOrderedMap(type)` | Insertion order |
-| `SharedSortedMap<T>` | `new SharedSortedMap(type, comparator?)` | Sorted keys |
+| `SharedMap<T>` | `new SharedMap(type)` | Look up stock by SKU. Iteration order is unspecified. |
+| `SharedOrderedMap<T>` | `new SharedOrderedMap(type)` | Show cart quantities in insertion order. Updating a quantity keeps the item in place. Deleting and adding it again moves it to the end. |
+| `SharedSortedMap<T>` | `new SharedSortedMap(type, comparator?)` | Print a price list sorted by SKU. The map sorts keys, so a price change leaves the order intact. |
 
 All three provide `set(key, value)`, `get(key)`, `has(key)`, `delete(key)`, `entries()`, `keys()`, `values()`, `forEach(fn)`, and `size`. Map callbacks receive `(value, key)`.
 
@@ -180,28 +185,43 @@ const reverse = new SharedSortedMap('string', (a, b) => b.localeCompare(a))
 
 ## Sets
 
-| Class | Constructor | Iteration order |
+Use a set to track unique strings or numbers. A shopping history might record three visits to the same product in a [list](#lists-stacks-and-queues). A comparison panel only needs that product once.
+
+| Class | Constructor | When to use it |
 | --- | --- | --- |
-| `SharedSet<T>` | `new SharedSet<string>()` | Unspecified |
-| `SharedOrderedSet<T>` | `new SharedOrderedSet<string>()` | Insertion order |
-| `SharedSortedSet<T>` | `new SharedSortedSet<string>(comparator?)` | Sorted values |
+| `SharedSet<T>` | `new SharedSet<string>()` | Check whether a product is selected. Iteration order is unspecified. |
+| `SharedOrderedSet<T>` | `new SharedOrderedSet<string>()` | Show distinct products in the order first viewed. A repeat visit keeps the original position. |
+| `SharedSortedSet<T>` | `new SharedSortedSet<string>(comparator?)` | Show distinct product IDs in sorted order, regardless of when they appeared. |
+
+`SharedSortedSet` orders encoded keys by default, so even numeric values can appear as `10` before `2`. [Custom comparators](#custom-ordering) sort locally and prevent sending the collection to workers.
 
 Set type parameters are value types such as `string` or `number`, not the value-type strings used by maps. Sets provide `add(value)`, `has(value)`, `delete(value)`, `values()`, `forEach(fn)`, and `size`. `SharedSet` also provides `addMany(values)`.
 
 <!-- example: sets -->
 ```ts
-import { SharedSet, SharedOrderedSet, SharedSortedSet } from 'zerocopy';
+import { SharedList, SharedSet, SharedOrderedSet, SharedSortedSet } from 'zerocopy';
 
-const tags = new SharedSet<string>().add('admin').add('active');
-const insertionOrder = new SharedOrderedSet<string>().add('z').add('a').add('m');
-const sorted = new SharedSortedSet<string>().add('z').add('a').add('m');
+const history = new SharedList('string').pushMany(['pen', 'book', 'pen']);
+const selected = new SharedSet<string>().add('pen');
+let firstSeen = new SharedOrderedSet<string>();
+let byId = new SharedSortedSet<string>();
 
-tags.has('admin');           // true
-[...insertionOrder.values()]; // ['z', 'a', 'm']
-[...sorted.values()];         // ['a', 'm', 'z']
+for (const id of history.values()) {
+  firstSeen = firstSeen.add(id);
+  byId = byId.add(id);
+}
+
+selected.has('pen');     // true
+history.toArray();       // ['pen', 'book', 'pen']
+[...firstSeen.values()]; // ['pen', 'book']
+[...byId.values()];      // ['book', 'pen']
 ```
 
 ## Lists, stacks, and queues
+
+- Use **SharedList** for a sequence you read or edit by position. Append log entries as they arrive and use `get(42)` to revisit a specific entry. Repeated messages keep their own positions.
+- Use **SharedStack** for last-in, first-out (LIFO) work, such as undoing the most recent edit.
+- Use **SharedQueue** for first-in, first-out (FIFO) work, such as printing jobs in submission order. If a later job can take precedence, use a [priority queue](#priority-queues).
 
 | Class | Update methods | Read methods and properties |
 | --- | --- | --- |
@@ -270,6 +290,11 @@ pattern and runtime before replacing existing scalar loops.
 
 ## Linked-list interfaces
 
+Use a [SharedList](#lists-stacks-and-queues) to replace a value at an index. Choose a linked-list interface when you need to insert or remove items and shift the positions that follow.
+
+- **SharedLinkedList** fits a playlist where you insert a song after the current track or remove the next song with `removeAfter(index)`.
+- **SharedDoublyLinkedList** fits an editor where you insert a layer before another, remove a layer by index or walk the layers in reverse. It also supports removing items from either end.
+
 These classes use indexed block sequences internally. Their names describe the public operations, not physical next/previous links or constant-time bounds for every end operation.
 
 Both constructors take a value type. Both provide `prepend(value)`, `append(value)`, `removeFirst()`, `get(index)`, `getFirst()`, `getLast()`, `insertAfter(index, value)`, `forEach(fn)`, `toArray()`, `size`, and `isEmpty`.
@@ -291,6 +316,8 @@ letters.toArrayReverse();  // ['c', 'b', 'a']
 ```
 
 ## Priority queues
+
+Use **SharedPriorityQueue** when a number determines which item comes next. For example, enqueue jobs with deadlines as priorities so the earliest deadline wins even if that job arrived last. Use [SharedQueue](#lists-stacks-and-queues) when arrival order alone decides.
 
 `new SharedPriorityQueue(type, options?)` creates a minimum-priority queue by default. Use `{ maxHeap: true }` to remove maximum priorities first.
 
@@ -314,6 +341,8 @@ largest.peek();         // 30
 ```
 
 ## Nested collections
+
+Nest collections when you need collection operations inside a value. For example, a map of user IDs to sets of tags lets you check membership with `users.get(id)?.has('admin')`. If you usually read and replace the whole user profile, [typed JSON](#typed-json-objects) keeps it in one object.
 
 Value-bearing collections accept a type string of the form `'StructureName<innerType>'`. Sets themselves still contain only string or number values.
 
