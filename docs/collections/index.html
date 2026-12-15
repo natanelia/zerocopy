@@ -2,12 +2,12 @@
 <html lang="en"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#08090d">
-  <title>SharedMap, SharedList and SharedSet API · zerocopy</title><meta name="description" content="zerocopy API reference for shared immutable maps, lists, sets, typed JSON, and nested collections in JavaScript and TypeScript.">
-  <meta property="og:title" content="SharedMap, SharedList and SharedSet API · zerocopy"><meta property="og:description" content="zerocopy API reference for shared immutable maps, lists, sets, typed JSON, and nested collections in JavaScript and TypeScript.">
+  <title>SharedMap, SharedList and SharedSet API · zerocopy</title><meta name="description" content="Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.">
+  <meta property="og:title" content="SharedMap, SharedList and SharedSet API · zerocopy"><meta property="og:description" content="Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.">
   <meta property="og:type" content="website"><link rel="canonical" href="https://natanelia.github.io/zerocopy/docs/collections/"><meta property="og:url" content="https://natanelia.github.io/zerocopy/docs/collections/"><meta property="og:site_name" content="zerocopy"><meta property="og:image" content="https://natanelia.github.io/zerocopy/assets/social.webp">
     <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="zerocopy. A main thread and three workers connected to a stack of shared memory.">
-    <meta name="twitter:image" content="https://natanelia.github.io/zerocopy/assets/social.webp"><meta name="twitter:card" content="summary_large_image"><link rel="describedby" href="https://natanelia.github.io/zerocopy/llms.txt" type="text/plain" title="zerocopy documentation for AI agents"><link rel="alternate" type="text/markdown" href="https://natanelia.github.io/zerocopy/docs/collections/index.md" title="Markdown"><link rel="sitemap" type="application/xml" href="https://natanelia.github.io/zerocopy/sitemap.xml"><script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","name":"Collections API","description":"zerocopy API reference for shared immutable maps, lists, sets, typed JSON, and nested collections in JavaScript and TypeScript.","url":"https://natanelia.github.io/zerocopy/docs/collections/","inLanguage":"en","about":{"@type":"SoftwareSourceCode","@id":"https://github.com/natanelia/zerocopy","name":"zerocopy"},"headline":"Collections API","isPartOf":{"@type":"CollectionPage","url":"https://natanelia.github.io/zerocopy/docs/","name":"Documentation"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://natanelia.github.io/zerocopy/docs/"},{"@type":"ListItem","position":2,"name":"Collections API","item":"https://natanelia.github.io/zerocopy/docs/collections/"}]}</script>
+    <meta name="twitter:image" content="https://natanelia.github.io/zerocopy/assets/social.webp"><meta name="twitter:card" content="summary_large_image"><link rel="describedby" href="https://natanelia.github.io/zerocopy/llms.txt" type="text/plain" title="zerocopy documentation for AI agents"><link rel="alternate" type="text/markdown" href="https://natanelia.github.io/zerocopy/docs/collections/index.md" title="Markdown"><link rel="sitemap" type="application/xml" href="https://natanelia.github.io/zerocopy/sitemap.xml"><script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","name":"Collections API","description":"Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.","url":"https://natanelia.github.io/zerocopy/docs/collections/","inLanguage":"en","about":{"@type":"SoftwareSourceCode","@id":"https://github.com/natanelia/zerocopy","name":"zerocopy"},"headline":"Collections API","isPartOf":{"@type":"CollectionPage","url":"https://natanelia.github.io/zerocopy/docs/","name":"Documentation"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://natanelia.github.io/zerocopy/docs/"},{"@type":"ListItem","position":2,"name":"Collections API","item":"https://natanelia.github.io/zerocopy/docs/collections/"}]}</script>
   <link rel="icon" href="/zerocopy/assets/icon.svg" type="image/svg+xml">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/zerocopy/assets/geist.woff2">
   <script>try{if(localStorage.getItem('zerocopy-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
@@ -19,7 +19,7 @@
   </style></noscript>
   <script type="module" src="/zerocopy/assets/main.mjs"></script>
   <script type="module" src="/zerocopy/assets/docs.mjs"></script>
-</head><body data-base="/zerocopy/" data-source="c0fc51f67ff47ff640cd125fd18123c70049b870">
+</head><body data-base="/zerocopy/" data-source="adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header"><div class="header-inner wrap">
     <a class="wordmark" href="/zerocopy/" aria-label="zerocopy home"><span class="brand-symbol" aria-hidden="true"></span>zerocopy</a>
@@ -73,7 +73,7 @@
         <nav class="doc-breadcrumb" aria-label="Breadcrumb"><a href="/zerocopy/docs/">Docs</a><span>/</span> Build with it</nav>
         <button class="copy-page" data-markdown="/zerocopy/docs/collections/index.md"><svg class="icon icon-copy" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg><svg class="icon icon-check" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m4 12 5 5 11-11"/></svg>Copy Markdown</button>
       </div>
-      <h1>Collections API</h1><p class="doc-description">zerocopy API reference for shared immutable maps, lists, sets, typed JSON, and nested collections in JavaScript and TypeScript.</p>
+      <h1>Collections API</h1><p class="doc-description">Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.</p>
       <details class="mobile-page-menu"><summary><svg class="icon icon-list" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg> On this page <svg class="icon icon-down" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="On this page"><ol><li class="toc-level-2"><a href="#updates-and-values">Updates and values</a></li><li class="toc-level-2"><a href="#choose-a-collection">Choose a collection</a></li><li class="toc-level-2"><a href="#typed-json-objects">Typed JSON objects</a></li><li class="toc-level-2"><a href="#read-selected-json-fields">Read selected JSON fields</a></li><li class="toc-level-2"><a href="#maps">Maps</a></li><li class="toc-level-3"><a href="#custom-ordering">Custom ordering</a></li><li class="toc-level-2"><a href="#sets">Sets</a></li><li class="toc-level-2"><a href="#lists-stacks-and-queues">Lists, stacks, and queues</a></li><li class="toc-level-2"><a href="#linked-list-interfaces">Linked-list interfaces</a></li><li class="toc-level-2"><a href="#priority-queues">Priority queues</a></li><li class="toc-level-2"><a href="#nested-collections">Nested collections</a></li><li class="toc-level-2"><a href="#compaction-and-low-level-methods">Compaction and low-level methods</a></li></ol></nav></details>
       
       <nav class="api-links" aria-label="Collection shortcuts">
@@ -84,7 +84,7 @@
     </a><a href="#sets">
       <strong>SharedSet <svg class="icon icon-down" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m6 9 6 6 6-6"/></svg></strong><code>.has(value)</code>
     </a>
-    <a href="#choose-a-collection">All collections <svg class="icon icon-down" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m6 9 6 6 6-6"/></svg></a>
+    <a href="#choose-a-collection">Help me choose <svg class="icon icon-down" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m6 9 6 6 6-6"/></svg></a>
   </nav>
       
       <article class="prose"><p>Import collections from <code>zerocopy</code>. Import optional adapters from <code>zerocopy/redux</code> or <code>zerocopy/tanstack</code>.</p>
@@ -127,7 +127,7 @@
 </tbody></table></div>
 <p>The <code>&#39;object&#39;</code> codec is not an arbitrary-object serializer. Functions, prototypes, cycles, and object identity are not preserved as general JavaScript values. Inserting JSON data involves serialization; materializing it involves decoding. <code>toArray()</code> and entry tuples are detached containers, not shared JavaScript arrays.</p>
 <h2 id="choose-a-collection">Choose a collection<a class="heading-link" href="#choose-a-collection" aria-label="Link to Choose a collection">#</a></h2>
-<p>Choose a task below to find methods and examples. The <a href="#updates-and-values">update and value rules</a> apply to every collection.</p>
+<p>Choose a data structure by the question you ask most often. In a catalog, a <strong>map</strong> holds stock counts by product ID, a <strong>set</strong> tracks which IDs are selected, and a <strong>list</strong> holds IDs in display order. Sorting the list leaves the selection intact.</p>
 <div class="table-scroll" tabindex="0"><table>
 <thead>
 <tr>
@@ -164,12 +164,24 @@
 <td><a href="#lists-stacks-and-queues">SharedQueue</a></td>
 </tr>
 <tr>
-<td>Prepend, append, or insert after an index</td>
-<td><a href="#linked-list-interfaces">SharedLinkedList</a> or <a href="#linked-list-interfaces">SharedDoublyLinkedList</a></td>
+<td>Prepend, append, or insert and remove after an index</td>
+<td><a href="#linked-list-interfaces">SharedLinkedList</a></td>
+</tr>
+<tr>
+<td>Remove from either end, insert before an index or traverse backward</td>
+<td><a href="#linked-list-interfaces">SharedDoublyLinkedList</a></td>
 </tr>
 <tr>
 <td>Remove values by numeric priority</td>
 <td><a href="#priority-queues">SharedPriorityQueue</a></td>
+</tr>
+<tr>
+<td>Read selected fields by ID from records with a fixed schema</td>
+<td><a href="/zerocopy/docs/records/">RecordMap</a> (source build)</td>
+</tr>
+<tr>
+<td>Filter and sum numeric or boolean columns across a fixed set of rows</td>
+<td><a href="/zerocopy/docs/columnar/">ColumnTable</a> (source build)</td>
 </tr>
 </tbody></table></div>
 <h2 id="typed-json-objects">Typed JSON objects<a class="heading-link" href="#typed-json-objects" aria-label="Link to Typed JSON objects">#</a></h2>
@@ -283,28 +295,29 @@ product.<span class="kw">get</span>(<span class="str">&#39;stock&#39;</span>);  
 <p>Views retain their immutable record and remain valid after collection updates and memory growth. They do not expose writable bytes or create a decoded object cache. View wrappers are small JavaScript objects; returning a selected string decodes that string, and decimal, exponent, or large integer tokens use JavaScript number conversion for the same rounding as normal JSON reads. Unselected values are not converted into JavaScript objects or frozen.</p>
 <p>An object view remembers the byte position of the last field it found and reuses it for the same name up to 256 UTF-16 code units. After a backward lookup from more than 1,024 bytes into the object, it can also remember offsets for up to 64 successful field names of at most 64 UTF-16 code units each. These offsets stay local to the view. Each array view tracks its last position and can build sparse checkpoints for repeated seeks. Repeated reads of many fields can therefore favor an ordinary cached <code>get()</code>. Choose views when you need selected fields or predicates and want to avoid materializing the full record. <code>json&lt;T&gt;()</code> keeps its typed <code>get()</code> contract; a view exposes JSON value kinds.</p>
 <h2 id="maps">Maps<a class="heading-link" href="#maps" aria-label="Link to Maps">#</a></h2>
+<p>Use a map when a string key identifies a value. If you only need to know whether a key is present, use a <a href="#sets">set</a>.</p>
 <div class="table-scroll" tabindex="0"><table>
 <thead>
 <tr>
 <th>Class</th>
 <th>Constructor</th>
-<th>Iteration order</th>
+<th>When to use it</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>SharedMap&lt;T&gt;</code></td>
 <td><code>new SharedMap(type)</code></td>
-<td>Unspecified</td>
+<td>Look up stock by SKU. Iteration order is unspecified.</td>
 </tr>
 <tr>
 <td><code>SharedOrderedMap&lt;T&gt;</code></td>
 <td><code>new SharedOrderedMap(type)</code></td>
-<td>Insertion order</td>
+<td>Show cart quantities in insertion order. Updating a quantity keeps the item in place. Deleting and adding it again moves it to the end.</td>
 </tr>
 <tr>
 <td><code>SharedSortedMap&lt;T&gt;</code></td>
 <td><code>new SharedSortedMap(type, comparator?)</code></td>
-<td>Sorted keys</td>
+<td>Print a price list sorted by SKU. The map sorts keys, so a price change leaves the order intact.</td>
 </tr>
 </tbody></table></div>
 <p>All three provide <code>set(key, value)</code>, <code>get(key)</code>, <code>has(key)</code>, <code>delete(key)</code>, <code>entries()</code>, <code>keys()</code>, <code>values()</code>, <code>forEach(fn)</code>, and <code>size</code>. Map callbacks receive <code>(value, key)</code>.</p>
@@ -331,45 +344,59 @@ product.<span class="kw">get</span>(<span class="str">&#39;stock&#39;</span>);  
 
 [...reverse.<span class="fn">keys</span>()]; <span class="comment">// [&#39;c&#39;, &#39;b&#39;, &#39;a&#39;]</span></code></pre></div>
 <h2 id="sets">Sets<a class="heading-link" href="#sets" aria-label="Link to Sets">#</a></h2>
+<p>Use a set to track unique strings or numbers. A shopping history might record three visits to the same product in a <a href="#lists-stacks-and-queues">list</a>. A comparison panel only needs that product once.</p>
 <div class="table-scroll" tabindex="0"><table>
 <thead>
 <tr>
 <th>Class</th>
 <th>Constructor</th>
-<th>Iteration order</th>
+<th>When to use it</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>SharedSet&lt;T&gt;</code></td>
 <td><code>new SharedSet&lt;string&gt;()</code></td>
-<td>Unspecified</td>
+<td>Check whether a product is selected. Iteration order is unspecified.</td>
 </tr>
 <tr>
 <td><code>SharedOrderedSet&lt;T&gt;</code></td>
 <td><code>new SharedOrderedSet&lt;string&gt;()</code></td>
-<td>Insertion order</td>
+<td>Show distinct products in the order first viewed. A repeat visit keeps the original position.</td>
 </tr>
 <tr>
 <td><code>SharedSortedSet&lt;T&gt;</code></td>
 <td><code>new SharedSortedSet&lt;string&gt;(comparator?)</code></td>
-<td>Sorted values</td>
+<td>Show distinct product IDs in sorted order, regardless of when they appeared.</td>
 </tr>
 </tbody></table></div>
+<p><code>SharedSortedSet</code> orders encoded keys by default, so even numeric values can appear as <code>10</code> before <code>2</code>. <a href="#custom-ordering">Custom comparators</a> sort locally and prevent sending the collection to workers.</p>
 <p>Set type parameters are value types such as <code>string</code> or <code>number</code>, not the value-type strings used by maps. Sets provide <code>add(value)</code>, <code>has(value)</code>, <code>delete(value)</code>, <code>values()</code>, <code>forEach(fn)</code>, and <code>size</code>. <code>SharedSet</code> also provides <code>addMany(values)</code>.</p>
 <!-- example: sets -->
-<div class="code-block"><div class="code-label"><span>ts</span><button type="button" class="copy-code" aria-label="Copy ts code"><svg class="icon icon-copy" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg><svg class="icon icon-check" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m4 12 5 5 11-11"/></svg>Copy</button></div><pre tabindex="0"><code><span class="kw">import</span> { <span class="type">SharedSet</span>, <span class="type">SharedOrderedSet</span>, <span class="type">SharedSortedSet</span> } <span class="kw">from</span> <span class="str">&#39;zerocopy&#39;</span>;
+<div class="code-block"><div class="code-label"><span>ts</span><button type="button" class="copy-code" aria-label="Copy ts code"><svg class="icon icon-copy" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg><svg class="icon icon-check" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m4 12 5 5 11-11"/></svg>Copy</button></div><pre tabindex="0"><code><span class="kw">import</span> { <span class="type">SharedList</span>, <span class="type">SharedSet</span>, <span class="type">SharedOrderedSet</span>, <span class="type">SharedSortedSet</span> } <span class="kw">from</span> <span class="str">&#39;zerocopy&#39;</span>;
 
-<span class="kw">const</span> tags = <span class="kw">new</span> <span class="type">SharedSet</span>&lt;<span class="kw">string</span>&gt;().<span class="fn">add</span>(<span class="str">&#39;admin&#39;</span>).<span class="fn">add</span>(<span class="str">&#39;active&#39;</span>);
-<span class="kw">const</span> insertionOrder = <span class="kw">new</span> <span class="type">SharedOrderedSet</span>&lt;<span class="kw">string</span>&gt;().<span class="fn">add</span>(<span class="str">&#39;z&#39;</span>).<span class="fn">add</span>(<span class="str">&#39;a&#39;</span>).<span class="fn">add</span>(<span class="str">&#39;m&#39;</span>);
-<span class="kw">const</span> sorted = <span class="kw">new</span> <span class="type">SharedSortedSet</span>&lt;<span class="kw">string</span>&gt;().<span class="fn">add</span>(<span class="str">&#39;z&#39;</span>).<span class="fn">add</span>(<span class="str">&#39;a&#39;</span>).<span class="fn">add</span>(<span class="str">&#39;m&#39;</span>);
+<span class="kw">const</span> history = <span class="kw">new</span> <span class="type">SharedList</span>(<span class="str">&#39;string&#39;</span>).<span class="fn">pushMany</span>([<span class="str">&#39;pen&#39;</span>, <span class="str">&#39;book&#39;</span>, <span class="str">&#39;pen&#39;</span>]);
+<span class="kw">const</span> selected = <span class="kw">new</span> <span class="type">SharedSet</span>&lt;<span class="kw">string</span>&gt;().<span class="fn">add</span>(<span class="str">&#39;pen&#39;</span>);
+<span class="kw">let</span> firstSeen = <span class="kw">new</span> <span class="type">SharedOrderedSet</span>&lt;<span class="kw">string</span>&gt;();
+<span class="kw">let</span> byId = <span class="kw">new</span> <span class="type">SharedSortedSet</span>&lt;<span class="kw">string</span>&gt;();
 
-tags.<span class="fn">has</span>(<span class="str">&#39;admin&#39;</span>);           <span class="comment">// true</span>
-[...insertionOrder.<span class="fn">values</span>()]; <span class="comment">// [&#39;z&#39;, &#39;a&#39;, &#39;m&#39;]</span>
-[...sorted.<span class="fn">values</span>()];         <span class="comment">// [&#39;a&#39;, &#39;m&#39;, &#39;z&#39;]</span></code></pre></div>
+<span class="kw">for</span> (<span class="kw">const</span> id <span class="kw">of</span> history.<span class="fn">values</span>()) {
+  firstSeen = firstSeen.<span class="fn">add</span>(id);
+  byId = byId.<span class="fn">add</span>(id);
+}
+
+selected.<span class="fn">has</span>(<span class="str">&#39;pen&#39;</span>);     <span class="comment">// true</span>
+history.<span class="fn">toArray</span>();       <span class="comment">// [&#39;pen&#39;, &#39;book&#39;, &#39;pen&#39;]</span>
+[...firstSeen.<span class="fn">values</span>()]; <span class="comment">// [&#39;pen&#39;, &#39;book&#39;]</span>
+[...byId.<span class="fn">values</span>()];      <span class="comment">// [&#39;book&#39;, &#39;pen&#39;]</span></code></pre></div>
 <h2 id="lists-stacks-and-queues">Lists, stacks, and queues<a class="heading-link" href="#lists-stacks-and-queues" aria-label="Link to Lists, stacks, and queues">#</a></h2>
 <blockquote>
 <p><strong>Package support</strong> For lists, <code>setMany()</code>, typed-array imports, <code>toFloat64Array()</code> and <code>copyToFloat64Array()</code> require the <a href="/zerocopy/docs/builds/">source build</a>. On npm 0.2.1 use <code>set()</code> for each list edit and pass an ordinary array to <code>pushMany()</code>.</p>
 </blockquote>
+<ul>
+<li>Use <strong>SharedList</strong> for a sequence you read or edit by position. Append log entries as they arrive and use <code>get(42)</code> to revisit a specific entry. Repeated messages keep their own positions.</li>
+<li>Use <strong>SharedStack</strong> for last-in, first-out (LIFO) work, such as undoing the most recent edit.</li>
+<li>Use <strong>SharedQueue</strong> for first-in, first-out (FIFO) work, such as printing jobs in submission order. If a later job can take precedence, use a <a href="#priority-queues">priority queue</a>.</li>
+</ul>
 <div class="table-scroll" tabindex="0"><table>
 <thead>
 <tr>
@@ -442,6 +469,11 @@ also costs time: four scattered edits were slower than scalar <code>set</code> c
 Bun, and some larger scattered batches were slower too. Measure your edit
 pattern and runtime before replacing existing scalar loops.</p>
 <h2 id="linked-list-interfaces">Linked-list interfaces<a class="heading-link" href="#linked-list-interfaces" aria-label="Link to Linked-list interfaces">#</a></h2>
+<p>Use a <a href="#lists-stacks-and-queues">SharedList</a> to replace a value at an index. Choose a linked-list interface when you need to insert or remove items and shift the positions that follow.</p>
+<ul>
+<li><strong>SharedLinkedList</strong> fits a playlist where you insert a song after the current track or remove the next song with <code>removeAfter(index)</code>.</li>
+<li><strong>SharedDoublyLinkedList</strong> fits an editor where you insert a layer before another, remove a layer by index or walk the layers in reverse. It also supports removing items from either end.</li>
+</ul>
 <p>These classes use indexed block sequences internally. Their names describe the public operations, not physical next/previous links or constant-time bounds for every end operation.</p>
 <p>Both constructors take a value type. Both provide <code>prepend(value)</code>, <code>append(value)</code>, <code>removeFirst()</code>, <code>get(index)</code>, <code>getFirst()</code>, <code>getLast()</code>, <code>insertAfter(index, value)</code>, <code>forEach(fn)</code>, <code>toArray()</code>, <code>size</code>, and <code>isEmpty</code>.</p>
 <p><code>SharedLinkedList</code> also provides <code>removeAfter(index)</code>.</p>
@@ -456,6 +488,7 @@ pattern and runtime before replacing existing scalar loops.</p>
 numbers.<span class="fn">toArray</span>();         <span class="comment">// [0, 1, 2]</span>
 letters.<span class="fn">toArrayReverse</span>();  <span class="comment">// [&#39;c&#39;, &#39;b&#39;, &#39;a&#39;]</span></code></pre></div>
 <h2 id="priority-queues">Priority queues<a class="heading-link" href="#priority-queues" aria-label="Link to Priority queues">#</a></h2>
+<p>Use <strong>SharedPriorityQueue</strong> when a number determines which item comes next. For example, enqueue jobs with deadlines as priorities so the earliest deadline wins even if that job arrived last. Use <a href="#lists-stacks-and-queues">SharedQueue</a> when arrival order alone decides.</p>
 <p><code>new SharedPriorityQueue(type, options?)</code> creates a minimum-priority queue by default. Use <code>{ maxHeap: true }</code> to remove maximum priorities first.</p>
 <p>Methods are <code>enqueue(value, priority)</code>, <code>dequeue()</code>, <code>peek()</code>, and <code>peekPriority()</code>. Properties are <code>size</code> and <code>isEmpty</code>. <code>peek()</code> reads the value, while <code>peekPriority()</code> reads its numeric priority. Do not assume insertion-order stability for equal priorities.</p>
 <!-- example: priority-queues -->
@@ -473,6 +506,7 @@ pending.<span class="fn">peek</span>();         <span class="comment">// &#39;hi
 pending.<span class="fn">peekPriority</span>(); <span class="comment">// 1</span>
 largest.<span class="fn">peek</span>();         <span class="comment">// 30</span></code></pre></div>
 <h2 id="nested-collections">Nested collections<a class="heading-link" href="#nested-collections" aria-label="Link to Nested collections">#</a></h2>
+<p>Nest collections when you need collection operations inside a value. For example, a map of user IDs to sets of tags lets you check membership with <code>users.get(id)?.has(&#39;admin&#39;)</code>. If you usually read and replace the whole user profile, <a href="#typed-json-objects">typed JSON</a> keeps it in one object.</p>
 <p>Value-bearing collections accept a type string of the form <code>&#39;StructureName&lt;innerType&gt;&#39;</code>. Sets themselves still contain only string or number values.</p>
 <!-- example: nested-collections -->
 <div class="code-block"><div class="code-label"><span>ts</span><button type="button" class="copy-code" aria-label="Copy ts code"><svg class="icon icon-copy" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg><svg class="icon icon-check" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="m4 12 5 5 11-11"/></svg>Copy</button></div><pre tabindex="0"><code><span class="kw">import</span> { <span class="type">SharedMap</span>, <span class="type">SharedSet</span>, <span class="type">SharedList</span>, <span class="type">SharedStack</span>, <span class="type">SharedQueue</span> } <span class="kw">from</span> <span class="str">&#39;zerocopy&#39;</span>;
@@ -502,7 +536,7 @@ records.<span class="kw">get</span>(<span class="num">0</span>)!.<span class="kw
       <nav class="doc-related" aria-label="Related guides"><p><a href="/zerocopy/docs/">Documentation</a> · <a href="/zerocopy/docs/transport/">Worker sharing</a> · <a href="/zerocopy/docs/memory/">Memory</a></p>
 </nav>
       <div class="doc-bottom"><a href="/zerocopy/docs/collections/index.md" type="text/markdown"><svg class="icon icon-file" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg> Open Markdown</a>
-        <a href="https://github.com/natanelia/zerocopy/blob/c0fc51f67ff47ff640cd125fd18123c70049b870/docs/api.md"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg> View source</a>
+        <a href="https://github.com/natanelia/zerocopy/blob/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8/docs/api.md"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg> View source</a>
         <a href="https://github.com/natanelia/zerocopy/issues/new">Improve this guide <svg class="icon icon-external" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div>
       <nav class="doc-pagination" aria-label="More in Build with it"><a class="doc-next" rel="next" href="/zerocopy/docs/text-search/"><span>Next</span><strong><svg class="icon icon-right" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>Search shared text</strong></a></nav>
     </main>
@@ -518,7 +552,7 @@ records.<span class="kw">get</span>(<span class="num">0</span>)!.<span class="kw
       <div><h2>Explore</h2><a href="/zerocopy/playground/">Playground</a><a href="/zerocopy/compare/">Live comparison</a><a href="/zerocopy/investigation-benchmark/">Benchmarks</a><a href="/zerocopy/lab/">Map lab</a><a href="/zerocopy/docs/benchmarks/">Recorded results</a></div>
       <div><h2>Project</h2><a href="https://github.com/natanelia/zerocopy">GitHub <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://www.npmjs.com/package/zerocopy">npm package <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/issues">Issues <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/zerocopy/blob/main/LICENSE">MIT license <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="/zerocopy/llms.txt">Docs for AI agents <svg class="icon icon-file" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg></a></div>
     </div>
-    <div class="build-info"><span>Source build v0.2.1 · <a href="https://github.com/natanelia/zerocopy/commit/c0fc51f67ff47ff640cd125fd18123c70049b870">c0fc51f</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
+    <div class="build-info"><span>Source build v0.2.1 · <a href="https://github.com/natanelia/zerocopy/commit/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8">adc0ff2</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
   </div></footer>
   <dialog class="search-dialog" aria-labelledby="search-title">
     <div class="search-top"><label id="search-title" for="search-input" class="sr-only">Search the docs</label><svg class="icon icon-search" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg>

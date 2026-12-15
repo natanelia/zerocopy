@@ -2,7 +2,7 @@
 
 > zerocopy is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.
 
-Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/c0fc51f67ff47ff640cd125fd18123c70049b870).
+Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/adc0ff2da0205f6cb8b98324e4ccdb245c8d2fc8).
 
 The two quickstarts use npm 0.2.1. This source build adds getView(), SharedList.setMany(), typed-array helpers and transferCopies. See the [package comparison](https://natanelia.github.io/zerocopy/docs/builds/index.md) before using those APIs.
 
@@ -25,7 +25,7 @@ Browser shared mode requires cross-origin isolation. Bun copies by default. Brow
 
 ## Build with it
 
-- [Collections API](https://natanelia.github.io/zerocopy/docs/collections/index.md): zerocopy API reference for shared immutable maps, lists, sets, typed JSON, and nested collections in JavaScript and TypeScript.
+- [Collections API](https://natanelia.github.io/zerocopy/docs/collections/index.md): Choose a collection for your data, then see its methods and examples. Compare maps, lists, sets, stacks and queues in JavaScript and TypeScript.
 - [Search shared text](https://natanelia.github.io/zerocopy/docs/text-search/index.md): Match UTF-8 text locally without decoding every row. Exact literal search and stable snapshots.
 - [Record maps](https://natanelia.github.io/zerocopy/docs/records/index.md): Declare a schema, read selected fields and publish immutable RecordMap snapshots to workers with zerocopy/records.
 - [Column tables](https://natanelia.github.io/zerocopy/docs/columnar/index.md): Scan the columns you need, edit rows and share snapshots with workers using zerocopy/columnar in the source build.

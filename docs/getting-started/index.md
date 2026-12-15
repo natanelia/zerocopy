@@ -76,6 +76,8 @@ On a deployed host, use HTTPS and configure the same isolation headers for the p
 
 Save both files beside `index.html`. The [standard worker URL syntax](https://vite.dev/guide/features.html#web-workers) lets Vite include the worker in development and production builds.
 
+The owner uses a [SharedList](https://natanelia.github.io/zerocopy/docs/collections/#lists-stacks-and-queues) because every event needs its own position, even when two messages are identical. If readers look up events by a unique string ID, use a [SharedMap](https://natanelia.github.io/zerocopy/docs/collections/#maps).
+
 **main.ts**
 
 ```ts
@@ -199,7 +201,7 @@ Disposal does not free individual collection nodes. Retained snapshots can keep 
 
 ## Next steps
 
-[Typed objects and nested collections](https://natanelia.github.io/zerocopy/docs/collections/) · [Subscriptions and Redux sources](https://natanelia.github.io/zerocopy/docs/sessions/) · [Optional tasks and pools](https://natanelia.github.io/zerocopy/docs/workers/) · [Manual snapshot transport](https://natanelia.github.io/zerocopy/docs/transport/)
+[Choose a data structure](https://natanelia.github.io/zerocopy/docs/collections/#choose-a-collection) · [Typed objects and nested collections](https://natanelia.github.io/zerocopy/docs/collections/) · [Subscriptions and Redux sources](https://natanelia.github.io/zerocopy/docs/sessions/) · [Optional tasks and pools](https://natanelia.github.io/zerocopy/docs/workers/) · [Manual snapshot transport](https://natanelia.github.io/zerocopy/docs/transport/)
 
 ## Install the source package
 

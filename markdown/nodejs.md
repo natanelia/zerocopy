@@ -17,6 +17,8 @@ npm install --save-exact zerocopy@0.2.1
 
 Save this file as **main.mjs**. The main thread owns the map. It starts with 12 pens in stock and waits for the worker to attach before updating the count.
 
+Use a [SharedMap](https://natanelia.github.io/zerocopy/docs/collections/#maps) here because each product ID has a stock count. If the worker only needs to check which products are available, a [SharedSet](https://natanelia.github.io/zerocopy/docs/collections/#sets) of in-stock IDs is enough.
+
 ```js
 import { Worker } from 'node:worker_threads';
 import { SharedMap } from 'zerocopy';

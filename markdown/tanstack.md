@@ -6,6 +6,8 @@
 
 ## SharedCollection
 
+Use `SharedCollection` when your TanStack data already consists of records with an `id` and you want to patch individual fields with `update(id, changes)`. Use [SharedMap](https://natanelia.github.io/zerocopy/docs/collections/#maps) directly when you supply the key separately and replace values with `set(key, value)`.
+
 Items need a string `id` and JSON-compatible fields. Updates return a new wrapper; keep that return value.
 
 ```ts

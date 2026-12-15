@@ -2,7 +2,9 @@
 
 Use `RecordMap` when many records have the same shape and workers need to look them up by string key. A schema gives each field a fixed offset. A reader can check a status or fetch a nested price without parsing JSON or constructing the other fields.
 
-Import `zerocopy/records` from the [source build](https://natanelia.github.io/zerocopy/docs/builds/). The published 0.2.1 package does not include this entry point. Use [SharedMap](https://natanelia.github.io/zerocopy/docs/collections/) for changing object shapes and [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) for scans over numeric columns.
+Choose [SharedMap with typed JSON](https://natanelia.github.io/zerocopy/docs/collections/#typed-json-objects) if products have different fields or you usually replace whole objects. Choose [ColumnTable](https://natanelia.github.io/zerocopy/docs/columnar/) if you need a total across a fixed set of products, such as the sum of prices for available items.
+
+Import `zerocopy/records` from the [source build](https://natanelia.github.io/zerocopy/docs/builds/). The published 0.2.1 package does not include this entry point.
 
 ## Build and read a snapshot
 
