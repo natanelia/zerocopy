@@ -72,6 +72,7 @@ test('API names lead to the reference and runtime names lead to their starting g
     assert.equal(entries.find(entry => entry.route === route)?.keywords, terms, route);
   }
   for (const [query, target] of Object.entries({
+    'data structure': 'collections/#choose-a-collection', 'ordered vs sorted': 'collections/#choose-a-collection',
     SharedMap: 'collections/#maps', SharedSet: 'collections/#sets', SHAREDlist: 'collections/#lists-stacks-and-queues',
     '.getView()': 'collections/#read-selected-json-fields', 'connectSharedSession()': 'sessions/#automatic-shared-state',
     'Node.js': 'nodejs/', 'SharedArrayBuffer': 'mental-model/', 'COOP COEP': 'getting-started/#set-up-the-browser',

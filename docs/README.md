@@ -11,6 +11,7 @@ Start with the [two-file quickstart](getting-started.md). It shares state with a
 | You need | Guide |
 | --- | --- |
 | Installation and your first worker | [Get started](getting-started.md) |
+| Decide what to use for lookups, ordering, edits or scheduling | [Choose a data structure](api.md#choose-a-collection) |
 | Maps, lists, sets, typed objects, or nesting | [Collection API](api.md) |
 | Look up records with a declared schema | [Record maps](records.md) |
 | Fixed-width numeric and boolean columns | [Column tables](columnar.md) |

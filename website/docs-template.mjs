@@ -63,7 +63,7 @@ function collectionLinks() {
     ${common.map(([id, name, method]) => `<a href="#${id}">
       <strong>${name} ${icon('down', 15)}</strong><code>.${method}</code>
     </a>`).join('')}
-    <a href="#choose-a-collection">All collections ${icon('down', 15)}</a>
+    <a href="#choose-a-collection">Help me choose ${icon('down', 15)}</a>
   </nav>`;
 }
 

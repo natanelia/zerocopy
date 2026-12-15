@@ -20,7 +20,7 @@ const cases = [
   ['docs/api.md', 'json-view', "assert.equal(product.get('stock'), 12); assert(product.equals('name', 'Wireless headphones')); assert.equal(product.has('missing'), false); assert(details instanceof JsonView); assert.equal(details.get('color'), 'black'); assert.equal(rows.getView(0).at(1), 20); assert.equal(editable.stock, 0); assert.equal(Object.isFrozen(editable), false); assert(Object.isFrozen(product.toObject({ freeze: true }).details));"],
   ['docs/api.md', 'ordered-map', "assert.deepEqual([...labels.keys()], ['c', 'a', 'b']);"],
   ['docs/api.md', 'sorted-map', "assert.deepEqual([...reverse.keys()], ['c', 'b', 'a']);"],
-  ['docs/api.md', 'sets', "assert.equal(tags.has('admin'), true); assert.deepEqual([...insertionOrder.values()], ['z', 'a', 'm']); assert.deepEqual([...sorted.values()], ['a', 'm', 'z']);"],
+  ['docs/api.md', 'sets', "assert.equal(selected.has('pen'), true); assert.deepEqual(history.toArray(), ['pen', 'book', 'pen']); assert.deepEqual([...firstSeen.values()], ['pen', 'book']); assert.deepEqual([...byId.values()], ['book', 'pen']);"],
   ['docs/api.md', 'sequences', "assert.equal(list.get(0), 1); assert.equal(stack.peek(), 2); assert.equal(queue.peek(), 'first'); assert.equal(remaining.peek(), 'second');"],
   ['docs/api.md', 'linked-lists', "assert.deepEqual(numbers.toArray(), [0, 1, 2]); assert.deepEqual(letters.toArrayReverse(), ['c', 'b', 'a']);"],
   ['docs/api.md', 'priority-queues', "assert.equal(pending.peek(), 'high'); assert.equal(pending.peekPriority(), 1); assert.equal(largest.peek(), 30);"],

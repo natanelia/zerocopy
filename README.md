@@ -28,7 +28,7 @@ const event = shared.current.events.get(42);
 
 That `.get()` is a synchronous local read—not a task, message, or RPC. This is the API after setup; the [quickstart](docs/getting-started.md) has the complete files.
 
-**[Get started](docs/getting-started.md)** · [Browse the collections](docs/api.md) · [See the benchmarks](docs/benchmarks.md)
+**[Get started](docs/getting-started.md)** · [Choose a data structure](docs/api.md#choose-a-collection) · [Collection API](docs/api.md) · [See the benchmarks](docs/benchmarks.md)
 
 ## More work. Less data movement.
 
