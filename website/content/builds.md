@@ -1,20 +1,24 @@
 # npm and source builds
 
-Use the [npm package](https://www.npmjs.com/package/zerocopy) for the [browser](../../docs/getting-started.md) and [Node.js](nodejs.md) quickstarts. Both starters pin `zerocopy@0.2.1`. The API reference, playground and benchmarks follow the repository build identified in the footer.
+The [browser](../../docs/getting-started.md) and [Node.js](nodejs.md) starters both use [`zerocopy@0.3.0`](https://www.npmjs.com/package/zerocopy/v/0.3.0). Install it in your application with:
 
-## What works in npm 0.2.1?
+```sh
+npm install --save-exact zerocopy@0.3.0
+```
 
-| Task | Published API | Additional options in the source build |
-| --- | --- | --- |
-| Read a JSON record | `map.get(key)` or `list.get(index)` returns a decoded value | [`getView()`](../../docs/api.md#read-selected-json-fields) reads selected fields from the stored bytes |
-| Read records with a fixed shape | Store objects in SharedMap | [RecordMap](../../docs/records.md) uses schema-defined field offsets |
-| Edit a map | `map.set(key, value)` or `map.setMany(entries)` | The same public methods |
-| Edit several list items | Keep the list returned by each `list.set(index, value)` | [`list.setMany(entries)`](../../docs/api.md#lists-stacks-and-queues) applies a batch |
-| Import and export numbers | `list.pushMany(array)` and `new Float64Array(list.toArray())` | Typed-array inputs, `toFloat64Array()` and `copyToFloat64Array()` |
-| Find the bounds of points | [`bboxXY(points)`](points.md) reads the entire list | `bboxXY(points, { start, end })` reads a range |
-| Send a private copy | [`copy: true`](../../docs/worker-sessions.md#memory-and-limits) | `transferCopies: true` can transfer a fresh copy on supported connections |
+## What changed since 0.2.1?
 
-The shared snapshot pattern works with both builds. For example, a worker on npm 0.2.1 can call `products.get(id)?.price` to read a price. The first access can decode the whole record. With the source build, `products.getView(id)?.get('price')` can read the price directly.
+| Task | API in 0.3.0 |
+| --- | --- |
+| Read one field from a JSON object | [`products.getView(id)?.get('price')`](../../docs/api.md#read-selected-json-fields) reads the price without decoding the whole record. |
+| Look up records with a fixed shape | [RecordMap](../../docs/records.md) from `zerocopy/records` locates fields by schema. |
+| Filter and sum columns | [ColumnTable](../../docs/columnar.md) from `zerocopy/columnar` scans numeric and boolean columns. |
+| Edit several list items | [`list.setMany(entries)`](../../docs/api.md#lists-stacks-and-queues) applies a batch and returns the updated list. |
+| Import and export numbers | Pass a typed array to `pushMany()`. Use `toFloat64Array()` or reuse a buffer with `copyToFloat64Array(target)`. |
+| Find bounds for part of a list | [`bboxXY(points, { start, end })`](points.md) reads a range of coordinate pairs. |
+| Send a private copy | In a [copy session](../../docs/worker-sessions.md#memory-and-limits), connect with `transferCopies: true` on endpoints that support transfer lists. |
+
+Rebuild the owner and workers together when you [upgrade from 0.2.1](../../docs/migration.md#upgrade-from-021).
 
 ## Check an installed package
 
@@ -35,8 +39,8 @@ console.log({
 });
 ```
 
-Both checks return `false` in the published 0.2.1 package and `true` in the source build used here.
+Both checks return `true` in 0.3.0 and `false` in 0.2.1.
 
-## Try source features
+## Reproduce the website build
 
-Follow the [source installation steps](../../docs/getting-started.md#install-the-source-package). To reproduce a particular deployment, check out the commit linked in its footer before building. Use the same build for the owner and all workers.
+The playground and live benchmarks use the repository build identified in the footer. Follow the [source installation steps](../../docs/getting-started.md#install-the-source-package). To reproduce a particular deployment, check out the commit linked in its footer before building. Use the same build for the owner and all workers.

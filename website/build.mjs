@@ -7,7 +7,6 @@ import { buildIdentity } from './build-identity.mjs';
 import { pages, projectName, repository, basePath, searchTerms } from './config.mjs';
 import { renderMarkdown, linkedMarkdown, escape } from './render.mjs';
 import { agentDocs } from './discovery.mjs';
-import { guideSource } from './guide-notes.mjs';
 import { indexNowKey } from './ci/discovery.mjs';
 import { comparison } from './comparison-template.mjs';
 import { featureExplorer, featureBenchmark } from './feature-template.mjs';
@@ -117,7 +116,7 @@ writePage('use-cases/', 'Use cases for shared collections', 'Explore how workers
 writePage('docs/', 'Documentation', 'Browse zerocopy guides for Web Workers and Node.js worker threads, from the first shared map to API references, integrations and memory measurements.', docsDirectory(base), undefined, 'JavaScript worker guides and API reference');
 mkdirSync(join(out, 'markdown'));
 for (const page of pages) {
-  const source = guideSource(page, readFileSync(join(root, page.source), 'utf8'));
+  const source = readFileSync(join(root, page.source), 'utf8');
   const rendered = renderMarkdown(source, page.source, routes, base);
   const html = page.slug === 'historical-sharedlist-memory' ? injectMemoryCharts(rendered.html, base) : page.slug === 'memory-comparison' ? injectFeatureMemoryCharts(rendered.html, base) : rendered.html;
   const { toc } = rendered;

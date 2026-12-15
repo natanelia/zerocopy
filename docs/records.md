@@ -4,7 +4,7 @@ Use `RecordMap` when many records have the same shape and workers need to look t
 
 Choose [SharedMap with typed JSON](api.md#typed-json-objects) if products have different fields or you usually replace whole objects. Choose [ColumnTable](columnar.md) if you need a total across a fixed set of products, such as the sum of prices for available items.
 
-Import `zerocopy/records` from the [source build](../website/content/builds.md). The published 0.2.1 package does not include this entry point.
+Install `zerocopy@0.3.0` and import `RecordMap` from `zerocopy/records`.
 
 ## Build and read a snapshot
 

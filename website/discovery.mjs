@@ -14,7 +14,7 @@ export function agentDocs(base, version, sha, guides) {
   const index = [
     '# zerocopy', '', '> ' + summary, '',
     'Install with `npm install zerocopy`. These docs cover [source v' + version + '](' + repository + '/commit/' + sha + ').', '',
-    'The two quickstarts use npm 0.2.1. This source build adds getView(), SharedList.setMany(), typed-array helpers and transferCopies. See the [package comparison](' + base + 'docs/builds/index.md) before using those APIs.', '',
+    'Both quickstarts use `zerocopy@' + version + '`. The [npm package](' + base + 'docs/builds/index.md) includes zerocopy/records, zerocopy/columnar, getView(), SharedList.setMany(), typed-array helpers and transferCopies.', '',
     ...constraints.flatMap(line => [line, '']),
     '## Overview', '',
     '- [Overview and runnable Node.js example](' + base + 'index.md): Two files, one shared inventory and a worker that reads both versions.',
@@ -38,7 +38,7 @@ export function agentDocs(base, version, sha, guides) {
     '# zerocopy', '', summary, '',
     ...constraints.map(line => '- ' + line), '',
     '## Share a map with a Node.js worker', '',
-    'Use Node.js 22.12 or newer. Run `npm install zerocopy@0.2.1` and save both files in one directory.', '',
+    'Use Node.js 22.12 or newer. Run `npm install zerocopy@' + version + '` and save both files in one directory.', '',
     ...Object.entries(nodeFiles).flatMap(([name, source]) => ['### ' + name, '', '```js', source, '```', '']),
     'Run `node main.mjs`. The worker prints `12 8`. The first value comes from the original snapshot, the second from the updated one.', '',
     '## Continue', '',

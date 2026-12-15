@@ -1,6 +1,6 @@
 {
   "name": "zerocopy",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Zero-copy immutable collections for JavaScript and TypeScript using SharedArrayBuffer and WebAssembly. Share maps, lists, and sets across workers.",
   "type": "module",
   "main": "./dist/shared.js",

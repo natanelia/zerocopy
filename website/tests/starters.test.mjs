@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { unzipSync, strFromU8 } from 'fflate';
 import { extractText } from '../../scripts/doc-examples.mjs';
 
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const examples = [
   {
     slug: 'nodejs', runtime: 'node', doc: '../content/nodejs.md',
@@ -38,6 +39,7 @@ for (const { slug, runtime, doc, scripts, files } of examples) {
     assert.equal(manifest.type, 'module');
     assert.equal(manifest.private, true);
     assert.deepEqual(manifest.scripts, scripts);
+    assert.equal(manifest.dependencies.zerocopy, version);
     assert.ok(source.includes('zerocopy@' + manifest.dependencies.zerocopy));
     if (runtime === 'browser') assert.ok(source.includes('vite@' + manifest.devDependencies.vite));
   });
@@ -60,13 +62,15 @@ for (const [slug, expected] of [
   });
 }
 
-test('source-only methods are labeled for both browser and Markdown readers', () => {
-  for (const slug of ['collections', 'sessions', 'memory', 'catalog']) {
+test('published APIs and starter versions agree across HTML and Markdown', () => {
+  for (const path of ['index.md', 'llms.txt', 'docs/builds/index.md', 'docs/builds/index.html']) {
+    const text = readFileSync(new URL('../_site/' + path, import.meta.url), 'utf8');
+    assert.ok(text.includes('zerocopy@' + version), path);
+  }
+  for (const slug of ['collections', 'sessions', 'memory', 'catalog', 'records', 'columnar']) {
     for (const file of ['index.md', 'index.html']) {
       const text = readFileSync(new URL(`../_site/docs/${slug}/${file}`, import.meta.url), 'utf8');
-      assert.match(text, /Package support/);
-      assert.match(text, /\/docs\/builds\//);
-      assert.match(text, /npm 0.2.1/);
+      assert.doesNotMatch(text, /Package support|0\.2\.1|require the source build/, slug);
     }
   }
 });

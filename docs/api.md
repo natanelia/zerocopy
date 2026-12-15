@@ -4,7 +4,7 @@
 
 Import collections from `zerocopy`. Import optional adapters from `zerocopy/redux` or `zerocopy/tanstack`.
 
-For records with a declared shape, see [RecordMap in the source build](records.md). It has its own worker transport and typed field views.
+For records with a declared shape, see [RecordMap](records.md). It has its own worker transport and typed field views.
 
 ## Updates and values
 
@@ -41,8 +41,8 @@ Choose a data structure by the question you ask most often. In a catalog, a **ma
 | Prepend, append, or insert and remove after an index | [SharedLinkedList](#linked-list-interfaces) |
 | Remove from either end, insert before an index or traverse backward | [SharedDoublyLinkedList](#linked-list-interfaces) |
 | Remove values by numeric priority | [SharedPriorityQueue](#priority-queues) |
-| Read selected fields by ID from records with a fixed schema | [RecordMap](records.md) (source build) |
-| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](columnar.md) (source build) |
+| Read selected fields by ID from records with a fixed schema | [RecordMap](records.md) |
+| Filter and sum numeric or boolean columns across a fixed set of rows | [ColumnTable](columnar.md) |
 
 ## Typed JSON objects
 

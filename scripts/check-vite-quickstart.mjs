@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = mkdtempSync(join(tmpdir(), 'zerocopy-vite-starter-'));
 const artifacts = join(root, 'website/artifacts'); mkdirSync(artifacts, { recursive: true });
 const guide = 'docs/getting-started.md';
-const pins = { zerocopy: '0.2.1', vite: '8.3.4' };
+const pins = { zerocopy: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, vite: '8.3.4' };
 const expected = 'Owner current: 10001\nWorker current: 10001\nWorker retained: 10000';
 const files = [
   ['vite.config.mjs', 'starter-vite-config', 'js'], ['index.html', 'starter-html', 'html'],

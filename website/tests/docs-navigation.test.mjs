@@ -96,7 +96,8 @@ test('quickstart keeps existing link targets and puts first success before sourc
     assert.ok(html.includes(`id="${id}"`));
   }
   assert.ok(source.indexOf('## Run it and check the result') < source.indexOf('## Install the source package'));
-  assert.match(source, /zerocopy@0\.2\.1/);
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.ok(source.includes('zerocopy@' + version));
   assert.match(source, /vite@8\.3\.4/);
 });
 

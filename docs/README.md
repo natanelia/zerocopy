@@ -26,7 +26,7 @@ Collections provide data access. Sessions deliver new snapshots. Tasks are an op
 
 ## Understand the guarantees
 
-[Memory and ownership](architecture.md) covers one-writer arenas, retained snapshots, and compaction. [Task consistency](workers.md#consistency) and [cancellation](workers.md#cancellation-timeouts-and-cleanup) explain what remote calls guarantee. Existing users should read [Migration to v0.2](migration.md).
+[Memory and ownership](architecture.md) covers one-writer arenas, retained snapshots, and compaction. [Task consistency](workers.md#consistency) and [cancellation](workers.md#cancellation-timeouts-and-cleanup) explain what remote calls guarantee. Existing users should read [Migration to v0.3](migration.md).
 
 ## Inspect the evidence
 
