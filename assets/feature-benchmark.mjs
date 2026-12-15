@@ -201,7 +201,7 @@ function createResult(count) {
     edits: 100, revisions: [0, 1], unicodeNameFraction: .2, warmups: WARMUPS, samplesPerCase: SAMPLES,
     cold: 'First query on fresh reader instances; no decoding verification pass before it.',
     warm: 'Immediate repeat of the same IDs on those instances, before correctness checks.' };
-  return { schema: 'zerocopy-product-catalog-browser/v4', workload: 'product-catalog', workloadVersion: READ_WORKLOAD_VERSION, status: 'running',
+  return { schema: 'zerocopy-product-catalog-browser/v5', workload: 'product-catalog', workloadVersion: READ_WORKLOAD_VERSION, status: 'running',
     startedAt: new Date().toISOString(), sourceCommit: document.body.dataset.source, buildIdentity, assetVerification,
     dependencies: { immutable: immutableVersion, immer: immerVersion }, environment: browserDetails, config,
     cases: READ_CASES, schedule: SCHEDULE.map(item => ({ track: item.track, caseId: item.definition.id })), ordering: 'For round r, case offset o uses (o + r) modulo schedule length. Samples run sequentially.',

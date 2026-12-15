@@ -4,6 +4,8 @@
 
 Import collections from `zerocopy`. Import optional adapters from `zerocopy/redux` or `zerocopy/tanstack`.
 
+For records with a declared shape, see [RecordMap in the source build](https://natanelia.github.io/zerocopy/docs/records/). It has its own worker transport and typed field views.
+
 ## Updates and values
 
 Updates return a collection rather than editing the receiver. Keep the result of `set`, `add`, `push`, `pop`, `enqueue`, `dequeue`, and removal methods. `pop()` and `dequeue()` return the remaining collection, not the removed value. Read that value first when needed: use `peek()` for stacks and queues, or `get(list.size - 1)` for a list.

@@ -39,6 +39,7 @@
 .feature-timing-controls select { width: 260px; }
 .feature-designs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 22px 0; }
 .feature-design, .feature-timing-fill { --series: var(--blue); }
+.feature-timing-fill[data-kind=records] { --series: #ce4e81; }
 [data-feature-kind=native], .feature-timing-fill[data-kind=native] { --series: var(--purple); }
 [data-feature-kind=immutable], .feature-timing-fill[data-kind=immutable] { --series: var(--teal); }
 [data-feature-kind=immer], .feature-timing-fill[data-kind=immer] { --series: var(--orange); }

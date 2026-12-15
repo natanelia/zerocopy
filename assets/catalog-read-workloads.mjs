@@ -2,10 +2,13 @@ import { KINDS, LABELS, READ_COUNT } from './catalog-core.mjs';
 
 /** Fixed application queries. Changing these semantics requires a new version. */
 export const READ_WORKLOAD_VERSION = 1;
+const readKinds = [...KINDS, 'records'];
+const labels = { ...LABELS, records: 'RecordMap' };
 export const READ_CASES = [
-  ...KINDS.map(kind => ({ id: `full-${kind}-get`, kind, api: 'get', workload: 'full-object-get', freeze: 'deeply-frozen', label: `${LABELS[kind]} · .get()` })),
-  ...KINDS.map(kind => ({ id: `selective-${kind}-get`, kind, api: 'get', workload: 'selective-fields', freeze: 'source-frozen; projection-mutable', label: `${LABELS[kind]} · .get()` })),
+  ...readKinds.map(kind => ({ id: `full-${kind}-get`, kind, api: 'get', workload: 'full-object-get', freeze: 'deeply-frozen', label: `${labels[kind]} · .get()` })),
+  ...readKinds.map(kind => ({ id: `selective-${kind}-get`, kind, api: 'get', workload: 'selective-fields', freeze: 'source-frozen; projection-mutable', label: `${labels[kind]} · .get()` })),
   { id: 'selective-shared-view', kind: 'shared', api: 'getView', workload: 'selective-fields', freeze: 'read-only-view; projection-mutable', label: 'SharedMap · getView()' },
+  { id: 'selective-records-view', kind: 'records', api: 'getView', workload: 'selective-fields', freeze: 'read-only-view; projection-mutable', label: 'RecordMap · getView()' },
   { id: 'materialize-shared-frozen', kind: 'shared', api: 'getView().toObject({ freeze: true })', workload: 'view-to-object-frozen', freeze: 'deeply-frozen', label: 'SharedMap · toObject({ freeze: true })' },
   { id: 'materialize-shared-mutable', kind: 'shared', api: 'getView().toObject()', workload: 'view-to-object-mutable', freeze: 'mutable-detached', label: 'SharedMap · toObject() · mutable' },
 ].map(definition => Object.freeze({ ...definition, collectionType: 'map', valueType: 'object', version: READ_WORKLOAD_VERSION }));

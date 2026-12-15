@@ -2,7 +2,7 @@
 
 > zerocopy is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.
 
-Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/6501dbf7131e5613a4258eae7b6c4606e9c50f39).
+Install with `npm install zerocopy`. These docs cover [source v0.2.1](https://github.com/natanelia/zerocopy/commit/815b7a7b9671426c6de6ad228aaf95fc4e8e383d).
 
 The two quickstarts use npm 0.2.1. This source build adds getView(), SharedList.setMany(), typed-array helpers and transferCopies. See the [package comparison](https://natanelia.github.io/zerocopy/docs/builds/index.md) before using those APIs.
 
@@ -27,6 +27,7 @@ Browser shared mode requires cross-origin isolation. Bun copies by default. Brow
 
 - [Collections API](https://natanelia.github.io/zerocopy/docs/collections/index.md): zerocopy API reference for shared immutable maps, lists, sets, typed JSON, and nested collections in JavaScript and TypeScript.
 - [Search shared text](https://natanelia.github.io/zerocopy/docs/text-search/index.md): Match UTF-8 text locally without decoding every row. Exact literal search and stable snapshots.
+- [Record maps](https://natanelia.github.io/zerocopy/docs/records/index.md): Declare a schema, read selected fields and publish immutable RecordMap snapshots to workers with zerocopy/records.
 - [Column tables](https://natanelia.github.io/zerocopy/docs/columnar/index.md): Scan the columns you need, edit rows and share snapshots with workers using zerocopy/columnar in the source build.
 - [Numeric ranges](https://natanelia.github.io/zerocopy/docs/numeric/index.md): Count numbers inside an inclusive range without making a temporary array or decoding every value in JavaScript.
 - [Coordinates & bounds](https://natanelia.github.io/zerocopy/docs/points/index.md): Find the bounds of a set of points and count how many lie in a viewport. See what changes when you move a point.
