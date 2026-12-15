@@ -96,7 +96,7 @@ async function assertTimings(page, phase) {
   }
 }
 const browserNames = process.env.FEATURE_BROWSERS?.split(',') || ['chromium', 'webkit'];
-// Each engine now runs 162 fresh-worker samples plus the retained catalog/lifecycle checks.
+// Each engine now runs 189 fresh-worker samples plus the retained catalog/lifecycle checks.
 const gateTimeoutMs = browserNames.length * 300000;
 const deadline = setTimeout(() => { console.error(`Feature browser gate exceeded ${gateTimeoutMs / 1000} seconds`); process.exit(1); }, gateTimeoutMs); deadline.unref();
 try {
@@ -242,10 +242,10 @@ try {
       // Preserve the run even if a later presentation assertion fails.
       writeFileSync(`${artifacts}/feature-benchmark-${name}.json`, JSON.stringify(suite, null, 2));
       const raw = suite.legacy;
-      assert.equal(suite.schema, 'zerocopy-product-catalog-browser/v4');
+      assert.equal(suite.schema, 'zerocopy-product-catalog-browser/v5');
       assert.equal(suite.status, 'complete');
-      assert.equal(suite.raw.length, 99); assert.equal(suite.raw.filter(item => !item.warmup).length, 77);
-      assert.equal(suite.execution.length, 162); assert.equal(suite.failures.length, 0);
+      assert.equal(suite.raw.length, READ_CASES.length * 9); assert.equal(suite.raw.filter(item => !item.warmup).length, READ_CASES.length * 7);
+      assert.equal(suite.execution.length, (READ_CASES.length + caseIds.length) * 9); assert.equal(suite.failures.length, 0);
       assert.equal(suite.buildIdentity.sourceCommit, meta.sourceCommit);
       assert.equal(suite.assetVerification.verified, true);
       assert.deepEqual(suite.assetVerification.libraryFilesSHA256, meta.libraryFilesSHA256);
@@ -261,6 +261,10 @@ try {
           assert.equal(suite.summary[item.id][phase].median, sorted[3], `${item.id}/${phase}: reproduce median from raw data`);
         }
         for (const sample of samples) {
+          if (item.kind === 'records') {
+            assert.equal(sample.publication.initial.totalRecords, 0);
+            assert.equal(sample.publication.edit.totalRecords, 0);
+          }
           assert.equal(sample.api, item.api); assert.equal(sample.freeze, item.freeze);
           assert.equal(sample.constructionToFirstAnswerMs, sample.constructionMs + sample.publicationMs + sample.firstRoundTripMs);
           for (const [query, phase] of [['first', 'firstQueryMs'], ['repeat', 'repeatQueryMs'], ['updated', 'updatedQueryMs'], ['retained', 'retainedQueryMs']]) {
@@ -426,7 +430,7 @@ try {
         await staticPage.locator('#feature-stop').click(); await staticPage.locator('#feature-load:not([disabled])').waitFor();
         assert.deepEqual(errors, []); await staticContext.close();
       } finally { staticServer.closeAllConnections(); await new Promise(resolve => staticServer.close(resolve)); }
-      console.log(`Passed ${name}: real product-catalog workers at 1k/100k, sparse edits/history, Stop/restart/navigation, 162 benchmark records across explicit read workloads and both legacy copy modes, headerless workers, no-JS charts and mobile layout at ${meta.base}`);
+      console.log(`Passed ${name}: real product-catalog workers at 1k/100k, sparse edits/history, Stop/restart/navigation, 189 benchmark records across explicit read workloads and both legacy copy modes, headerless workers, no-JS charts and mobile layout at ${meta.base}`);
     } catch (error) {
       engineFailure = error;
       // Write the original failure before any browser-dependent diagnostics.

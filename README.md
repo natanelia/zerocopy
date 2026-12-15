@@ -86,6 +86,7 @@ The [collection API](docs/api.md) includes maps, sets, lists, stacks, queues, or
 | --- | --- |
 | Read shared state on the main thread and in a worker | [Two-file quickstart](docs/getting-started.md) |
 | Receive updates or connect a Redux store | [State sessions](docs/worker-sessions.md) · [Redux](docs/redux.md) |
+| Read selected fields from records with a fixed schema | [RecordMap in the source build](docs/records.md) |
 | Keep an existing RPC or message protocol | [Manual snapshot transport](docs/worker-sharing.md) |
 | Run whole calculations in workers or a pool | [Optional typed tasks](docs/workers.md) |
 

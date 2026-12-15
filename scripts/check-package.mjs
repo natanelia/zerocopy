@@ -78,10 +78,47 @@ if (parentPort) {
 }`);
   run(process.execPath, ['columnar.mjs']);
 
+  writeFileSync(join(temporary, 'records.mjs'), `import assert from 'node:assert/strict';
+import { Worker, workerData, parentPort } from 'node:worker_threads';
+import { once } from 'node:events';
+import { RecordMap } from 'zerocopy/records';
+if (parentPort) {
+  const held = RecordMap.fromWorkerData(workerData);
+  parentPort.once('message', data => {
+    assert.ok(data.layers.every(layer => layer instanceof SharedArrayBuffer));
+    const next = RecordMap.fromWorkerData(data);
+    parentPort.postMessage([held.get('1'), next.getView('1').get('n'), next.has('2'), next.size]);
+  });
+} else {
+  const before = RecordMap.from({ n: 'uint32' }, Array.from({ length: 20 }, (_, n) => [String(n), { n }]));
+  const worker = new Worker(new URL(import.meta.url), { workerData: before.toWorkerData() });
+  try {
+    const reply = once(worker, 'message');
+    worker.postMessage(before.set('1', { n: 44 }).delete('2').toWorkerData());
+    assert.deepEqual(await reply, [[{ n: 1 }, 44, false, 19]]);
+  } finally { await worker.terminate(); }
+}`);
+  run(process.execPath, ['records.mjs']);
+
   const consumer = join(temporary, 'consumer.ts');
   writeFileSync(consumer, imports.map((name, index) => `import * as entry${index} from ${JSON.stringify(name)}; void entry${index};`).join('\n') + `
 import { SharedList } from 'zerocopy';
 import { ColumnTable, openPublisher, openReader } from 'zerocopy/columnar';
+import { RecordMap } from 'zerocopy/records';
+const rows = RecordMap.from({ coords: ['float64'], child: { active: 'boolean' }, note: ['nullable', 'string'] },
+  [['x', { coords: [1], child: { active: true }, note: null }]]);
+const record = RecordMap.fromWorkerData(rows.toWorkerData()).getView('x');
+const x: number | undefined = record?.get('coords').at(0);
+const active: boolean | undefined = record?.get('child').get('active');
+const note: string | null | undefined = rows.get('x')?.note;
+// @ts-expect-error A view only exposes declared fields.
+record?.get('other');
+// @ts-expect-error Nested fields are checked.
+rows.set('x', { coords: [], child: { active: 1 }, note: null });
+// @ts-expect-error Array results are read-only.
+rows.get('x')?.coords.push(3);
+// @ts-expect-error Expected a string or null.
+record?.equals('note', 2);
 const list: SharedList<'number'> = new SharedList('number');
 const value: number | undefined = list.get(0);
 const table = ColumnTable.fromColumns({ id: 'uint32', live: 'boolean' }, { id: [1], live: Uint8Array.of(1) });

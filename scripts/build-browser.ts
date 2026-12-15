@@ -17,7 +17,7 @@ rmSync('dist', { recursive: true, force: true });
 const result = await Bun.build({
   // Keep public function and class names intact for callers and stack traces.
   minify: { whitespace: true, syntax: true },
-  entrypoints: ['shared.ts', 'tanstack-db-collection.ts', 'redux.ts', 'worker.ts', 'state.ts', 'numeric.ts', 'columnar.ts', 'geometry.ts'], naming: '[name].js', target: 'browser', format: 'esm', splitting: true,
+  entrypoints: ['shared.ts', 'tanstack-db-collection.ts', 'redux.ts', 'worker.ts', 'state.ts', 'numeric.ts', 'columnar.ts', 'records.ts', 'geometry.ts'], naming: '[name].js', target: 'browser', format: 'esm', splitting: true,
   plugins: [{ name: 'embedded-wasm', setup(build) {
     build.onLoad({ filter: /[\\/]wasm-utils\.ts$/ }, () => embedded('loadWasm()', base64('persistent-core')));
     build.onLoad({ filter: /[\\/]numeric-wasm\.ts$/ }, () => embedded('loadNumericWasm(simd)', `simd ? ${base64('numeric-kernels-simd')} : ${base64('numeric-kernels')}`));

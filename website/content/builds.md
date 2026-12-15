@@ -7,6 +7,7 @@ Use the [npm package](https://www.npmjs.com/package/zerocopy) for the [browser](
 | Task | Published API | Additional options in the source build |
 | --- | --- | --- |
 | Read a JSON record | `map.get(key)` or `list.get(index)` returns a decoded value | [`getView()`](../../docs/api.md#read-selected-json-fields) reads selected fields from the stored bytes |
+| Read records with a fixed shape | Store objects in SharedMap | [RecordMap](../../docs/records.md) uses schema-defined field offsets |
 | Edit a map | `map.set(key, value)` or `map.setMany(entries)` | The same public methods |
 | Edit several list items | Keep the list returned by each `list.set(index, value)` | [`list.setMany(entries)`](../../docs/api.md#lists-stacks-and-queues) applies a batch |
 | Import and export numbers | `list.pushMany(array)` and `new Float64Array(list.toArray())` | Typed-array inputs, `toFloat64Array()` and `copyToFloat64Array()` |

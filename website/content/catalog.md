@@ -82,6 +82,8 @@ SharedMap uses generic object `setMany` for initial construction and replacement
 
 > **Package support** The selective `getView()` and `toObject()` cases use the [source build](builds.md). With npm 0.2.1, use `get()` to read object values.
 
+The read benchmark also runs [RecordMap](../../docs/records.md) from the source build. It uses the same products and IDs with an explicit schema. A worker can read selected fields directly from the packed rows. SharedMap keeps its general object encoding. Both pay for full decoding and freezing on a cold `.get()`.
+
 The browser benchmark starts fresh owner and reader workers for every sample and API. Its primary charts distinguish full-object `.get()`, the immediate cached repeat, and an identical selective projection using either `.get()` or `getView()`. The selective query returns ID, name, price and revision for available books; it never computes a full-record fingerprint. Explicit mutable and frozen `toObject()` materialization appears separately.
 
 Local read times include output capture and exclude messaging. Both readers run in parallel; the chart uses the slower local duration and exports both. Construction through first answer adds construction, publication and the first complete worker round-trip **within each sample**, then computes the median. It excludes input generation and separately reported worker/module startup. Correctness checks inspect captured first and repeat answers only after both timings, then verify current and retained revisions after 100 edits.

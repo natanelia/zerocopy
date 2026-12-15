@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
+import { READ_CASES } from '../assets/catalog-read-workloads.mjs';
 import { createPreview } from '../serve.mjs';
 
 const build = JSON.parse(readFileSync(new URL('../_site/build.json', import.meta.url)));
@@ -48,7 +49,7 @@ try {
       }
       const catalog = await run(browser, engine.name(), 'investigation-benchmark', '#feature-run', '#feature-benchmark-status', '#feature-export');
       assert.equal(catalog.status, 'complete');
-      assert.equal(catalog.raw.length, 99);
+      assert.equal(catalog.raw.length, READ_CASES.length * 9);
       for (const row of catalog.raw) {
         assert.equal(row.status, 'passed');
         for (const phase of ['first', 'repeat', 'updated', 'retained']) {
