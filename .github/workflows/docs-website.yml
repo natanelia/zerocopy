@@ -58,7 +58,7 @@ jobs:
         if: github.event_name == 'pull_request'
         id: pages-host
         env:
-          SITE_BASE: ${{ format('/{0}/', github.event.repository.name) }}
+          SITE_BASE: /heaplark/
           SITE_ORIGIN: https://natanelia.github.io
           BROWSER_ARTIFACTS_DIR: website/artifacts/hosting-pages
         run: |
@@ -67,6 +67,15 @@ jobs:
           cp website/_site/build.json "$BROWSER_ARTIFACTS_DIR/build.json"
           node --test website/tests/*.test.mjs
           node website/tests/isolation-browser.mjs --hosting-only
+          node website/ci/legacy-pages.mjs "$RUNNER_TEMP/owner-pages"
+      - name: Retain the separate owner-site redirects for cutover
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: owner-pages-${{ github.sha }}
+          path: ${{ runner.temp }}/owner-pages/
+          retention-days: 7
+          if-no-files-found: error
       - name: Build and fully check the deployment target
         # Run expensive behavior checks once. Build this target last so the
         # publishable directory contains exactly the site those checks exercised.
@@ -120,7 +129,7 @@ jobs:
       always() && !cancelled() &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
         (needs.build.result == 'success' || github.event.action == 'closed')) ||
-       (github.ref == 'refs/heads/main' && vars.DOCS_PAGES != 'false' && needs.build.result == 'success'))
+       (github.repository == 'natanelia/heaplark' && github.ref == 'refs/heads/main' && vars.DOCS_PAGES != 'false' && needs.build.result == 'success'))
     needs: build
     permissions:
       contents: write

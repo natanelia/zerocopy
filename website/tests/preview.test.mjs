@@ -151,6 +151,10 @@ function canPublish(github, result, cancelled = false) {
     github, needs: { build: { result } }, cancelled: () => cancelled,
   });
 }
+test('production cannot replace the old project site before the repository rename', () => {
+  assert.equal(canPublish({ ...siteEvent(push), repository: 'natanelia/zerocopy' }, 'success'), false);
+});
+
 const hostingScenarios = [
   ['main push', siteEvent(push), ['/', '/heaplark/'], false, true],
   ['manual main build', siteEvent({ ...push, event_name: 'workflow_dispatch' }), ['/', '/heaplark/'], false, true],

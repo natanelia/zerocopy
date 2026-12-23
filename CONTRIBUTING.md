@@ -114,9 +114,13 @@ The package name is `heaplark`. Use Bun 1.4.2 for release builds and Node.js 22 
 
 The consumer check installs the tarball in a temporary application outside the repository. It checks all public Node and Bun entry points, retained immutable snapshots, the real Node worker proof, and TypeScript imports. It also rejects development files and missing exported declarations.
 
-Successful `main` CI runs retain an `npm-package-<commit>` artifact after the builds, type checks, tests, and consumer checks pass. A release can publish that exact archive with `npm publish /path/to/heaplark-<version>.tgz --access public`. Archive publication does not rerun source lifecycle scripts: use only the artifact from a successful CI run for the intended source commit, never an unvalidated archive. This is an alternative when the local test runner cannot complete.
+Successful `main` and same-repository pull request CI runs retain an `npm-package-<commit>` artifact after the builds, type checks, tests, and consumer checks pass. A release can publish that exact archive with `npm publish /path/to/heaplark-<version>.tgz --access public`. Archive publication does not rerun source lifecycle scripts: use only the artifact from a successful CI run for the intended source commit, never an unvalidated archive. This is an alternative when the local test runner cannot complete.
 
-For the first release, authenticate with `npm login`, verify the intended account with `npm whoami`, and publish the validated current version with `npm publish --access public`. Complete npm's account verification and two-factor authentication if requested. A registry 404 does not guarantee that npm will allow a particular package name.
+For the first HeapLark release, use the reviewed candidate archive from the green migration PR. Confirm the PR head and base still match the tested run. Check the archive SHA-512 against the consumer check log. Keep `zerocopy` releases and the existing `v0.3.0` tag unchanged. Verify `npm whoami` reports `natanelia` and recheck the package name before publishing.
+
+To stage the candidate before renaming the repository, use Node 22.14+ and npm 11.15+ with 2FA enabled. Run `npm stage publish ./heaplark-0.3.0.tgz --access public`. [Staging a new package](https://docs.npmjs.com/staged-publishing/) immediately creates a public placeholder. Approve the reviewed version in npm's Staged Packages tab at cutover. Check the registry install before merging. Keep the old Pages redirects from the separate `owner-pages` artifact outside the project site.
+
+For direct first publication from a validated source checkout, authenticate with `npm login`, verify the intended account with `npm whoami`, and publish the validated current version with `npm publish --access public`. Complete npm's account verification and two-factor authentication if requested. A registry 404 does not guarantee that npm will allow a particular package name.
 
 After the package exists, configure its npm **Trusted Publisher** for GitHub Actions:
 
@@ -124,6 +128,8 @@ After the package exists, configure its npm **Trusted Publisher** for GitHub Act
 - Repository: `heaplark`
 - Workflow filename: `npm-publish.yml`
 - Environment: leave blank; the workflow does not declare an environment.
+
+Enable the direct `npm publish` action for this workflow when setting up [trusted publishing](https://docs.npmjs.com/trusted-publishers/). Configure it when the next release is ready so the first trusted publish can complete within the two-day validation window.
 
 The **Publish npm package** workflow uses Node.js 24 with npm's OIDC support and publishes provenance without a stored `NPM_TOKEN`. Future releases use a new `package.json` version and a matching `v<version>` tag. Tag creation and pushing are separate release actions. Manual dispatch on `main` is also available. Tags that do not match the package version fail. Already-published versions fail visibly; publishing is no longer attempted on every `main` push, and errors are not suppressed.
 

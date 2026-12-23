@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -140,6 +140,12 @@ table.aggregate([{ column: 'live', min: 0, max: 1 }], 'id');
   assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
     getCanonicalFileName: file => file, getCurrentDirectory: () => temporary, getNewLine: () => '\n',
   }));
+  if (process.env.CHECKED_PACKAGE_DIR) {
+    const output = process.env.CHECKED_PACKAGE_DIR;
+    mkdirSync(output, { recursive: true });
+    copyFileSync(join(temporary, archive.filename), join(output, archive.filename));
+    console.log(`Checked archive integrity: ${archive.integrity}`);
+  }
   console.log(`Package ${archive.name}@${archive.version}: ${paths.size} files, ${archive.size} bytes. Node/Bun exports, immutable snapshots, Node worker sharing, and TypeScript consumer passed.`);
 } finally {
   rmSync(temporary, { recursive: true, force: true });

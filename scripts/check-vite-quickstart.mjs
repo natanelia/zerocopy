@@ -104,6 +104,15 @@ async function checkBrowsers(phase) {
 }
 
 try {
+  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') {
+    result.stage = 'verify npm publisher before installing the production starter';
+    const metadata = JSON.parse(execFileSync('npm', [
+      'view', 'heaplark@' + pins.heaplark, '--json', '--registry=https://registry.npmjs.org/',
+    ], { encoding: 'utf8', timeout: 30000 }));
+    assert.ok(metadata.maintainers.some(person => (typeof person === 'string' ? person.split(' ')[0] : person.name) === 'natanelia'),
+      'The npm package must be maintained by natanelia');
+    assert.equal(metadata.repository.url, 'git+https://github.com/natanelia/heaplark.git');
+  }
   result.stage = 'materialize documented files';
   const markdown = readFileSync(join(root, guide), 'utf8');
   for (const [name, version] of Object.entries(pins)) assert.ok(markdown.includes(`${name}@${version}`), `Guide pin differs: ${name}`);
