@@ -1,6 +1,6 @@
-import { SharedMap, SharedList } from 'zerocopy';
-import { createState, type StateOf } from 'zerocopy/state';
-import { defineTasks, spawn, connect, pool, serve, local } from 'zerocopy/worker';
+import { SharedMap, SharedList } from 'heaplark';
+import { createState, type StateOf } from 'heaplark/state';
+import { defineTasks, spawn, connect, pool, serve, local } from 'heaplark/worker';
 const state = createState({ map: new SharedMap('number'), list: new SharedList('string') });
 type Model = StateOf<typeof state>;
 const tasks = defineTasks<Model>()({

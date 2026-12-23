@@ -46,7 +46,7 @@ test('median keeps all samples and handles even counts without mutating data',()
   const samples=[5,1,9,3];assert.equal(median(samples),4);assert.deepEqual(samples,[5,1,9,3]);assert.equal(median([9,1,3]),3);assert.throws(()=>median([]));
 });
 test('all four real-worker paths, old snapshots, publication and lifecycle checks pass',{timeout:60000},()=>{
-  const out=mkdtempSync(join(tmpdir(),'zerocopy-memory-smoke-'));
+  const out=mkdtempSync(join(tmpdir(),'heaplark-memory-smoke-'));
   try {
     const run=spawnSync(process.execPath,[fileURLToPath(new URL('./investigation-memory.mjs',import.meta.url))],{encoding:'utf8',timeout:55000,maxBuffer:1024*1024,env:{...process.env,MEMORY_ENTRIES:'1000',MEMORY_TRIALS:'1',MEMORY_READERS:'2',MEMORY_FIXTURES:'unicode',MEMORY_OUT:out}});
     assert.equal(run.status,0,run.stderr+'\n'+run.stdout);

@@ -1,8 +1,8 @@
-# Where zerocopy fits
+# Where heaplark fits
 
 [Get started](getting-started.md) · [Collections](api.md) · [Memory and ownership](architecture.md)
 
-Zerocopy is a shared-collection library, not a log engine, editor framework, or database. The product catalog is one working demonstration of a general access pattern: **large data, several readers, and versions that must remain stable**.
+HeapLark is a shared-collection library, not a log engine, editor framework, or database. The product catalog is one working demonstration of a general access pattern: **large data, several readers, and versions that must remain stable**.
 
 ## Start with the problem, not the demo
 
@@ -20,7 +20,7 @@ These are design patterns, not customer testimonials, measured production case s
 
 ## The strongest fit
 
-Consider zerocopy when the input is large enough that copying it to several workers is a meaningful cost. Those workers should need local access to the same collections, not just a small answer from one central service.
+Consider heaplark when the input is large enough that copying it to several workers is a meaningful cost. Those workers should need local access to the same collections, not just a small answer from one central service.
 
 Stable versions add value when inputs change during background work. Capture a collection record for one calculation and keep it until that calculation finishes. Use a result revision check before applying output to a newer UI state.
 
@@ -36,10 +36,10 @@ One thread allocates in each arena. Several readers can work independently. This
 | A binary buffer has one owner at a time | Transfer the buffer rather than creating a shared collection model. |
 | SQL scans, joins, and column analytics | A database or query engine designed for those operations. |
 | Persistence, recovery, or offline storage | A storage layer. Shared memory alone is not persistence. |
-| Concurrent user editing or conflict resolution | A collaboration protocol or CRDT. Zerocopy does not merge edits. |
+| Concurrent user editing or conflict resolution | A collaboration protocol or CRDT. HeapLark does not merge edits. |
 | Audio samples, video frames, tensors, or GPU data | Their native buffer/compute APIs. General collections are not automatically the best representation. |
 
-A product catalog can also work well with one data-owning worker or native Maps with incremental replicas. The live example explains shared access; the benchmark compares alternatives instead of claiming this application can only work with zerocopy.
+A product catalog can also work well with one data-owning worker or native Maps with incremental replicas. The live example explains shared access; the benchmark compares alternatives instead of claiming this application can only work with heaplark.
 
 ## Explore the implementations
 

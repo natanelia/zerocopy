@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Worker sharing](worker-sharing.md) · [Memory](architecture.md)
 
-Import collections from `zerocopy`. Import optional adapters from `zerocopy/redux` or `zerocopy/tanstack`.
+Import collections from `heaplark`. Import optional adapters from `heaplark/redux` or `heaplark/tanstack`.
 
 For records with a declared shape, see [RecordMap](records.md). It has its own worker transport and typed field views.
 
@@ -50,7 +50,7 @@ Use `json<T>()` to retain an application's object shape through collection reads
 
 <!-- example: typed-json -->
 ```ts
-import { SharedMap, SharedList, json, list, getWorkerData, initWorker } from 'zerocopy';
+import { SharedMap, SharedList, json, list, getWorkerData, initWorker } from 'heaplark';
 
 interface Product {
   id: string;
@@ -100,7 +100,7 @@ This feature keeps JSON byte storage. Writes serialize the value; a `get()` cach
 
 <!-- example: json-view -->
 ```ts
-import { SharedMap, SharedList, JsonView } from 'zerocopy';
+import { SharedMap, SharedList, JsonView } from 'heaplark';
 
 const products = new SharedMap('object').set('headphones', {
   name: 'Wireless headphones', stock: 12,
@@ -157,7 +157,7 @@ All three provide `set(key, value)`, `get(key)`, `has(key)`, `delete(key)`, `ent
 
 <!-- example: ordered-map -->
 ```ts
-import { SharedOrderedMap } from 'zerocopy';
+import { SharedOrderedMap } from 'heaplark';
 
 const labels = new SharedOrderedMap('string')
   .set('c', 'C')
@@ -173,7 +173,7 @@ A comparator receives string keys and returns a negative number, zero, or a posi
 
 <!-- example: sorted-map -->
 ```ts
-import { SharedSortedMap } from 'zerocopy';
+import { SharedSortedMap } from 'heaplark';
 
 const reverse = new SharedSortedMap('string', (a, b) => b.localeCompare(a))
   .set('a', 'A')
@@ -199,7 +199,7 @@ Set type parameters are value types such as `string` or `number`, not the value-
 
 <!-- example: sets -->
 ```ts
-import { SharedList, SharedSet, SharedOrderedSet, SharedSortedSet } from 'zerocopy';
+import { SharedList, SharedSet, SharedOrderedSet, SharedSortedSet } from 'heaplark';
 
 const history = new SharedList('string').pushMany(['pen', 'book', 'pen']);
 const selected = new SharedSet<string>().add('pen');
@@ -233,7 +233,7 @@ Construct these with a value type, for example `new SharedList('number')`. List 
 
 <!-- example: sequences -->
 ```ts
-import { SharedList, SharedStack, SharedQueue } from 'zerocopy';
+import { SharedList, SharedStack, SharedQueue } from 'heaplark';
 
 const list = new SharedList('number').push(1).push(2).push(3);
 const stack = new SharedStack('number').push(1).push(2);
@@ -265,7 +265,7 @@ indexes, as `set` does. An empty batch or one with no valid indexes returns the
 original list. A valid edit on an attached read-only list throws.
 
 ```ts
-import { SharedList } from 'zerocopy';
+import { SharedList } from 'heaplark';
 
 const original = new SharedList('number').pushMany([10, 20, 30]);
 const edited = original.setMany([[0, 11], [2, 31], [0, 12]]);
@@ -305,7 +305,7 @@ Both constructors take a value type. Both provide `prepend(value)`, `append(valu
 
 <!-- example: linked-lists -->
 ```ts
-import { SharedLinkedList, SharedDoublyLinkedList } from 'zerocopy';
+import { SharedLinkedList, SharedDoublyLinkedList } from 'heaplark';
 
 const numbers = new SharedLinkedList('number').append(1).prepend(0).append(2);
 const letters = new SharedDoublyLinkedList('string')
@@ -325,7 +325,7 @@ Methods are `enqueue(value, priority)`, `dequeue()`, `peek()`, and `peekPriority
 
 <!-- example: priority-queues -->
 ```ts
-import { SharedPriorityQueue } from 'zerocopy';
+import { SharedPriorityQueue } from 'heaplark';
 
 const pending = new SharedPriorityQueue('string')
   .enqueue('low', 3)
@@ -348,7 +348,7 @@ Value-bearing collections accept a type string of the form `'StructureName<inner
 
 <!-- example: nested-collections -->
 ```ts
-import { SharedMap, SharedSet, SharedList, SharedStack, SharedQueue } from 'zerocopy';
+import { SharedMap, SharedSet, SharedList, SharedStack, SharedQueue } from 'heaplark';
 
 const tags = new SharedSet<string>().add('admin').add('active');
 const users = new SharedMap<'SharedSet<string>'>('SharedSet<string>')

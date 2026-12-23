@@ -1,17 +1,19 @@
-# zerocopy: Zero-copy immutable collections for JavaScript and TypeScript
+# HeapLark: Zero-copy immutable collections for JavaScript and TypeScript
+
+Previously **ZeroCopy**. See the [package migration guide](docs/migration.md) for existing applications.
 
 ## Share your data. Not copies.
 
-**[natanelia/zerocopy](https://github.com/natanelia/zerocopy) provides shared, immutable collections for JavaScript and TypeScript.** Let your UI and workers read the same collection storage, without cloning the dataset for each worker.
+**[natanelia/heaplark](https://github.com/natanelia/heaplark) provides shared, immutable collections for JavaScript and TypeScript.** Let your UI and workers read the same collection storage, without cloning the dataset for each worker.
 
-zerocopy uses SharedArrayBuffer and WebAssembly to share persistent maps, lists, and sets across Web Workers and Node.js worker threads. Each thread reads locally; updates create immutable snapshots.
+HeapLark uses SharedArrayBuffer and WebAssembly to share persistent maps, lists, and sets across Web Workers and Node.js worker threads. Each thread reads locally; updates create immutable snapshots.
 
-**[Documentation website](https://natanelia.github.io/zerocopy/)** · [Online quickstart](https://natanelia.github.io/zerocopy/docs/getting-started/) · [Live comparison](https://natanelia.github.io/zerocopy/compare/)
+**[Documentation website](https://natanelia.github.io/heaplark/)** · [Online quickstart](https://natanelia.github.io/heaplark/docs/getting-started/) · [Live comparison](https://natanelia.github.io/heaplark/compare/)
 
-Install the [npm package](https://www.npmjs.com/package/zerocopy):
+Install the [npm package](https://www.npmjs.com/package/heaplark):
 
 ```sh
-npm install zerocopy
+npm install heaplark
 ```
 
 Connect a worker. Read locally. Keep working.
@@ -32,7 +34,7 @@ That `.get()` is a synchronous local read—not a task, message, or RPC. This is
 
 ## More work. Less data movement.
 
-Moving a calculation to a worker should not require sending another full copy of your dataset. With zerocopy, workers read shared collection storage through familiar maps, lists, and sets.
+Moving a calculation to a worker should not require sending another full copy of your dataset. With heaplark, workers read shared collection storage through familiar maps, lists, and sets.
 
 **Share the data, not a request for every value.** Connect your workers once. Read as often as needed on each thread. Sessions publish new snapshots when the owner updates its state.
 
@@ -67,7 +69,7 @@ A collection works on its own. No state holder or task system is required.
 
 <!-- example: map-snapshots -->
 ```ts
-import { SharedList } from 'zerocopy';
+import { SharedList } from 'heaplark';
 
 const before = new SharedList('string').push('Request completed');
 const after = before.push('Upstream timeout');
@@ -93,7 +95,7 @@ The [collection API](docs/api.md) includes maps, sets, lists, stacks, queues, or
 
 <a id="read-shared-state-directly"></a>
 <a id="build-from-source"></a>
-**Ready to try it?** [Install zerocopy and connect your first worker](docs/getting-started.md). Browser setup and cleanup are included. If you’re upgrading from 0.2.1, see the [migration guide](docs/migration.md).
+**Ready to try it?** [Install heaplark and connect your first worker](docs/getting-started.md). Browser setup and cleanup are included. If you’re upgrading from 0.2.1, see the [migration guide](docs/migration.md).
 
 <a id="run-a-typed-task"></a>
 Tasks are an optional execution layer. Use them for catalog filtering or a background calculation—not to wrap each `.get()`. The [task guide](docs/workers.md) covers existing workers, independent workers, pools, MessagePorts, SharedWorker connections, and Node.js.
@@ -116,7 +118,7 @@ Browser use requires **cross-origin isolation**. There is **one writer per arena
 
 Shared backing storage does not mean zero allocation. Requested strings and materialized JSON still need decoding; object maps and lists also offer [`getView()`](docs/api.md#read-selected-json-fields) to read selected fields directly from the stored UTF-8 bytes. Storage is append-only; long-lived applications need a [compaction strategy](docs/architecture.md#compact-at-an-application-boundary). Bun defaults to copy transport, and browser SharedWorker connections need [explicit copy mode](docs/workers.md#connect-a-sharedworker).
 
-For small data that stays on one thread, use a native `Map` or array. Reach for zerocopy when sharing large, versioned data is the problem you need to solve.
+For small data that stays on one thread, use a native `Map` or array. Reach for heaplark when sharing large, versioned data is the problem you need to solve.
 
 ---
 

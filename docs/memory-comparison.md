@@ -9,7 +9,7 @@ These are **recorded Node.js worker measurements**, not live measurements of you
 100,000 initial events. One data owner and two reader workers for Shared, Immutable.js and Native replicas. The one-owner control uses one native data owner with no reader replicas. All paths also have a small controller thread. Values are **MiB**, where 1 MiB = 1,048,576 bytes. Lower is better.
 
 <!-- memory-chart:retained -->
-![Retained data memory for 100,000 unique messages: zerocopy 9.10 MiB, Immutable.js 44.46, native replicas 33.36, one native owner 14.04. Node.js, not browser memory.](assets/memory-retained.svg)
+![Retained data memory for 100,000 unique messages: heaplark 9.10 MiB, Immutable.js 44.46, native replicas 33.36, one native owner 14.04. Node.js, not browser memory.](assets/memory-retained.svg)
 <!-- /memory-chart -->
 
 The table shows memory after two identical `request` search/summary operations. `vs Imm` means Immutable.js / Shared, and `vs Native` means native replicas / Shared. These are memory ratios, not speed ratios.
@@ -58,7 +58,7 @@ Unique-message fixture, 100,000 events, after queries. All values are MiB. Zero 
 | 4 | 9.41 | 71.12 | 54.28 |
 
 <!-- memory-chart:readers -->
-![Retained data memory at 0, 2 and 4 readers: zerocopy 8.90, 9.10, 9.41 MiB; Immutable.js 17.48, 44.46, 71.12; native 14.04, 33.36, 54.28. Three trials per case.](assets/memory-readers.svg)
+![Retained data memory at 0, 2 and 4 readers: heaplark 8.90, 9.10, 9.41 MiB; Immutable.js 17.48, 44.46, 71.12; native 14.04, 33.36, 54.28. Three trials per case.](assets/memory-readers.svg)
 <!-- /memory-chart -->
 
 The shared buffer remains the same size when more readers attach. Per-reader wrappers, compiled code and read caches still have a cost. The measured JavaScript cost grows; it is not zero. The native and Immutable.js designs retain separate data structures in each reader.
@@ -90,7 +90,7 @@ Post-query **RSS**, in MiB. This is the whole Node process, including runtime co
 | Unique messages, 20% Unicode prefix | 122.98 | 222.67 | 170.70 | 118.48 |
 
 <!-- memory-chart:rss -->
-![Whole-process RSS for unique messages: zerocopy 122.06 MiB, Immutable.js 212.99, native replicas 164.17, one native owner 116.21. Node.js, not browser RAM.](assets/memory-rss.svg)
+![Whole-process RSS for unique messages: heaplark 122.06 MiB, Immutable.js 212.99, native replicas 164.17, one native owner 116.21. Node.js, not browser RAM.](assets/memory-rss.svg)
 <!-- /memory-chart -->
 
 The one-native-owner design has the lowest total process RAM in these samples, even though its retained data memory is higher than Shared. This is an important control: avoiding extra workers can save memory. Shared data is not automatically the smallest complete application.
@@ -107,7 +107,7 @@ These are OS high-water readings from the **forced-GC experiment**. They include
 
 ## Method and limits
 
-[Hosted profiling run](https://github.com/natanelia/zerocopy/actions/runs/38009932586) measured on 2026-10-10 in an isolated Linux x64 environment, v22.23.3, V8 12.4.254.21-node.57, INTEL(R) XEON(R) PLATINUM 8573C. Immutable.js is pinned to 5.1.9. Each table cell is the median of three fresh-process trials. The complete matrix has **90 runs and 450 state samples**: three text fixtures, zero/two/four readers for each collection design, and the one-native-owner control. Architecture order rotates between trials. No samples were removed.
+[Hosted profiling run](https://github.com/natanelia/heaplark/actions/runs/38009932586) measured on 2026-10-10 in an isolated Linux x64 environment, v22.23.3, V8 12.4.254.21-node.57, INTEL(R) XEON(R) PLATINUM 8573C. Immutable.js is pinned to 5.1.9. Each table cell is the median of three fresh-process trials. The complete matrix has **90 runs and 450 state samples**: three text fixtures, zero/two/four readers for each collection design, and the one-native-owner control. Architecture order rotates between trials. No samples were removed.
 
 The runtime is the exact CI-built library. Module and driver hashes are recorded in the raw summary. The proof reuses the website's storage adapters, query functions, batching and 4,096-index task yields. Owner-to-reader transport uses real Node MessagePorts. Search readers return indices; the owner materializes the visible page, as in the browser benchmark. The separate proof controller is not a DOM renderer.
 

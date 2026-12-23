@@ -24,7 +24,7 @@ function fingerprint(dir) {
 const sources = { original: fingerprint(original), previous: fingerprint(previous), current: fingerprint(root) };
 const bench = readFileSync(join(root, 'proofs/compare.ts'));
 const benchmarkSHA256 = createHash('sha256').update(bench).digest('hex');
-const temp = mkdtempSync(join(tmpdir(), 'zerocopy-revision-'));
+const temp = mkdtempSync(join(tmpdir(), 'heaplark-revision-'));
 const rounds = [];
 try {
   for (const dir of [original, previous]) { mkdirSync(join(dir, 'proofs'), { recursive: true }); writeFileSync(join(dir, 'proofs/compare.ts'), bench); }

@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "zerocopy-kernels"
+name = "heaplark-kernels"
 version = "0.1.0"

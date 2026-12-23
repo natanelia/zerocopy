@@ -15,7 +15,7 @@ test('matches punctuation, duplicate headings, and explicit anchors', () => {
   assert.deepEqual([...anchors('# JSAN\'s reserved property\n# Repeat\n# Repeat\n<a id="old"></a>')], ['old', 'jsans-reserved-property', 'repeat', 'repeat-1']);
 });
 test('checks local links and anchors without fetching external URLs', () => {
-  const root = mkdtempSync(join(tmpdir(), 'zerocopy-doc-links-'));
+  const root = mkdtempSync(join(tmpdir(), 'heaplark-doc-links-'));
   try {
     const file = join(root, 'README.md');
     writeFileSync(join(root, 'guide.md'), '# Working heading\n');
@@ -31,7 +31,7 @@ test('compares numeric table rows as a multiset, without changing precision', ()
 });
 
 test('strict CLI rejects changed rows and evidence, not documentation edits', () => {
-  const root = mkdtempSync(join(tmpdir(), 'zerocopy-doc-preserve-'));
+  const root = mkdtempSync(join(tmpdir(), 'heaplark-doc-preserve-'));
   try {
     mkdirSync(join(root, 'scripts'));
     mkdirSync(join(root, 'proofs/results'), { recursive: true });
@@ -82,7 +82,7 @@ test('strict CLI rejects changed rows and evidence, not documentation edits', ()
 
 // Relocation must preserve the strict check, not make removed or changed data pass.
 test('strict CLI checks relocated benchmark reports against old and new layouts', () => {
-  const root = mkdtempSync(join(tmpdir(), 'zerocopy-doc-relocation-'));
+  const root = mkdtempSync(join(tmpdir(), 'heaplark-doc-relocation-'));
   try {
     mkdirSync(join(root, 'scripts'));
     mkdirSync(join(root, 'docs'));

@@ -2,15 +2,15 @@
 
 Use Node.js 22.12 or newer and npm. This example uses the built-in `worker_threads` module and ES modules. It runs directly in Node.js without a bundler.
 
-## Install zerocopy
+## Install heaplark
 
-Make a folder for the two files and install the [npm package](https://www.npmjs.com/package/zerocopy).
+Make a folder for the two files and install the [npm package](https://www.npmjs.com/package/heaplark).
 
 ```sh
-mkdir zerocopy-node
-cd zerocopy-node
+mkdir heaplark-node
+cd heaplark-node
 npm init -y
-npm install --save-exact zerocopy@0.3.0
+npm install --save-exact heaplark@0.3.0
 ```
 
 ## Create the owner
@@ -22,8 +22,8 @@ Use a [SharedMap](../../docs/api.md#maps) here because each product ID has a sto
 <!-- example: node-owner -->
 ```js
 import { Worker } from 'node:worker_threads';
-import { SharedMap } from 'zerocopy';
-import { createState } from 'zerocopy/state';
+import { SharedMap } from 'heaplark';
+import { createState } from 'heaplark/state';
 
 const stock = new SharedMap('number').set('pens', 12);
 const state = createState({ stock });
@@ -43,7 +43,7 @@ Save **worker.mjs** beside `main.mjs`. Pass `parentPort` as the endpoint for the
 <!-- example: node-reader -->
 ```js
 import { parentPort } from 'node:worker_threads';
-import { connectSharedSession } from 'zerocopy/worker';
+import { connectSharedSession } from 'heaplark/worker';
 
 const state = await connectSharedSession({
   endpoint: parentPort,

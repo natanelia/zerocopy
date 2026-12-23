@@ -57,7 +57,7 @@ test('invalid, old, or nonlocal search indexes fail before links are rendered', 
   validateSearchIndex([entry({ route: 'docs/example/#日本語' })]);
 });
 
-for (const base of ['/', '/zerocopy/', '/zerocopy/previews/pr-99/8a9075aa530f4cc65c577ed665389ba440d5d156/']) {
+for (const base of ['/', '/heaplark/', '/heaplark/previews/pr-99/8a9075aa530f4cc65c577ed665389ba440d5d156/']) {
   test(`all source guides have valid section destinations and grouped navigation at ${base}`, () => {
     for (const page of pages) {
       const source = readFileSync(new URL('../../' + page.source, import.meta.url), 'utf8');
@@ -92,12 +92,12 @@ for (const base of ['/', '/zerocopy/', '/zerocopy/previews/pr-99/8a9075aa530f4cc
 test('quickstart keeps existing link targets and puts first success before source builds', () => {
   const source = readFileSync(new URL('../../docs/getting-started.md', import.meta.url), 'utf8');
   const { html } = renderMarkdown(source, 'docs/getting-started.md', routes, '/');
-  for (const id of ['install-zerocopy', 'set-up-the-browser', 'copy-these-two-files', 'install-the-source-package', 'next-steps']) {
+  for (const id of ['install-heaplark', 'set-up-the-browser', 'copy-these-two-files', 'install-the-source-package', 'next-steps']) {
     assert.ok(html.includes(`id="${id}"`));
   }
   assert.ok(source.indexOf('## Run it and check the result') < source.indexOf('## Install the source package'));
   const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-  assert.ok(source.includes('zerocopy@' + version));
+  assert.ok(source.includes('heaplark@' + version));
   assert.match(source, /vite@8\.3\.4/);
 });
 

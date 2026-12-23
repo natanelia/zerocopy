@@ -17,7 +17,7 @@ Use Diagnostics when changing kernels, transport behavior, or hot paths that nee
 
 Diagnostics offers compatibility, JSON reads, UTF-8 writes, numeric kernels, geometry, spatial kernels, and retained memory. Choose Node 22 or 24 and x64 or ARM64; browser checks are optional on x64. JSON and UTF-8 comparisons accept a baseline branch, tag, or commit. Each revision uses its own dependencies, so the retained manifests must be checked before attributing a difference solely to source changes. Results, partial output, runtime versions, source commits, and manifests are retained together. Kernel suites keep their existing performance thresholds.
 
-Earlier experiment-specific workflows are available in [Git history](https://github.com/natanelia/zerocopy/tree/6ee24d20e6be91e1d757995770654a249b489d0f/.github/workflows). Their scripts and recorded evidence remain in `proofs/`; reproduce those historical experiments from their documented revisions. Do not add another always-running workflow for a one-off benchmark. Add distinct correctness coverage to the shared CI checks and keep costly measurements in Diagnostics.
+Earlier experiment-specific workflows are available in [Git history](https://github.com/natanelia/heaplark/tree/6ee24d20e6be91e1d757995770654a249b489d0f/.github/workflows). Their scripts and recorded evidence remain in `proofs/`; reproduce those historical experiments from their documented revisions. Do not add another always-running workflow for a one-off benchmark. Add distinct correctness coverage to the shared CI checks and keep costly measurements in Diagnostics.
 
 ## Set up and test
 
@@ -110,18 +110,18 @@ Inspect the package contents and use the local archive in a consumer test. These
 
 ## npm releases
 
-The package name is `zerocopy`. Use Bun 1.4.2 for release builds and Node.js 22 or newer for local checks. `npm publish --access public` runs `prepublishOnly`: WASM, negative build-audit tests, portable JavaScript, declarations, type checks, the test suite, the Redux proof, and the packed-package consumer check. Do not bypass this gate with `--ignore-scripts` when publishing.
+The package name is `heaplark`. Use Bun 1.4.2 for release builds and Node.js 22 or newer for local checks. `npm publish --access public` runs `prepublishOnly`: WASM, negative build-audit tests, portable JavaScript, declarations, type checks, the test suite, the Redux proof, and the packed-package consumer check. Do not bypass this gate with `--ignore-scripts` when publishing.
 
 The consumer check installs the tarball in a temporary application outside the repository. It checks all public Node and Bun entry points, retained immutable snapshots, the real Node worker proof, and TypeScript imports. It also rejects development files and missing exported declarations.
 
-Successful `main` CI runs retain an `npm-package-<commit>` artifact after the builds, type checks, tests, and consumer checks pass. A release can publish that exact archive with `npm publish /path/to/zerocopy-<version>.tgz --access public`. Archive publication does not rerun source lifecycle scripts: use only the artifact from a successful CI run for the intended source commit, never an unvalidated archive. This is an alternative when the local test runner cannot complete.
+Successful `main` CI runs retain an `npm-package-<commit>` artifact after the builds, type checks, tests, and consumer checks pass. A release can publish that exact archive with `npm publish /path/to/heaplark-<version>.tgz --access public`. Archive publication does not rerun source lifecycle scripts: use only the artifact from a successful CI run for the intended source commit, never an unvalidated archive. This is an alternative when the local test runner cannot complete.
 
 For the first release, authenticate with `npm login`, verify the intended account with `npm whoami`, and publish the validated current version with `npm publish --access public`. Complete npm's account verification and two-factor authentication if requested. A registry 404 does not guarantee that npm will allow a particular package name.
 
 After the package exists, configure its npm **Trusted Publisher** for GitHub Actions:
 
 - Owner: `natanelia`
-- Repository: `zerocopy`
+- Repository: `heaplark`
 - Workflow filename: `npm-publish.yml`
 - Environment: leave blank; the workflow does not declare an environment.
 

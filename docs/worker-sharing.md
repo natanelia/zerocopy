@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [API](api.md) · [Memory and ownership](architecture.md)
 
-Use `getWorkerData()` to describe snapshots and their arenas. Use `initWorker()` to attach read-only collection views in another worker. This guide covers the transport exported by `zerocopy`.
+Use `getWorkerData()` to describe snapshots and their arenas. Use `initWorker()` to attach read-only collection views in another worker. This guide covers the transport exported by `heaplark`.
 
 ## Browser setup
 
@@ -25,7 +25,7 @@ if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
 
-const { SharedMap, getWorkerData } = await import('zerocopy');
+const { SharedMap, getWorkerData } = await import('heaplark');
 const worker = new Worker(new URL('./worker.ts', import.meta.url), {
   type: 'module',
 });
@@ -41,7 +41,7 @@ worker.postMessage(getWorkerData({ stock }, { copy: false }));
 
 <!-- example: browser-reader -->
 ```ts
-import { initWorker, type SharedMap, type WorkerData } from 'zerocopy';
+import { initWorker, type SharedMap, type WorkerData } from 'heaplark';
 
 self.addEventListener('message', async (event: MessageEvent<WorkerData>) => {
   try {
@@ -71,7 +71,7 @@ Node workers do not use browser isolation headers. Save the files below together
 ```js
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
-import { SharedMap, getWorkerData } from 'zerocopy';
+import { SharedMap, getWorkerData } from 'heaplark';
 
 const stock = new SharedMap('number').set('headphones', 12);
 const worker = new Worker(new URL('./worker.mjs', import.meta.url), {
@@ -91,7 +91,7 @@ try {
 <!-- example: node-reader -->
 ```js
 import { parentPort, workerData } from 'node:worker_threads';
-import { initWorker } from 'zerocopy';
+import { initWorker } from 'heaplark';
 
 if (!parentPort) throw new Error('Run this file as a Node worker');
 const { stock } = await initWorker(workerData);
@@ -148,7 +148,7 @@ if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
 
-const { SharedMap, getWorkerData } = await import('zerocopy');
+const { SharedMap, getWorkerData } = await import('heaplark');
 const worker = new Worker(new URL('./worker.ts', import.meta.url), {
   type: 'module',
 });
@@ -161,7 +161,7 @@ worker.postMessage(getWorkerData({ stock }, { copy: false }));
 
 <!-- example: readme-browser-reader -->
 ```ts
-import { initWorker, type SharedMap, type WorkerData } from 'zerocopy';
+import { initWorker, type SharedMap, type WorkerData } from 'heaplark';
 
 self.addEventListener('message', async (event: MessageEvent<WorkerData>) => {
   const { stock } = await initWorker<{ stock: SharedMap<'number'> }>(event.data);

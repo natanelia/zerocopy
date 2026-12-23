@@ -78,7 +78,7 @@ try {
       roundSpeedups, usedBytes: record.usedBytes, backingBytes: record.backingBytes,
       payloadSha256: record.payloadSha256, integrityByVariant: integrity });
   }
-  writeFileSync(resolve(directory, 'summary.json'), JSON.stringify({ schema: 'zerocopy-utf8-write-summary/v1',
+  writeFileSync(resolve(directory, 'summary.json'), JSON.stringify({ schema: 'heaplark-utf8-write-summary/v1',
     date: new Date().toISOString(), rounds, buildSha256, cpu: runs[0].cpu,
     platform: runs[0].platform, arch: runs[0].arch, method: runs[0].method,
     processIsolation: 'One fresh process per runtime, workload, variant, and round; full GC after setup before each timed sample. Alternate variant order across workloads and rounds. Every warm-up and sample must retain its own fresh-arena payload, descriptors, used bytes, and backing sizes. Compare verified actual map contents and structure across variants for bounded generic bulk-map fixtures, including update seeds; compare full physical storage for all other paths. Layout differences can affect performance.',

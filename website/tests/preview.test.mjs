@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { publish, previewPath, collect, changes } = require('../ci/preview.cjs');
 const sha = 'a'.repeat(40);
 test('preview URLs are isolated by PR and commit', () => {
-  assert.equal(previewPath('natanelia/zerocopy', 10, sha), `/zerocopy/previews/pr-10/${sha}/`);
+  assert.equal(previewPath('natanelia/heaplark', 10, sha), `/heaplark/previews/pr-10/${sha}/`);
   for (const input of [['a/b', 0, sha], ['a/b', 10, '../bad'], ['a/b/c', 1, sha]]) assert.throws(() => previewPath(...input));
 });
 test('publication changes cannot remove another preview or the production site', () => {
@@ -50,10 +50,10 @@ test('checked-in WebP and font assets keep their source bytes in the Pages tree'
 });
 
 test('a checks-only PR returns before contacting Pages or creating Git objects', async () => {
-  const repository = 'natanelia/zerocopy';
+  const repository = 'natanelia/heaplark';
   await publish({
     github: { rest: { pulls: { get: async () => ({ data: { head: { repo: { full_name: repository } }, body: '<!-- no-pages-preview -->' } }) } } },
-    context: { repo: { owner: 'natanelia', repo: 'zerocopy' }, payload: { action: 'opened', pull_request: { number: 1 } } },
+    context: { repo: { owner: 'natanelia', repo: 'heaplark' }, payload: { action: 'opened', pull_request: { number: 1 } } },
     core: { info() {} },
   });
 });
@@ -140,10 +140,10 @@ const buildSteps = [...buildJob.matchAll(/^      - [^\n]+\n(?:\n| {8}[^\n]*\n)*/
 const hostingSteps = buildSteps.filter(step => /^          SITE_BASE:/m.test(step));
 const deploymentStep = buildSteps.find(step => /^        id: deployment$/m.test(step));
 const publishableSteps = buildSteps.filter(step => /^          name: docs-publishable$/m.test(step));
-const repository = 'natanelia/zerocopy';
+const repository = 'natanelia/heaplark';
 function siteEvent(event, fork = false) {
-  return { ...event, repository, event: { ...event.event, ...(event.event_name === 'pull_request' ? {
-    pull_request: { ...event.event.pull_request, head: { sha, repo: { full_name: fork ? 'contributor/zerocopy' : repository } } },
+  return { ...event, repository, event: { ...event.event, repository: { name: repository.split('/')[1] }, ...(event.event_name === 'pull_request' ? {
+    pull_request: { ...event.event.pull_request, head: { sha, repo: { full_name: fork ? 'contributor/heaplark' : repository } } },
   } : {}) } };
 }
 function canPublish(github, result, cancelled = false) {
@@ -152,10 +152,10 @@ function canPublish(github, result, cancelled = false) {
   });
 }
 const hostingScenarios = [
-  ['main push', siteEvent(push), ['/', '/zerocopy/'], false, true],
-  ['manual main build', siteEvent({ ...push, event_name: 'workflow_dispatch' }), ['/', '/zerocopy/'], false, true],
-  ['same-repository PR', siteEvent(pullRequest('synchronize')), ['/', '/zerocopy/', `/zerocopy/previews/pr-28/${sha}/`], true, true],
-  ['fork PR', siteEvent(pullRequest('synchronize'), true), ['/', '/zerocopy/', `/zerocopy/previews/pr-28/${sha}/`], true, false],
+  ['main push', siteEvent(push), ['/', '/heaplark/'], false, true],
+  ['manual main build', siteEvent({ ...push, event_name: 'workflow_dispatch' }), ['/', '/heaplark/'], false, true],
+  ['same-repository PR', siteEvent(pullRequest('synchronize')), ['/', '/heaplark/', `/heaplark/previews/pr-28/${sha}/`], true, true],
+  ['fork PR', siteEvent(pullRequest('synchronize'), true), ['/', '/heaplark/', `/heaplark/previews/pr-28/${sha}/`], true, false],
 ];
 for (const [label, github, expectedPaths, preview, publishAllowed] of hostingScenarios) {
   test(`one build checks alternate paths before the deployment target for ${label}`, () => {
@@ -226,8 +226,8 @@ test('closed PR cleanup needs no site build and remains unavailable to forks', (
 test('a delayed cleanup keeps the preview when its PR has reopened', async () => {
   const messages = [];
   await publish({
-    github: { rest: { pulls: { get: async () => ({ data: { state: 'open', head: { sha, repo: { full_name: 'natanelia/zerocopy' } } } }) } } },
-    context: { repo: { owner: 'natanelia', repo: 'zerocopy' }, payload: { action: 'closed', pull_request: { number: 28 } } },
+    github: { rest: { pulls: { get: async () => ({ data: { state: 'open', head: { sha, repo: { full_name: 'natanelia/heaplark' } } } }) } } },
+    context: { repo: { owner: 'natanelia', repo: 'heaplark' }, payload: { action: 'closed', pull_request: { number: 28 } } },
     core: { info: message => messages.push(message) },
   });
   assert.deepEqual(messages, ['PR reopened; retaining its preview.']);
@@ -236,8 +236,8 @@ test('a delayed cleanup keeps the preview when its PR has reopened', async () =>
 test('a delayed preview build cannot publish after its PR closes', async () => {
   const messages = [];
   await publish({
-    github: { rest: { pulls: { get: async () => ({ data: { state: 'closed', head: { sha, repo: { full_name: 'natanelia/zerocopy' } } } }) } } },
-    context: { repo: { owner: 'natanelia', repo: 'zerocopy' }, payload: { action: 'synchronize', pull_request: { number: 28, head: { sha } } } },
+    github: { rest: { pulls: { get: async () => ({ data: { state: 'closed', head: { sha, repo: { full_name: 'natanelia/heaplark' } } } }) } } },
+    context: { repo: { owner: 'natanelia', repo: 'heaplark' }, payload: { action: 'synchronize', pull_request: { number: 28, head: { sha } } } },
     core: { info: message => messages.push(message) },
   });
   assert.deepEqual(messages, ['Discarding a stale or closed PR build.']);

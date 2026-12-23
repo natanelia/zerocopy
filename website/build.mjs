@@ -95,7 +95,7 @@ function writePage(route, title, description, body, script, searchTitle) {
   writeFileSync(join(destination, 'index.html'), html);
   siteRoutes.push(route);
 }
-writePage('', `${projectName}: Immutable collections for JavaScript and TypeScript`, `${projectName} shares immutable maps, lists, and sets across workers with SharedArrayBuffer and WebAssembly. Read locally without cloning the dataset.`, home(base, version), 'home.mjs');
+writePage('', `HeapLark: Immutable collections for JavaScript and TypeScript`, `HeapLark shares immutable maps, lists, and sets across workers with SharedArrayBuffer and WebAssembly. Read locally without cloning the dataset.`, home(base, version), 'home.mjs');
 writePage('compare/', 'Compare the shared product catalog', 'Compare SharedMap, native Map, Immutable.js Map and Immer Map with the same product records, sparse replacements, retained revisions and real workers.', featureExplorer(base), 'feature.mjs');
 writePage('investigation-benchmark/', 'Product catalog worker benchmark', 'Measure construction, publication, first and repeated keyed reads, and sparse product edits with checked results.', featureBenchmark(base), 'feature-benchmark.mjs');
 function writeRedirect(route, target, title) {
@@ -110,10 +110,10 @@ writeRedirect('docs/maps/', 'docs/catalog/', 'Product catalog guide');
 writePage('historical/log-compare/', 'Historical SharedList comparison', 'Historical log-column workload and its unchanged recorded measurements.', comparison(base), 'comparison.mjs');
 writePage('historical/log-explorer/', 'Historical SharedList log explorer', 'The original log-column use case, retained as a historical reference.', explorer(base), 'explorer.mjs');
 writePage('historical/log-benchmark/', 'Historical SharedList investigation benchmark', 'The original log-column timing workload, retained as a historical reference.', investigationBenchmark(base), 'explorer-benchmark.mjs');
-writePage('lab/', 'Map benchmark: zerocopy vs Immutable.js vs Immer', 'Compare zerocopy, Immutable.js Map, and Immer Map across workers in your browser. Checked outputs, raw samples, and no assumed winner.', lab(base), 'lab.mjs');
+writePage('lab/', 'Map benchmark: heaplark vs Immutable.js vs Immer', 'Compare heaplark, Immutable.js Map, and Immer Map across workers in your browser. Checked outputs, raw samples, and no assumed winner.', lab(base), 'lab.mjs');
 writePage('playground/', 'Snapshot playground', 'Mark headphones as sold out and watch a real worker keep the earlier in-stock snapshot.', playground(base), 'playground.mjs');
 writePage('use-cases/', 'Use cases for shared collections', 'Explore how workers can share product records, document nodes, table rows, and graph edges.', useCases(base));
-writePage('docs/', 'Documentation', 'Browse zerocopy guides for Web Workers and Node.js worker threads, from the first shared map to API references, integrations and memory measurements.', docsDirectory(base), undefined, 'JavaScript worker guides and API reference');
+writePage('docs/', 'Documentation', 'Browse heaplark guides for Web Workers and Node.js worker threads, from the first shared map to API references, integrations and memory measurements.', docsDirectory(base), undefined, 'JavaScript worker guides and API reference');
 mkdirSync(join(out, 'markdown'));
 for (const page of pages) {
   const source = readFileSync(join(root, page.source), 'utf8');
@@ -136,7 +136,7 @@ for (const page of pages) {
 }
 writeFileSync(join(out, 'search.json'), JSON.stringify(search));
 writeFileSync(join(out, 'build.json'), JSON.stringify({ sourceCommit: sha, version, dependencies: { immutable: immutablePackage.version, immer: immerPackage.version }, base, ...(preview ? { preview } : {}), pages: siteRoutes, librarySHA256: createHash('sha256').update(readFileSync(join(root, 'dist/shared.js'))).digest('hex'), ...buildIdentity(root, here, [...featureScripts, ...readBenchmarkScripts, 'feature-benchmark.mjs']) }, null, 2));
-writeFileSync(join(out, '404.html'), shell({ title: 'Page not found', route: '404.html', description: 'Find your way back to the zerocopy docs.', base, version, sha, noindex: true, body: `<main id="main" class="wrap not-found"><span class="error-number" aria-hidden="true">404</span><div><div class="eyebrow">Error 404</div><h1>Page not found</h1><p>Check the address or search the guides for the topic you need.</p><div class="error-actions"><a class="button primary" href="${base}">Back home →</a><a class="button secondary" href="${base}docs/getting-started/">Read the docs</a></div></div></main>` }));
+writeFileSync(join(out, '404.html'), shell({ title: 'Page not found', route: '404.html', description: 'Find your way back to the heaplark docs.', base, version, sha, noindex: true, body: `<main id="main" class="wrap not-found"><span class="error-number" aria-hidden="true">404</span><div><div class="eyebrow">Error 404</div><h1>Page not found</h1><p>Check the address or search the guides for the topic you need.</p><div class="error-actions"><a class="button primary" href="${base}">Back home →</a><a class="button secondary" href="${base}docs/getting-started/">Read the docs</a></div></div></main>` }));
 for (const route of demoScripts.keys()) cpSync(join(here, 'assets/isolation-sw.js'), join(out, route, 'isolation-sw.js'));
 writeFileSync(join(out, '.nojekyll'), '');
 writeFileSync(join(out, '_headers'), '/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');

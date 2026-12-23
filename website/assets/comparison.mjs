@@ -136,6 +136,6 @@ $('compare-export').addEventListener('click', () => {
   if (!last) return;
   const result = { schema: 'zerocopy-live-comparison/v3', sourceCommit: document.body.dataset.source, timestamp: new Date().toISOString(), userAgent: navigator.userAgent, ...last };
   const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'zerocopy-live-comparison.json'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'heaplark-live-comparison.json'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 window.addEventListener('pagehide', () => stop());

@@ -44,10 +44,10 @@ test('bar lengths use unrounded source bytes, not rounded labels or minimum bar 
 });
 test('figures keep units, independent RAM definitions, ranges, and inspectable sources', () => {
   for(const name of chartNames){
-    const model=chartModel(name),html=memoryFigure(name,'/zerocopy/previews/pr-13/test/');
+    const model=chartModel(name),html=memoryFigure(name,'/heaplark/previews/pr-13/test/');
     for(const text of ['Recorded Node.js','MiB','not confidence intervals','Not browser RAM','3 trials','Exact values and trial range','Download chart data','aria-labelledby'])assert.ok(html.includes(text),text);
     assert.ok(!html.includes('<script'));assert.ok(!html.includes('<canvas'));
-    assert.ok(html.includes('/zerocopy/previews/pr-13/test/assets/memory-chart-data.json'));
+    assert.ok(html.includes('/heaplark/previews/pr-13/test/assets/memory-chart-data.json'));
     assert.ok(html.includes(recordedDate()));
     assert.ok(html.includes(chartData.runtime));
     for(const p of model.groups.flatMap(g=>g.points))assert.ok(html.includes(`${formatMiB(p.min)}–${formatMiB(p.max)}`));
@@ -66,7 +66,7 @@ test('checked-in SVGs match the HTML chart model and disclose source context', (
 });
 test('documentation markers replace only their declared images and preserve the tables', () => {
   const source=chartNames.map(name=>`<!-- memory-chart:${name} -->\n<p><img src="assets/memory-${name}.svg" alt="Memory data"></p>\n<!-- /memory-chart -->`).join('\n')+'\n<table>Keep original data</table>';
-  const html=injectMemoryCharts(source,'/zerocopy/');
+  const html=injectMemoryCharts(source,'/heaplark/');
   assert.equal((html.match(/data-memory-chart=/g)||[]).length,3);
   assert.ok(html.endsWith('<table>Keep original data</table>'));
   assert.throws(()=>injectMemoryCharts(source.replace('memory-chart:rss','memory-chart:bad'),'/'),/all three/);

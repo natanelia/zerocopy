@@ -29,7 +29,7 @@ const selected = process.env.UTF8_CASES?.split(',');
 if (selected) assert(selected.every(name => utf8WriteCases.some(spec => spec.name === name)), 'Unknown workload');
 const cases = utf8WriteCases.filter(spec => !selected || selected.includes(spec.name));
 assert.equal(cases.length, 1, 'Select exactly one workload with UTF8_CASES; use run-utf8-write.mjs for a suite');
-const report = { schema: 'zerocopy-utf8-write-case/v1', date: new Date().toISOString(), variant, round,
+const report = { schema: 'heaplark-utf8-write-case/v1', date: new Date().toISOString(), variant, round,
   runtime: typeof Bun === 'undefined' ? `Node ${process.version}` : `Bun ${Bun.version}`,
   platform: process.platform, arch: process.arch, cpu: cpus()[0]?.model,
   count, samples, warmups, entry, buildSha256: digest.digest('hex'),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {MessageChannel} from 'node:worker_threads';
-import {SharedMap,resetMap,getWorkerData} from 'zerocopy';
-import {createSharedSession,connectSharedSession} from 'zerocopy/worker';
+import {SharedMap,resetMap,getWorkerData} from 'heaplark';
+import {createSharedSession,connectSharedSession} from 'heaplark/worker';
 const waitVersion=(reader,version)=>new Promise((resolve,reject)=>{
  if(reader.version===version){resolve();return;}
  const timer=setTimeout(()=>{off();reject(Error('missing version '+version));},15000);

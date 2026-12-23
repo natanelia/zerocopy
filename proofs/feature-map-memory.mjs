@@ -71,7 +71,7 @@ function verifyRecords(records, config) {
 }
 
 try {
-  runtime = mkdtempSync(join(tmpdir(), 'zerocopy-feature-map-memory-'));
+  runtime = mkdtempSync(join(tmpdir(), 'heaplark-feature-map-memory-'));
   const modules = stageRuntime(root, runtime);
   const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 10000 });
   assert.equal(git.status, 0, 'Cannot identify source commit');

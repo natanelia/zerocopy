@@ -74,7 +74,7 @@ For incremental writes, a one-page extension can reserve up to seven additional 
 Applications that need a different ceiling can configure future arenas in each allocating thread:
 
 ```ts
-import { configureMemory, SharedList } from 'zerocopy';
+import { configureMemory, SharedList } from 'heaplark';
 
 configureMemory({ maximumBytes: 512 * 1024 * 1024 });
 const events = new SharedList('number');
@@ -96,7 +96,7 @@ An arena becomes eligible for garbage collection only when every holder releases
 
 <!-- example: compaction -->
 ```ts
-import { SharedMap, compact, compactMany } from 'zerocopy';
+import { SharedMap, compact, compactMany } from 'heaplark';
 
 const original = new SharedMap('number').set('headphones', 12);
 const owned = compact(original);

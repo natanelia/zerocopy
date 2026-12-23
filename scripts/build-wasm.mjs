@@ -27,7 +27,7 @@ for (const [name, features, simd] of targets) {
     env: { ...process.env, CARGO_TARGET_DIR: targetDir,
       CARGO_ENCODED_RUSTFLAGS: flags.map(arg => simd ? arg.replace('-simd128', '+simd128') : arg).join('\x1f') },
   });
-  const raw = readFileSync(resolve(targetDir, 'wasm32-unknown-unknown/release/zerocopy_kernels.wasm'));
+  const raw = readFileSync(resolve(targetDir, 'wasm32-unknown-unknown/release/heaplark_kernels.wasm'));
   const result = finishRustModule(raw, abi[name]);
   writeFileSync(resolve(root, `${name}.wasm`), result.binary);
   if (name === 'geometry-kernels') writeFileSync(resolve(root, `${name}.wat`), result.text);

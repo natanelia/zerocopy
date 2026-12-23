@@ -26,7 +26,7 @@ describeTheme();
 toggleTheme.addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
   describeTheme();
-  try { localStorage.setItem('zerocopy-theme', root.dataset.theme); } catch { /* A tab-local preference still works. */ }
+  try { localStorage.setItem('heaplark-theme', root.dataset.theme); } catch { /* A tab-local preference still works. */ }
   document.dispatchEvent(new Event('themechange'));
 });
 

@@ -11,8 +11,8 @@ Put the large collections in bound state. Pass small query parameters to an opti
 For example, a stock dashboard can count available products that need restocking. The threshold is the only task argument; the catalog stays in bound state:
 
 ```ts
-import type { SharedMap } from 'zerocopy';
-import { defineTasks } from 'zerocopy/worker';
+import type { SharedMap } from 'heaplark';
+import { defineTasks } from 'heaplark/worker';
 
 type Model = { stock: SharedMap<'number'> };
 export const tasks = defineTasks<Model>()({
@@ -34,7 +34,7 @@ The [snapshot playground](../README.md#playground) starts with 12 headphones in 
 
 Use direct reads for product cards. Use the [catalog filter task](../../docs/task-quickstart.md) when background work is useful. It filters candidate product IDs in one call, excludes missing or sold-out products, and returns the available IDs.
 
-These examples model a local catalog view, not a checkout system. The server remains responsible for stock validation and reservations. A snapshot can be old; zerocopy does not prevent overselling or coordinate purchases across customers.
+These examples model a local catalog view, not a checkout system. The server remains responsible for stock validation and reservations. A snapshot can be old; heaplark does not prevent overselling or coordinate purchases across customers.
 
 ## Use a pool for independent work
 
@@ -52,6 +52,6 @@ The [live benchmark](../README.md#benchmark-lab) measures one end-to-end scenari
 
 ## Know when columnar data is a better fit
 
-Packed numeric processing, SQL, compression, and columnar scans can call for typed arrays or a database engine. Zerocopy is a collection and snapshot tool, not an automatic replacement for those systems.
+Packed numeric processing, SQL, compression, and columnar scans can call for typed arrays or a database engine. HeapLark is a collection and snapshot tool, not an automatic replacement for those systems.
 
 Start with your access pattern. Use sharing where repeated dataset copies are the problem, and keep the representation that suits the calculation.

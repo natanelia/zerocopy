@@ -1,6 +1,6 @@
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { SharedMap, json } from '../dist/types/shared';
-import { createSharedMapValueSelector, setSharedMapValue, zerocopyMiddlewareOptions } from '../dist/types/redux';
+import { createSharedMapValueSelector, setSharedMapValue, heaplarkMiddlewareOptions } from '../dist/types/redux';
 
 interface Lane { id: string; speedLimit: number; points: number[][] }
 const initialState = { lanes: new SharedMap(json<Lane>()), selected: 'lane-1' };
@@ -9,7 +9,7 @@ const slice = createSlice({ name: 'lanes', initialState, reducers: {
     state.lanes = setSharedMapValue(state.lanes, action.payload.id, action.payload);
   },
 } });
-const store = configureStore({ reducer: slice.reducer, middleware: get => get(zerocopyMiddlewareOptions) });
+const store = configureStore({ reducer: slice.reducer, middleware: get => get(heaplarkMiddlewareOptions) });
 const select = createSharedMapValueSelector((state: typeof initialState) => state.lanes, state => state.selected);
 const result = select(store.getState());
 const speed: number | undefined = result?.speedLimit;

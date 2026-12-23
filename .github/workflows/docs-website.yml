@@ -36,7 +36,7 @@ jobs:
       - run: bun run build:wasm && bun run build:browser && bun run build:types
       - run: npm --prefix website install --ignore-scripts --no-package-lock
       - run: bunx playwright install --with-deps chromium webkit
-      - name: Check the published-package Vite starter once
+      - name: Check the Vite starter against the candidate tarball on PRs and npm on main
         timeout-minutes: 5
         run: node scripts/check-vite-quickstart.mjs
       - name: Check lazy memory allocation
@@ -58,7 +58,7 @@ jobs:
         if: github.event_name == 'pull_request'
         id: pages-host
         env:
-          SITE_BASE: /zerocopy/
+          SITE_BASE: ${{ format('/{0}/', github.event.repository.name) }}
           SITE_ORIGIN: https://natanelia.github.io
           BROWSER_ARTIFACTS_DIR: website/artifacts/hosting-pages
         run: |
@@ -72,13 +72,13 @@ jobs:
         # publishable directory contains exactly the site those checks exercised.
         id: deployment
         env:
-          SITE_BASE: ${{ github.event_name == 'pull_request' && format('/zerocopy/previews/pr-{0}/{1}/', github.event.pull_request.number, github.event.pull_request.head.sha) || '/zerocopy/' }}
+          SITE_BASE: ${{ github.event_name == 'pull_request' && format('/{0}/previews/pr-{1}/{2}/', github.event.repository.name, github.event.pull_request.number, github.event.pull_request.head.sha) || format('/{0}/', github.event.repository.name) }}
           SITE_ORIGIN: https://natanelia.github.io
           SITE_PREVIEW_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
           SITE_HEAD_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
           GOOGLE_SITE_VERIFICATION: ${{ github.event_name != 'pull_request' && vars.GOOGLE_SITE_VERIFICATION || '' }}
           BING_SITE_VERIFICATION: ${{ github.event_name != 'pull_request' && vars.BING_SITE_VERIFICATION || '' }}
-          # Public proof of control served at /zerocopy/indexnow.txt.
+          # Public proof of control served at /heaplark/indexnow.txt.
           INDEXNOW_KEY: ${{ github.event_name != 'pull_request' && (vars.INDEXNOW_KEY || 'bfac7391f4f1b660ddb2ba42c51abdbc') || '' }}
           BROWSER_ARTIFACTS_DIR: website/artifacts/deployment
         run: |
@@ -98,7 +98,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: zerocopy-website-${{ github.sha }}
+          name: heaplark-website-${{ github.sha }}
           path: |
             website/_site/
             website/artifacts/

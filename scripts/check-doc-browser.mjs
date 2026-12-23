@@ -10,7 +10,7 @@ import { browserExamples, extract } from './doc-examples.mjs';
 function compile(file, marker) {
   return ts.transpileModule(extract(file, marker, 'ts'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  }).outputText.replace(/(['"])zerocopy\1/g, "'/dist/shared.js'")
+  }).outputText.replace(/(['"])heaplark\1/g, "'/dist/shared.js'")
     .replace(/(['"])\.\/worker\.ts\1/g, "'./worker.js'");
 }
 

@@ -1,6 +1,6 @@
 # How sharing works
 
-Sending a JavaScript `Map` through `postMessage()` makes a copy for each worker. In shared mode, zerocopy stores the collection in WebAssembly memory backed by a `SharedArrayBuffer`. Each connected worker has a local handle that points to the same bytes.
+Sending a JavaScript `Map` through `postMessage()` makes a copy for each worker. In shared mode, heaplark stores the collection in WebAssembly memory backed by a `SharedArrayBuffer`. Each connected worker has a local handle that points to the same bytes.
 
 With three readers, cloning creates four stores including the writer’s original. Sharing uses one. The number of local JavaScript handles still grows with the reader count.
 
@@ -12,9 +12,9 @@ Suppose three workers need the same catalog and the main thread still needs to d
 | --- | --- | --- |
 | Clone a native `Map` with `postMessage(map)` | Its original map. Each worker gets a separate copy. | Small inputs or infrequent updates |
 | Transfer an `ArrayBuffer` with `postMessage(buffer, [buffer])` | A detached buffer. The receiver takes ownership of its bytes. | A pipeline where only one thread needs the bytes at a time |
-| Share a zerocopy `SharedMap` through a session | A writable owner and stable snapshots for readers, all backed by the same arena | Repeated reads from a large, changing collection |
+| Share a heaplark `SharedMap` through a session | A writable owner and stable snapshots for readers, all backed by the same arena | Repeated reads from a large, changing collection |
 
-The first option uses the [structured clone algorithm](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm). A native `Map` cannot be put on the [transfer list](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects). With a raw `SharedArrayBuffer`, you can design your own data layout and synchronization. zerocopy provides a collection API and immutable snapshots on top of shared storage.
+The first option uses the [structured clone algorithm](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm). A native `Map` cannot be put on the [transfer list](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects). With a raw `SharedArrayBuffer`, you can design your own data layout and synchronization. heaplark provides a collection API and immutable snapshots on top of shared storage.
 
 For a browser app, check [cross-origin isolation](../../docs/getting-started.md#set-up-the-browser) before choosing shared mode. To try the same idea without a web server, [run the Node.js example](nodejs.md).
 

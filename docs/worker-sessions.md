@@ -16,8 +16,8 @@ Follow the [browser setup](workers.md#browser-setup) first. The owner stores the
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
 const worker = new Worker(new URL('./state.worker.ts', import.meta.url), {
   type: 'module',
 });
@@ -31,8 +31,8 @@ shared.update('stock', stock => stock.set('headphones', 12));
 **state.worker.ts**
 
 ```ts
-import type { SharedMap } from 'zerocopy';
-import { connectSharedSession } from 'zerocopy/worker';
+import type { SharedMap } from 'heaplark';
+import { connectSharedSession } from 'heaplark/worker';
 
 type Model = { stock: SharedMap<'number'> };
 const shared = await connectSharedSession<Model>();
@@ -45,7 +45,7 @@ const unsubscribe = shared.subscribe((snapshot, version) => {
 
 The first read is the initial snapshot and can return `undefined`; the subscription receives the later update. `subscribe()` does not replay the initial state. Use `current` for it.
 
-`createState()` is the `zerocopy/state` alias for `createSharedState()` from `zerocopy/worker`. Both accept one collection or a plain record of collections. `StateOf<typeof shared>` extracts the holder's state type. Records cannot contain scalar UI state, getters/setters, or enumerable symbol keys.
+`createState()` is the `heaplark/state` alias for `createSharedState()` from `heaplark/worker`. Both accept one collection or a plain record of collections. `StateOf<typeof shared>` extracts the holder's state type. Records cannot contain scalar UI state, getters/setters, or enumerable symbol keys.
 
 `current` and `value` change synchronously on the owner. `version` and subscriptions advance when a changed snapshot is published. A different root can publish even if its contents are equal. Change detection compares descriptors, not every collection entry. Return the current handle to guarantee a no-op.
 
@@ -70,7 +70,7 @@ A single collection also works: `createState(new SharedMap('number'))`. Update i
 Use `bindRedux()` to publish selected collections from an existing store. This example continues an application that already has `store` and `workers`:
 
 ```ts
-import { bindRedux } from 'zerocopy/redux';
+import { bindRedux } from 'heaplark/redux';
 
 const shared = bindRedux(store, {
   workers,

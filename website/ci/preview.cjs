@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const MARKER = '<!-- zerocopy-preview:v1 -->';
+const MARKER = '<!-- heaplark-preview:v1 -->';
 const SHA = /^[a-f0-9]{40}$/;
 function previewPath(repository, number, head) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw new Error('Invalid repository');

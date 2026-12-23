@@ -2,7 +2,7 @@ import { escape } from './render.mjs';
 import { pages, projectName, repository, npmPackage } from './config.mjs';
 import { nodeFiles } from './starters.mjs';
 
-const summary = 'zerocopy is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.';
+const summary = 'HeapLark is a JavaScript and TypeScript library for sharing immutable maps, lists, and sets between Web Workers and Node.js worker threads. In shared mode, workers read from one WebAssembly memory backed by a SharedArrayBuffer.';
 
 const constraints = [
   'Each arena has one writer. Readers keep stable snapshots and read locally. An update publishes a new snapshot asynchronously.',
@@ -12,9 +12,9 @@ const constraints = [
 
 export function agentDocs(base, version, sha, guides) {
   const index = [
-    '# zerocopy', '', '> ' + summary, '',
-    'Install with `npm install zerocopy`. These docs cover [source v' + version + '](' + repository + '/commit/' + sha + ').', '',
-    'Both quickstarts use `zerocopy@' + version + '`. The [npm package](' + base + 'docs/builds/index.md) includes zerocopy/records, zerocopy/columnar, getView(), SharedList.setMany(), typed-array helpers and transferCopies.', '',
+    '# HeapLark', '', '> ' + summary, '',
+    'Install with `npm install heaplark`. These docs cover [source v' + version + '](' + repository + '/commit/' + sha + ').', '',
+    'Both quickstarts use `heaplark@' + version + '`. The [npm package](' + base + 'docs/builds/index.md) includes heaplark/records, heaplark/columnar, getView(), SharedList.setMany(), typed-array helpers and transferCopies.', '',
     ...constraints.flatMap(line => [line, '']),
     '## Overview', '',
     '- [Overview and runnable Node.js example](' + base + 'index.md): Two files, one shared inventory and a worker that reads both versions.',
@@ -27,7 +27,7 @@ export function agentDocs(base, version, sha, guides) {
     }
   }
   index.push('', '## Optional', '',
-    '- [npm registry metadata](https://registry.npmjs.org/zerocopy/latest): Current published version, entry points and package integrity as JSON.',
+    '- [npm registry metadata](https://registry.npmjs.org/heaplark/latest): Current published version, entry points and package integrity as JSON.',
     '- [npm package](' + npmPackage + '): Published versions and installation.',
     '- [Source repository](' + repository + '): TypeScript, Rust and tests.',
     '- [Interactive playground](' + base + 'playground/): Publish an update and inspect retained values in a real browser worker.',
@@ -35,10 +35,10 @@ export function agentDocs(base, version, sha, guides) {
     '- [Worker benchmarks](' + base + 'investigation-benchmark/): Run the same workloads on your machine.', '');
 
   const home = [
-    '# zerocopy', '', summary, '',
+    '# HeapLark', '', summary, '',
     ...constraints.map(line => '- ' + line), '',
     '## Share a map with a Node.js worker', '',
-    'Use Node.js 22.12 or newer. Run `npm install zerocopy@' + version + '` and save both files in one directory.', '',
+    'Use Node.js 22.12 or newer. Run `npm install heaplark@' + version + '` and save both files in one directory.', '',
     ...Object.entries(nodeFiles).flatMap(([name, source]) => ['### ' + name, '', '```js', source, '```', '']),
     'Run `node main.mjs`. The worker prints `12 8`. The first value comes from the original snapshot, the second from the updated one.', '',
     '## Continue', '',
@@ -72,7 +72,7 @@ export function discoveryHead({ base, route, origin, noindex, title, description
   const url = root + route;
   const docs = route.startsWith('docs/');
   const links = [
-    `<link rel="describedby" href="${escape(root)}llms.txt" type="text/plain" title="zerocopy documentation for AI agents">`,
+    `<link rel="describedby" href="${escape(root)}llms.txt" type="text/plain" title="HeapLark documentation for AI agents">`,
     !route || docs ? `<link rel="alternate" type="text/markdown" href="${escape(url)}index.md" title="Markdown">` : '',
   ];
   if (!origin) return links.join('');
@@ -84,7 +84,7 @@ export function discoveryHead({ base, route, origin, noindex, title, description
   if (!route) {
     links.push(siteVerification(verification));
     schema({
-      '@type': 'SoftwareSourceCode', '@id': repository, name: projectName, alternateName: 'zerocopy',
+      '@type': 'SoftwareSourceCode', '@id': repository, name: projectName, alternateName: 'HeapLark',
       description, url, codeRepository: repository, programmingLanguage: ['TypeScript', 'JavaScript'],
       license: repository + '/blob/main/LICENSE', sameAs: [npmPackage],
     });
@@ -92,7 +92,7 @@ export function discoveryHead({ base, route, origin, noindex, title, description
     const directory = route === 'docs/';
     schema({
       '@type': directory ? 'CollectionPage' : 'TechArticle', name: title, description, url, inLanguage: 'en',
-      about: { '@type': 'SoftwareSourceCode', '@id': repository, name: 'zerocopy' },
+      about: { '@type': 'SoftwareSourceCode', '@id': repository, name: 'HeapLark' },
       ...(!directory && { headline: title, isPartOf: { '@type': 'CollectionPage', url: root + 'docs/', name: 'Documentation' } }),
     });
     if (!directory) schema({

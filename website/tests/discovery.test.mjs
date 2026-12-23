@@ -41,12 +41,12 @@ test('all published pages are reachable from ordinary HTML links, independent of
 
 test('the Markdown index, complete guide set and old URLs stay in sync with HTML', () => {
   const index = read('llms.txt'), full = read('llms-full.txt'), home = read('index.md');
-  assert.match(index, /^# zerocopy\n\n> zerocopy is a JavaScript and TypeScript library/);
+  assert.match(index, /^# HeapLark\n\n> HeapLark is a JavaScript and TypeScript library/);
   assert.equal(index, read('docs/index.md'));
   assert.ok(index.includes(`(${root}llms-full.txt)`));
   assert.ok(index.includes(`(${root}index.md)`));
   assert.ok(index.includes(repository + '/commit/' + meta.sourceCommit));
-  assert.ok(index.includes('https://registry.npmjs.org/zerocopy/latest'));
+  assert.ok(index.includes('https://registry.npmjs.org/heaplark/latest'));
   for (const file of Object.values(nodeFiles)) assert.ok(home.includes(file));
   for (const page of pages) {
     const route = 'docs/' + page.slug + '/';
@@ -101,7 +101,7 @@ test('the public check is read-only by default and only submits explicitly selec
   assert.throws(() => indexNowKey('short'), /INDEXNOW_KEY/);
   assert.throws(() => indexNowKey('<script>'), /INDEXNOW_KEY/);
   if (!production) assert.equal(existsSync(new URL('indexnow.txt', out)), false);
-  if (root !== 'https://natanelia.github.io/zerocopy/' || !production) return;
+  if (root !== 'https://natanelia.github.io/heaplark/' || !production) return;
   // Simulate the production origin using only generated files. Never contact
   // a search service or the network in this test.
   const posts = [];

@@ -4,7 +4,7 @@ This is the original log-column workload. The current example is [the product ca
 
 [All use cases](../../docs/use-cases.md) · [Try the explorer](../README.md#log-explorer) · [Compare architectures](../README.md#investigation-benchmark)
 
-Search application events, inspect an error spike, and retain an investigation while new events arrive. This is a working example of zerocopy's shared-data model, not a claim that zerocopy is a log-specific library.
+Search application events, inspect an error spike, and retain an investigation while new events arrive. This is a working example of heaplark's shared-data model, not a claim that heaplark is a log-specific library.
 
 ## What the demo runs
 
@@ -42,7 +42,7 @@ The simple [getting-started example](../../docs/getting-started.md) uses a list 
 
 <!-- example: log-columns -->
 ```ts
-import { SharedList } from 'zerocopy';
+import { SharedList } from 'heaplark';
 
 const before = {
   level: new SharedList('number').push(0).push(2),
@@ -92,7 +92,7 @@ The investigation benchmark compares:
 
 Both copy strategies run automatically, for six cases and 42 measured samples. They describe worker data transfer, separate from local collection updates. It measures initial sharing, a query on an attached dataset, and append + publish + query. Queries do not resend the dataset. Construction, worker startup, and DOM rendering are reported separately or excluded explicitly. Every answer is checked against an independent native-array reference. The raw export includes all samples and the build source.
 
-For append-only arrays, an earlier view can also be retained by a length boundary. This workload does not establish that zerocopy is uniquely necessary for freezing logs. It demonstrates the uniform shared-collection model and lets you compare costs.
+For append-only arrays, an earlier view can also be retained by a length boundary. This workload does not establish that heaplark is uniquely necessary for freezing logs. It demonstrates the uniform shared-collection model and lets you compare costs.
 
 ## Apply the pattern elsewhere
 

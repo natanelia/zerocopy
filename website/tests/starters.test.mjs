@@ -27,7 +27,7 @@ for (const { slug, runtime, doc, scripts, files } of examples) {
     const source = readFileSync(new URL(doc, import.meta.url), 'utf8');
     const html = readFileSync(new URL(`../_site/docs/${slug}/index.html`, import.meta.url), 'utf8');
     const [_, data, name] = html.match(/href="data:application\/zip;base64,([^"]+)" download="([^"]+)\.zip"/);
-    assert.equal(name, 'zerocopy-' + runtime);
+    assert.equal(name, 'heaplark-' + runtime);
     const project = unzipSync(Buffer.from(data, 'base64'));
     assert.deepEqual(Object.keys(project).sort(), [...files.map(([file]) => file), 'package.json'].map(file => name + '/' + file).sort());
     const contents = file => strFromU8(project[name + '/' + file]);
@@ -39,8 +39,8 @@ for (const { slug, runtime, doc, scripts, files } of examples) {
     assert.equal(manifest.type, 'module');
     assert.equal(manifest.private, true);
     assert.deepEqual(manifest.scripts, scripts);
-    assert.equal(manifest.dependencies.zerocopy, version);
-    assert.ok(source.includes('zerocopy@' + manifest.dependencies.zerocopy));
+    assert.equal(manifest.dependencies.heaplark, version);
+    assert.ok(source.includes('heaplark@' + manifest.dependencies.heaplark));
     if (runtime === 'browser') assert.ok(source.includes('vite@' + manifest.devDependencies.vite));
   });
 }
@@ -65,7 +65,7 @@ for (const [slug, expected] of [
 test('published APIs and starter versions agree across HTML and Markdown', () => {
   for (const path of ['index.md', 'llms.txt', 'docs/builds/index.md', 'docs/builds/index.html']) {
     const text = readFileSync(new URL('../_site/' + path, import.meta.url), 'utf8');
-    assert.ok(text.includes('zerocopy@' + version), path);
+    assert.ok(text.includes('heaplark@' + version), path);
   }
   for (const slug of ['collections', 'sessions', 'memory', 'catalog', 'records', 'columnar']) {
     for (const file of ['index.md', 'index.html']) {

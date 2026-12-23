@@ -31,7 +31,7 @@ try {
         const data = (await link.getAttribute('href')).split(',')[1];
         await link.click();
         const zip = await download;
-        assert.equal(zip.suggestedFilename(), `zerocopy-${file}.zip`);
+        assert.equal(zip.suggestedFilename(), `heaplark-${file}.zip`);
         assert.deepEqual(readFileSync(await zip.path()), Buffer.from(data, 'base64'));
       }
       await page.goto(origin + base + 'docs/collections/');

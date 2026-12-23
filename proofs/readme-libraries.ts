@@ -155,7 +155,7 @@ mapCases('SharedSortedMap', SharedSortedMap, resetSortedMap, null, true);
 const rows: any[] = [];
 const sink = { value: undefined as any };
 // Observable return values prevent the unused read expressions in benchmark.ts.
-Object.defineProperty(globalThis, '__zerocopyReadmeBenchmarkSink', { value: sink, configurable: true });
+Object.defineProperty(globalThis, '__heaplarkReadmeBenchmarkSink', { value: sink, configurable: true });
 const rowKeys = [...new Set(cases.map(c => `${c.group}:${c.operation}`))].filter(key => !process.env.CASE_FILTER || process.env.CASE_FILTER.split(',').includes(key));
 for (const key of rowKeys) {
   const variants = cases.filter(c => `${c.group}:${c.operation}` === key);

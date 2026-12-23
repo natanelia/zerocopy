@@ -18,7 +18,7 @@ function starterPanel(slug, base) {
     <div class="starter-download">
       <div><strong>${browser ? 'Vite + TypeScript' : 'Node.js + JavaScript'}</strong>
       <p>Unzip the starter, then run <code>npm install</code> and <code>npm start</code> in its folder.</p></div>
-      <a class="button secondary" href="${starters[slug]}" download="zerocopy-${browser ? 'browser' : 'node'}.zip">${icon('download', 16)}Download starter</a>
+      <a class="button secondary" href="${starters[slug]}" download="heaplark-${browser ? 'browser' : 'node'}.zip">${icon('download', 16)}Download starter</a>
     </div>
   </div>`;
 }
@@ -128,7 +128,7 @@ export function docsDirectory(base) {
   return `<main id="main" class="directory wrap">
     <div class="directory-intro">
       <div class="page-intro">
-        <div class="eyebrow">${icon('book', 17)} zerocopy</div>
+        <div class="eyebrow">${icon('book', 17)} heaplark</div>
         <h1>Documentation</h1>
         <p>Share immutable collections across JavaScript workers. Start with a working example or go straight to the <a href="${base}docs/collections/">API reference</a>.</p>
       </div>

@@ -11,7 +11,7 @@ const phase = process.argv[2] ?? 'all';
 if (!['native', 'browser', 'all'].includes(phase)) {
   throw new Error('Usage: node scripts/ci/check-regressions.mjs [native|browser|all]');
 }
-const artifactRoot = resolve(process.env.CI_REGRESSION_ARTIFACTS ?? join(tmpdir(), 'zerocopy-ci-regressions'));
+const artifactRoot = resolve(process.env.CI_REGRESSION_ARTIFACTS ?? join(tmpdir(), 'heaplark-ci-regressions'));
 mkdirSync(artifactRoot, { recursive: true });
 const artifacts = mkdtempSync(join(artifactRoot, `${phase}-`));
 const checks = [];

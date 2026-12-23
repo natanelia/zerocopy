@@ -34,7 +34,7 @@ function show(result) {
   const detail = document.querySelector('#benchmark-detail'); detail.replaceChildren();
   const note = document.createElement('p'); note.textContent = `${result.config.entries.toLocaleString()} entries × ${result.config.readers} readers. All checksums passed. Lower times are better.`; detail.append(note);
   const builds = document.createElement('details'), caption = document.createElement('summary'); caption.textContent = 'One-time construction (excluded from bars)'; builds.append(caption);
-  const text = document.createElement('p'); text.textContent = BENCHMARK_PATHS.map(path => `${BENCHMARK_LABELS[path]}: ${format(result.construction[path + 'Ms'])} ms`).join('. ') + '. Immutable.js and Immer use batch construction; zerocopy uses persistent sets. These are setup costs, not an equivalent immutable-update comparison.'; builds.append(text); detail.append(builds);
+  const text = document.createElement('p'); text.textContent = BENCHMARK_PATHS.map(path => `${BENCHMARK_LABELS[path]}: ${format(result.construction[path + 'Ms'])} ms`).join('. ') + '. Immutable.js and Immer use batch construction; heaplark uses persistent sets. These are setup costs, not an equivalent immutable-update comparison.'; builds.append(text); detail.append(builds);
   status.textContent = 'Complete. All outputs match. Raw samples are available below.';
   document.querySelector('#export-results').disabled = false;
 }
@@ -65,7 +65,7 @@ cancelButton.addEventListener('click', () => { worker?.postMessage({ type: 'canc
 document.querySelector('#export-results').addEventListener('click', () => {
   if (!lastResult) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(lastResult, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'zerocopy-browser-benchmark.json'; link.click();
+  const link = document.createElement('a'); link.href = url; link.download = 'heaplark-browser-benchmark.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000); notify('Raw results exported.');
 });
 window.addEventListener('pagehide', () => {

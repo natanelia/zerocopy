@@ -9,7 +9,7 @@ export const chartData = JSON.parse(readFileSync(new URL('./memory-chart-data.js
 const recorded = JSON.parse(readFileSync(new URL('./recorded-memory.json', import.meta.url), 'utf8'));
 const MIB = 1048576;
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
-const labels = { shared: 'zerocopy', immutable: 'Immutable.js', native: 'Native replicas', centralized: 'One native owner' };
+const labels = { shared: 'heaplark', immutable: 'Immutable.js', native: 'Native replicas', centralized: 'One native owner' };
 const colors = { shared: '#52731a', immutable: '#256580', native: '#766294', centralized: '#606b61' };
 const kinds = Object.keys(labels);
 const fixtures = ['repeated', 'unique', 'unicode'];

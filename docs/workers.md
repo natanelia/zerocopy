@@ -8,7 +8,7 @@ Start with the three-file [task quickstart](task-quickstart.md). It filters in-s
 
 The examples below reuse `tasks.ts` and `catalog.worker.ts` from that quickstart. Each `main.ts` block replaces the quickstart's `main.ts`; do not append them to one file. Each example creates and cleans up its own resources.
 
-## Choose how much zerocopy manages
+## Choose how much heaplark manages
 
 | Your application | Use | Resource ownership |
 | --- | --- | --- |
@@ -48,9 +48,9 @@ import type { Model } from './tasks';
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { local } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { local } = await import('heaplark/worker');
 const { tasks } = await import('./tasks');
 
 const state = createState<Model>({
@@ -72,7 +72,7 @@ For direct synchronous access, use `state.current.stock.get('headphones')`. The 
 
 ## Connect an existing worker
 
-Keep your worker creation, URL, and lifecycle code. Add `serve(tasks)` to its entry, then connect the existing Worker object. Zerocopy adds event listeners; it does not replace `onmessage`.
+Keep your worker creation, URL, and lifecycle code. Add `serve(tasks)` to its entry, then connect the existing Worker object. HeapLark adds event listeners; it does not replace `onmessage`.
 
 **main.ts**
 
@@ -83,9 +83,9 @@ import type { Tasks } from './tasks';
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { connect } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { connect } = await import('heaplark/worker');
 
 const state = createState({
   stock: new SharedMap('number')
@@ -99,7 +99,7 @@ try {
   try {
     console.log(await compute.run.findAvailable(['headphones', 'keyboard', 'mouse'])); // ['headphones', 'keyboard']
   } finally {
-    compute.dispose(); // Detach zerocopy; do not terminate this worker.
+    compute.dispose(); // Detach heaplark; do not terminate this worker.
   }
 } finally {
   worker.terminate(); // The application owns it.
@@ -118,14 +118,14 @@ Use separate executors when workers have different roles or lifetimes. They can 
 <!-- example: dx-individual -->
 ```ts
 import type { Tasks } from './tasks';
-import type { Executor } from 'zerocopy/worker';
+import type { Executor } from 'heaplark/worker';
 
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { spawn } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { spawn } = await import('heaplark/worker');
 
 const state = createState({
   stock: new SharedMap('number')
@@ -167,9 +167,9 @@ import type { Tasks } from './tasks';
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { pool } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { pool } = await import('heaplark/worker');
 
 const state = createState({
   stock: new SharedMap('number')
@@ -215,7 +215,7 @@ Transfer a dedicated `MessagePort` through your own initialization message. Serv
 <!-- example: dx-port-worker -->
 ```ts
 /// <reference lib="webworker" />
-import { serve } from 'zerocopy/worker';
+import { serve } from 'heaplark/worker';
 import { tasks } from './tasks';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -238,9 +238,9 @@ import type { Tasks } from './tasks';
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { connect } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { connect } = await import('heaplark/worker');
 
 const state = createState({
   stock: new SharedMap('number')
@@ -280,7 +280,7 @@ This is a shared worker **instance with client-bound state**, not one automatica
 <!-- example: dx-shared-worker -->
 ```ts
 /// <reference lib="webworker" />
-import { serve } from 'zerocopy/worker';
+import { serve } from 'heaplark/worker';
 import { tasks } from './tasks';
 
 const scope = self as unknown as SharedWorkerGlobalScope;
@@ -305,9 +305,9 @@ if (!crossOriginIsolated) {
 if (typeof SharedWorker === 'undefined') {
   throw new Error('This browser does not support SharedWorker');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { spawn } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { spawn } = await import('heaplark/worker');
 
 const state = createState({
   stock: new SharedMap('number')
@@ -343,7 +343,7 @@ No browser headers are needed. Save these two files together in an application w
 <!-- example: dx-node-worker -->
 ```js
 import { parentPort } from 'node:worker_threads';
-import { defineTasks, serve } from 'zerocopy/worker';
+import { defineTasks, serve } from 'heaplark/worker';
 
 if (!parentPort) throw new Error('Run this file as a Node worker');
 const tasks = defineTasks()({
@@ -359,9 +359,9 @@ await serve(tasks, { endpoint: parentPort });
 <!-- example: dx-node-main -->
 ```js
 import { Worker } from 'node:worker_threads';
-import { SharedMap } from 'zerocopy';
-import { createState } from 'zerocopy/state';
-import { spawn } from 'zerocopy/worker';
+import { SharedMap } from 'heaplark';
+import { createState } from 'heaplark/state';
+import { spawn } from 'heaplark/worker';
 
 const state = createState({
   stock: new SharedMap('number')
@@ -394,9 +394,9 @@ This example is for type checking, not execution. Each `@ts-expect-error` line m
 
 <!-- example: dx-type-errors -->
 ```ts
-import { SharedMap } from 'zerocopy';
-import { createState } from 'zerocopy/state';
-import { local } from 'zerocopy/worker';
+import { SharedMap } from 'heaplark';
+import { createState } from 'heaplark/state';
+import { local } from 'heaplark/worker';
 import { tasks } from './tasks';
 
 const state = createState({ stock: new SharedMap('number') });
@@ -419,7 +419,7 @@ Use [`json<T>()`](api.md#typed-json-objects) for typed object values. It retains
 
 A task client accepts a collection record or a source with `getSnapshot()` and `subscribe(listener)`. `subscribe` must return an unsubscribe function. No new store is required.
 
-For Redux, pass `reduxSource(store, state => ({ stock: state.stock }))` from `zerocopy/redux` as the executor's `state`. Keep ordinary UI state out of that selection. For continuous publication without tasks, use [`bindRedux()`](worker-sessions.md#redux-and-other-stores).
+For Redux, pass `reduxSource(store, state => ({ stock: state.stock }))` from `heaplark/redux` as the executor's `state`. Keep ordinary UI state out of that selection. For continuous publication without tasks, use [`bindRedux()`](worker-sessions.md#redux-and-other-stores).
 
 Before a remote task is sent, the client reads `getSnapshot()` again. An update whose store notification is still pending is therefore included. This does not change how reducers run or permit concurrent writers.
 

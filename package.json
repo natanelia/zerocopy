@@ -1,7 +1,7 @@
 {
-  "name": "zerocopy",
+  "name": "heaplark",
   "version": "0.3.0",
-  "description": "Zero-copy immutable collections for JavaScript and TypeScript using SharedArrayBuffer and WebAssembly. Share maps, lists, and sets across workers.",
+  "description": "HeapLark provides zero-copy immutable collections for JavaScript and TypeScript using SharedArrayBuffer and WebAssembly. Share maps, lists, and sets across workers.",
   "type": "module",
   "main": "./dist/shared.js",
   "types": "./dist/types/shared.d.ts",
@@ -42,9 +42,9 @@
   "keywords": ["zero-copy", "javascript", "typescript", "immutable", "immutable-collections", "persistent", "data-structures", "shared-memory", "sharedarraybuffer", "webassembly", "wasm", "web-workers", "worker-threads", "hamt", "tanstack-db", "bun", "redux", "redux-toolkit"],
   "author": "natanelia",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/natanelia/zerocopy.git" },
-  "bugs": { "url": "https://github.com/natanelia/zerocopy/issues" },
-  "homepage": "https://natanelia.github.io/zerocopy/",
+  "repository": { "type": "git", "url": "git+https://github.com/natanelia/heaplark.git" },
+  "bugs": { "url": "https://github.com/natanelia/heaplark/issues" },
+  "homepage": "https://natanelia.github.io/heaplark/",
   "engines": { "bun": ">=1.0.0" },
   "devDependencies": {
     "@turf/bbox": "7.4.0",

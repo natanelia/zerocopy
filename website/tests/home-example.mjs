@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 // Exercise the files exactly as a developer would copy them from the rendered page.
 export async function checkHomepageExample(page) {
-  const directory = mkdtempSync(join(tmpdir(), 'zerocopy-home-'));
+  const directory = mkdtempSync(join(tmpdir(), 'heaplark-home-'));
   try {
     mkdirSync(join(directory, 'node_modules'));
-    symlinkSync(fileURLToPath(new URL('../../', import.meta.url)), join(directory, 'node_modules', 'zerocopy'), 'dir');
+    symlinkSync(fileURLToPath(new URL('../../', import.meta.url)), join(directory, 'node_modules', 'heaplark'), 'dir');
     for (const [panel, filename] of [['reader', 'worker.mjs'], ['owner', 'main.mjs']]) {
       await page.getByRole('tab', { name: filename }).click();
       const code = await page.locator('#panel-' + panel + ' code').innerText();

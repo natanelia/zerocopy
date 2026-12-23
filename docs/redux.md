@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Compatibility notes](redux-compatibility.md) · [Selectors and checkpoints](redux-checkpoints.md) · [Worker sharing](worker-sharing.md)
 
-`zerocopy/redux` integrates immutable collection handles with Redux Toolkit. It provides middleware options, selectors, DevTools configuration, a portable value codec, and trusted binary checkpoints. The adapter has no runtime dependency on Redux, React, or Immer.
+`heaplark/redux` integrates immutable collection handles with Redux Toolkit. It provides middleware options, selectors, DevTools configuration, a portable value codec, and trusted binary checkpoints. The adapter has no runtime dependency on Redux, React, or Immer.
 
 ## Configure a store
 
@@ -11,12 +11,12 @@ Immer can update the plain object that contains a collection. It does not draft 
 <!-- example: redux-store -->
 ```ts
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { SharedMap, compact } from 'zerocopy';
+import { SharedMap, compact } from 'heaplark';
 import {
-  zerocopyMiddlewareOptions,
-  createZerocopyDevToolsOptions,
+  heaplarkMiddlewareOptions,
+  createHeapLarkDevToolsOptions,
   setSharedMapValue,
-} from 'zerocopy/redux';
+} from 'heaplark/redux';
 
 const catalogSlice = createSlice({
   name: 'catalog',
@@ -40,8 +40,8 @@ const catalogSlice = createSlice({
 
 export const store = configureStore({
   reducer: { catalog: catalogSlice.reducer },
-  middleware: getDefaultMiddleware => getDefaultMiddleware(zerocopyMiddlewareOptions),
-  devTools: createZerocopyDevToolsOptions(),
+  middleware: getDefaultMiddleware => getDefaultMiddleware(heaplarkMiddlewareOptions),
+  devTools: createHeapLarkDevToolsOptions(),
 });
 export type RootState = ReturnType<typeof store.getState>;
 ```
@@ -58,7 +58,7 @@ Keep selections, panel settings, and request status in plain state. Use shared c
 
 ## Middleware behavior
 
-`zerocopyMiddlewareOptions` changes the serializability check's predicates and keeps the other default Toolkit middleware. Its immutability predicate follows Toolkit's primitive/frozen-object policy. `zerocopySerializableCheck` and `zerocopyImmutableCheck` are also available separately. Unsupported Dates, functions, promises, and other values outside collections are still reported. A global `serializableCheck: false` or blanket ignored state path is not required.
+`heaplarkMiddlewareOptions` changes the serializability check's predicates and keeps the other default Toolkit middleware. Its immutability predicate follows Toolkit's primitive/frozen-object policy. `heaplarkSerializableCheck` and `heaplarkImmutableCheck` are also available separately. Unsupported Dates, functions, promises, and other values outside collections are still reported. A global `serializableCheck: false` or blanket ignored state path is not required.
 
 A supported frozen collection is treated as an atomic value. The check does not iterate entries, decode all values, or inspect WASM memory on dispatch. This is constant work per handle, not per entry, and relies on the immutable API contract.
 
@@ -77,7 +77,7 @@ const stock = useSelector((state: RootState) => state.catalog.stock);
 Use a selector instance for an individual map entry:
 
 ```ts
-import { createSharedMapValueSelector } from 'zerocopy/redux';
+import { createSharedMapValueSelector } from 'heaplark/redux';
 
 export const selectCurrentStock = createSharedMapValueSelector(
   (state: RootState) => state.catalog.stock,
@@ -90,7 +90,7 @@ Object decoding uses a bounded cache. A raw `.get()` outside that cache can retu
 Use one selector per component or fixed selection. For an ID prop, `createSharedMapEntrySelector()` accepts additional arguments while keeping the same one-result cache:
 
 ```ts
-import { createSharedMapEntrySelector } from 'zerocopy/redux';
+import { createSharedMapEntrySelector } from 'heaplark/redux';
 
 const selectStockById = createSharedMapEntrySelector(
   (state: RootState) => state.catalog.stock,
@@ -105,28 +105,28 @@ A selector retains its last arena and value. Release unused selector instances w
 
 ## DevTools: summaries or portable values
 
-`createZerocopyDevToolsOptions()` defaults to `mode: 'summary'` and `maxAge: 50`. The monitor receives collection type, size, and value type, not every entity. The sanitizer does not execute ordinary getters. Actual Redux state remains unchanged. In-page history can still read retained snapshots. **Summary output is for display, not backup or rehydration.**
+`createHeapLarkDevToolsOptions()` defaults to `mode: 'summary'` and `maxAge: 50`. The monitor receives collection type, size, and value type, not every entity. The sanitizer does not execute ordinary getters. Actual Redux state remains unchanged. In-page history can still read retained snapshots. **Summary output is for display, not backup or rehydration.**
 
 Summary mode explicitly enables pause, lock, jump, skip, reorder, and dispatch. Import, export, persistence, and generated tests are disabled because summaries cannot reconstruct state. The history cursor does not automatically move to a new action while an older state is selected. Normal DevTools controls apply; `COMMIT` makes the selected state the new history base.
 
 For value export and restore:
 
 ```ts
-const devTools = createZerocopyDevToolsOptions({ mode: 'portable', maxAge: 30 });
+const devTools = createHeapLarkDevToolsOptions({ mode: 'portable', maxAge: 30 });
 ```
 
 Portable mode provides JSAN replacer, reviver, and serialization options together. Keep those options intact; do not replace `serialize.options` with `true`. Restored collections are writable and do not depend on an old pointer registry. Literal `$jsan`, `$zerocopyRedux`, and `$zerocopyReduxText` fields round-trip through an escaped transport. Read the [compatibility notes](redux-compatibility.md#jsans-reserved-property) for details.
 
 Portable mode walks values and allocates encoded JavaScript data. It is not zero-copy and can be expensive for large maps or long histories. Use summaries for routine large-map development and export values when needed. `maxAge` limits retained actions, not arena bytes.
 
-`createZerocopyDevTools` aliases `createZerocopyDevToolsOptions`. `sanitizeZerocopyState` and `summarizeZerocopyState` expose the same display-only operation.
+`createHeapLarkDevTools` aliases `createHeapLarkDevToolsOptions`. `sanitizeHeapLarkState` and `summarizeHeapLarkState` expose the same display-only operation.
 
 ## Save and restore application state
 
 ```ts
-import { createZerocopyCodec } from 'zerocopy/redux';
+import { createHeapLarkCodec } from 'heaplark/redux';
 
-const codec = createZerocopyCodec();
+const codec = createHeapLarkCodec();
 const saved = codec.stringify(store.getState());
 // Save the text using the application's storage system.
 const restored: unknown = codec.parse(saved);
@@ -143,21 +143,21 @@ Repeated references are encoded by value. Object aliases, wrapper identity, cros
 
 Default codec limits are 128 nesting levels, 1,000,000 visited values, 1,000,000 items per collection/record, and 64 Mi UTF-16 code units of text. They are validation limits, not a small-memory guarantee. Encoding creates output before the final text-length check. Use lower application limits for untrusted imports. Failed imports do not reset arenas or invalidate existing Redux state.
 
-For trusted, same-binary-format snapshots, `encodeZerocopyState()` and `serializeZerocopyState()` provide complete compacted binary checkpoints. These are separate from the logical codec and need temporary copies. Their envelope checks are not a hostile WASM graph validator. Read [Selectors and checkpoints](redux-checkpoints.md) before using them.
+For trusted, same-binary-format snapshots, `encodeHeapLarkState()` and `serializeHeapLarkState()` provide complete compacted binary checkpoints. These are separate from the logical codec and need temporary copies. Their envelope checks are not a hostile WASM graph validator. Read [Selectors and checkpoints](redux-checkpoints.md) before using them.
 
 ## Workers and ownership
 
 Send snapshots outside reducers, for example in listener middleware:
 
 ```ts
-import { getWorkerData } from 'zerocopy';
+import { getWorkerData } from 'heaplark';
 
 worker.postMessage(getWorkerData({ stock: store.getState().catalog.stock }));
 ```
 
 Do not put raw `WebAssembly.Memory`, `SharedArrayBuffer`, or worker objects in Redux actions. Attach snapshots with `initWorker()`. Include an application revision or request ID and discard stale results.
 
-An attached snapshot is suitable for read-only UI state, but reducers cannot allocate updates in its arena. Use `compact()` for an independent writable copy. Worker sharing does not make reducers asynchronous or remove catalog-filtering costs. Browser headers and runtime differences are covered in [Worker sharing](worker-sharing.md). The `bindRedux()` and `reduxSource()` session helpers remain exported from `zerocopy/redux`.
+An attached snapshot is suitable for read-only UI state, but reducers cannot allocate updates in its arena. Use `compact()` for an independent writable copy. Worker sharing does not make reducers asynchronous or remove catalog-filtering costs. Browser headers and runtime differences are covered in [Worker sharing](worker-sharing.md). The `bindRedux()` and `reduxSource()` session helpers remain exported from `heaplark/redux`.
 
 ## Memory and long editing sessions
 

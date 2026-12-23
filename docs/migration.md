@@ -2,13 +2,19 @@
 
 [Documentation](README.md) · [Architecture](architecture.md) · [Worker sharing](worker-sharing.md)
 
+## Move from ZeroCopy to HeapLark
+
+Existing installations of `zerocopy@0.3.0` can stay pinned. Once the HeapLark release is available, replace the dependency with `heaplark@0.3.0` and update the lockfile. Change imports from `zerocopy` to `heaplark`, keeping subpaths such as `/worker` and `/redux`. Rebuild the owner and workers together. Avoid loading both package copies in the same application.
+
+Redux exports such as `createZerocopyCodec` remain available under their original names and as aliases such as `createHeapLarkCodec`. Leave stored checkpoints, codec keys and worker protocol strings unchanged.
+
 ## Upgrade from 0.2.1
 
-Run `npm install zerocopy@0.3.0` and rebuild the owner and worker bundles together. Use the public package imports in Node.js, Bun and the browser. The package ships compiled JavaScript with embedded WebAssembly. Remove any direct imports of TypeScript or WASM files from inside the package.
+Run `npm install heaplark@0.3.0` and rebuild the owner and worker bundles together. Use the public package imports in Node.js, Bun and the browser. The package ships compiled JavaScript with embedded WebAssembly. Remove any direct imports of TypeScript or WASM files from inside the package.
 
 Existing collection snapshots use wire version 4. Keep using `get()` for a full object or switch to [`getView()`](api.md#read-selected-json-fields) for individual fields. Use [`SharedList.setMany()`](api.md#lists-stacks-and-queues) to apply several edits in one update.
 
-For a fixed schema, import [RecordMap](records.md) from `zerocopy/records` for keyed lookups or [ColumnTable](columnar.md) from `zerocopy/columnar` for scans. Each has its own worker transport. Build these structures from your application data and follow the corresponding guide to share them.
+For a fixed schema, import [RecordMap](records.md) from `heaplark/records` for keyed lookups or [ColumnTable](columnar.md) from `heaplark/columnar` for scans. Each has its own worker transport. Build these structures from your application data and follow the corresponding guide to share them.
 
 ## Upgrade from v0.1
 

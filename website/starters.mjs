@@ -24,8 +24,8 @@ function archive(name, guide, files, scripts) {
     return version;
   };
   const manifest = {
-    name: 'zerocopy-' + name, private: true, type: 'module', scripts,
-    dependencies: { zerocopy: pin('zerocopy') },
+    name: 'heaplark-' + name, private: true, type: 'module', scripts,
+    dependencies: { heaplark: pin('heaplark') },
     ...(name === 'browser' && { devDependencies: { vite: pin('vite') } }),
   };
   const project = { ...files, 'package.json': JSON.stringify(manifest, null, 2) };

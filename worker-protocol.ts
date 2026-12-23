@@ -65,8 +65,8 @@ export function errorOf(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
 }
 export function report(handler: SessionOptions['onError'], error: unknown): void {
-  try { if (handler) handler(errorOf(error)); else console.error('[zerocopy/worker]', error); }
-  catch (failure) { console.error('[zerocopy/worker] onError failed', failure); }
+  try { if (handler) handler(errorOf(error)); else console.error('[heaplark/worker]', error); }
+  catch (failure) { console.error('[heaplark/worker] onError failed', failure); }
 }
 export function notify<T>(listeners: Set<(value: T, version: number) => void>, value: T, version: number, onError?: SessionOptions['onError']): void {
   for (const listener of [...listeners]) {

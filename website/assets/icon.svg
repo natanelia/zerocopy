@@ -4,5 +4,5 @@
       <stop stop-color="#8bcfff"/><stop offset=".42" stop-color="#428dff"/><stop offset="1" stop-color="#2953ff"/>
     </linearGradient>
   </defs>
-  <path d="M10 3H39L31 11H2ZM21 15H34L19 25H6ZM9 29H38L30 37H1Z" fill="url(#blue)"/>
+  <path d="M8 3H17L15 16H29L31 3H40L34 37H25L27 24H13L11 37H2Z" fill="url(#blue)"/>
 </svg>

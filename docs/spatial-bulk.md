@@ -1,10 +1,10 @@
 # Scalar bulk point-in-box count
 
-This operation extends the optional `zerocopy/numeric` entry point. It uses a scalar Wasm loop, not explicit SIMD. The speedup being tested is removal of per-value JavaScript callbacks and a fused traversal over existing shared numeric leaves.
+This operation extends the optional `heaplark/numeric` entry point. It uses a scalar Wasm loop, not explicit SIMD. The speedup being tested is removal of per-value JavaScript callbacks and a fused traversal over existing shared numeric leaves.
 
 ```ts
-import { SharedList } from 'zerocopy';
-import { countPointsInBox } from 'zerocopy/numeric';
+import { SharedList } from 'heaplark';
+import { countPointsInBox } from 'heaplark/numeric';
 
 const points = new SharedList('number').pushMany([0, 0, 1, 1, 10, 10]);
 const count = countPointsInBox(points, {

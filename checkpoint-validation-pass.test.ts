@@ -70,7 +70,7 @@ describe('checkpoint validation before reconstruction', () => {
       for (const [tree, message] of badTrees) {
         const error = errorOf(() => decodeZerocopyState({ ...packet, tree }));
         assert.ok(error instanceof TypeError);
-        assert.equal(error.message, `zerocopy/redux: ${message}`);
+        assert.equal(error.message, `heaplark/redux: ${message}`);
       }
       assert.equal(instances, 0);
     } finally { WebAssembly.Instance = original; }

@@ -1,6 +1,6 @@
-import { SharedMap, SharedList } from 'zerocopy';
-import { createSharedState, createSharedSession, connectSharedSession, type SharedSource } from 'zerocopy/worker';
-import { bindRedux } from 'zerocopy/redux';
+import { SharedMap, SharedList } from 'heaplark';
+import { createSharedState, createSharedSession, connectSharedSession, type SharedSource } from 'heaplark/worker';
+import { bindRedux } from 'heaplark/redux';
 import { Worker as NodeWorker, MessageChannel as NodeChannel } from 'node:worker_threads';
 interface State { map: SharedMap<'number'>; list: SharedList<'string'> }
 const initial: State = { map: new SharedMap('number'), list: new SharedList('string') };
@@ -38,8 +38,8 @@ async function consumers(browser: Worker, node: NodeWorker, port: MessagePort, n
 void consumers;
 shared.dispose(); session.dispose(); single.dispose(); bound.dispose();
 
-import { defineTasks, local, type TaskContext } from 'zerocopy/worker';
-import { createState, type StateOf } from 'zerocopy/state';
+import { defineTasks, local, type TaskContext } from 'heaplark/worker';
+import { createState, type StateOf } from 'heaplark/state';
 
 const dxState = createState(initial);
 type DxState = StateOf<typeof dxState>;
@@ -60,7 +60,7 @@ localTasks.run.count({ key: 1 });
 localTasks.dispose(); dxState.dispose();
 
 // Transfer-list capability is opt-in; existing endpoint shapes remain assignable.
-import type { SharedEndpoint } from 'zerocopy/worker';
+import type { SharedEndpoint } from 'heaplark/worker';
 function copiedConsumers(browser: Worker, node: NodeWorker, port: MessagePort, nodePort: NodeChannel['port1']) {
   const copied = createSharedSession(initial, { copy: true });
   void copied.connect([browser, node, port, nodePort], { transferCopies: true });

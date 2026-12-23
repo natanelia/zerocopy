@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [API](api.md) · [Worker sharing](worker-sharing.md)
 
-`zerocopy/tanstack` exports `SharedCollection`, `sharedCollectionConfig`, and `withSharedCache`. These are small adapters around shared collection storage. They do not replace TanStack DB or configure a complete database application.
+`heaplark/tanstack` exports `SharedCollection`, `sharedCollectionConfig`, and `withSharedCache`. These are small adapters around shared collection storage. They do not replace TanStack DB or configure a complete database application.
 
 ## SharedCollection
 
@@ -12,7 +12,7 @@ Items need a string `id` and JSON-compatible fields. Updates return a new wrappe
 
 <!-- example: shared-collection -->
 ```ts
-import { SharedCollection } from 'zerocopy/tanstack';
+import { SharedCollection } from 'heaplark/tanstack';
 
 type User = { id: string; name: string };
 
@@ -29,7 +29,7 @@ The wrapper provides `get(key)`, `insert(item)`, `update(key, changes)`, `delete
 ## sharedCollectionConfig
 
 ```ts
-import { sharedCollectionConfig } from 'zerocopy/tanstack';
+import { sharedCollectionConfig } from 'heaplark/tanstack';
 
 const config = sharedCollectionConfig({
   id: 'todos',

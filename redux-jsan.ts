@@ -36,7 +36,7 @@ export function createPortableSerialization(codec: ZerocopyCodec = createZerocop
       // not false. This shared optional flag also gives their weak type an overlap.
       date: undefined as undefined,
       refs: false,
-      circular(): never { throw new TypeError('zerocopy Redux: cyclic DevTools state is not supported'); },
+      circular(): never { throw new TypeError('heaplark Redux: cyclic DevTools state is not supported'); },
     },
     replacer(_key: string, value: unknown): unknown {
       if (isSharedCollection(value)) return wrap(value);

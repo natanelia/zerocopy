@@ -6,9 +6,9 @@ The production baseline is main commit `75e3626ccc6400d1ae195aefdd3526906622009e
 The accepted candidate is `09e5fda3c6caa827e528e54a78f903079bb7556a`.
 It adds an optional numeric API. It does not accelerate existing `get`, `set`, or `forEach` calls automatically.
 
-The evidence below comes from [numeric proof run 36250211261](https://github.com/natanelia/zerocopy/actions/runs/36250211261). Both Linux x64 and Linux ARM64 jobs passed all 570 tests across 29 files, builds, type checks, the real Node worker proof, and the explicit Node performance gate. There are 24 numeric tests. The suite tests the scalar fallback, numeric edge cases, old snapshots, forks, growth, attached read-only arenas, and loads at the end of Wasm memory.
+The evidence below comes from [numeric proof run 36250211261](https://github.com/natanelia/heaplark/actions/runs/36250211261). Both Linux x64 and Linux ARM64 jobs passed all 570 tests across 29 files, builds, type checks, the real Node worker proof, and the explicit Node performance gate. There are 24 numeric tests. The suite tests the scalar fallback, numeric edge cases, old snapshots, forks, growth, attached read-only arenas, and loads at the end of Wasm memory.
 
-Raw sample artifacts: [x64](https://github.com/natanelia/zerocopy/actions/runs/36250211261/artifacts/10908533907) and [ARM64](https://github.com/natanelia/zerocopy/actions/runs/36250211261/artifacts/10908713437). These artifacts have a 30-day retention period. The committed benchmark and this summary remain available after artifact expiry.
+Raw sample artifacts: [x64](https://github.com/natanelia/heaplark/actions/runs/36250211261/artifacts/10908533907) and [ARM64](https://github.com/natanelia/heaplark/actions/runs/36250211261/artifacts/10908713437). These artifacts have a 30-day retention period. The committed benchmark and this summary remain available after artifact expiry.
 
 ## Accepted: bulk numeric range count
 
@@ -31,7 +31,7 @@ The production core and persistent layout are unchanged. An unsupported SIMD fea
 
 The initial prefix kernel extracted a SIMD byte mask on every group. It was slower than optimized scalar on ARM64. A second experiment computed the mask only after a mismatch and split equality from ordering.
 
-That refined kernel improved low-level long-key comparisons. However, the public API did not meet a no-regression acceptance rule. In [experiment run 36249972846](https://github.com/natanelia/zerocopy/actions/runs/36249972846), 15,000 existing-key writes with 8-byte keys took 6.925848 ms on baseline versus 7.491265 ms with SIMD on x64. With 36-byte keys, ARM64 took 6.974900 ms versus 7.548836 ms. A modest gain with 512-byte keys did not justify these regressions. No byte-helper production change is included.
+That refined kernel improved low-level long-key comparisons. However, the public API did not meet a no-regression acceptance rule. In [experiment run 36249972846](https://github.com/natanelia/heaplark/actions/runs/36249972846), 15,000 existing-key writes with 8-byte keys took 6.925848 ms on baseline versus 7.491265 ms with SIMD on x64. With 36-byte keys, ARM64 took 6.974900 ms versus 7.548836 ms. A modest gain with 512-byte keys did not justify these regressions. No byte-helper production change is included.
 
 The experiment's repeated-read case for 512-byte keys exceeds the character cache budget. Despite its original `warm-get` label, it is not an all-cache-hit benchmark. It must not be used to claim warm-cache acceleration.
 

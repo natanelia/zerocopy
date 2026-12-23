@@ -12,10 +12,10 @@ import { extract } from './doc-examples.mjs';
 // source-only docs checks and runs once in the hosted documentation workflow.
 assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Run this starter gate in GitHub Actions');
 const root = fileURLToPath(new URL('../', import.meta.url));
-const temporary = mkdtempSync(join(tmpdir(), 'zerocopy-vite-starter-'));
+const temporary = mkdtempSync(join(tmpdir(), 'heaplark-vite-starter-'));
 const artifacts = join(root, 'website/artifacts'); mkdirSync(artifacts, { recursive: true });
 const guide = 'docs/getting-started.md';
-const pins = { zerocopy: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, vite: '8.3.4' };
+const pins = { heaplark: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, vite: '8.3.4' };
 const expected = 'Owner current: 10001\nWorker current: 10001\nWorker retained: 10000';
 const files = [
   ['vite.config.mjs', 'starter-vite-config', 'js'], ['index.html', 'starter-html', 'html'],
@@ -68,7 +68,7 @@ async function checkBrowsers(phase) {
       await bounded(page.close(), 'validated starter page cleanup');
       assert.equal(check.navigations.length, 1, 'The first visit must complete without a full-page reload');
       assert.deepEqual(check.errors, []);
-      console.log(`Passed: published zerocopy ${pins.zerocopy}, Vite ${pins.vite}, ${phase}, ${name}, isolated worker counts.`);
+      console.log(`Passed: heaplark ${pins.heaplark}, Vite ${pins.vite}, ${phase}, ${name}, isolated worker counts.`);
       if (phase === 'development') {
         const plain = await browser.newPage(); plain.setDefaultTimeout(15000);
         await plain.route(origin + '/', async route => {
@@ -112,9 +112,11 @@ try {
     writeFileSync(join(temporary, file), source);
     result.sourceSHA256[file] = createHash('sha256').update(source).digest('hex');
   }
-  writeFileSync(join(temporary, 'package.json'), JSON.stringify({ name: 'zerocopy-starter-check', private: true,
-    dependencies: { zerocopy: pins.zerocopy }, devDependencies: { vite: pins.vite } }, null, 2));
-  result.stage = 'install exact published packages';
+  writeFileSync(join(temporary, 'package.json'), JSON.stringify({ name: 'heaplark-starter-check', private: true,
+    dependencies: { heaplark: process.env.GITHUB_EVENT_NAME === 'pull_request'
+      ? 'file:' + join(temporary, execFileSync('npm', ['pack', '--silent', '--pack-destination', temporary], { cwd: root, encoding: 'utf8' }).trim())
+      : pins.heaplark }, devDependencies: { vite: pins.vite } }, null, 2));
+  result.stage = 'install pinned packages';
   execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: temporary, stdio: 'inherit', timeout: 120000 });
   for (const [name, version] of Object.entries(pins)) {
     result.installedPackages[name] = JSON.parse(readFileSync(join(temporary, 'node_modules', name, 'package.json'))).version;

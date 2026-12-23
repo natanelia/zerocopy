@@ -1,10 +1,10 @@
 # Geometry operations
 
-Import optional geometry operations from `zerocopy/geometry`.
+Import optional geometry operations from `heaplark/geometry`.
 
 ```ts
-import { SharedList } from 'zerocopy';
-import { bboxXY } from 'zerocopy/geometry';
+import { SharedList } from 'heaplark';
+import { bboxXY } from 'heaplark/geometry';
 const importedXY = new Float64Array([0, 1, -2, 3, 4, -5]);
 const coordinates = new SharedList('number').pushMany(importedXY);
 const bounds = bboxXY(coordinates); // [-2, -5, 4, 3]
@@ -112,7 +112,7 @@ with alternating build order and exact output checks before timing.
 | Node 26.13.1 | 672.61 → 160.42 (4.19×) | 45.45 → 5.63 (8.07×) | 73.59 → 6.55 (11.24×) | 8.24 → 2.43 (3.39×) |
 | Bun 1.4.2 | 668.87 → 138.91 (4.82×) | 28.79 → 7.10 (4.06×) | 51.50 → 7.12 (7.24×) | 7.02 → 2.26 (3.11×) |
 
-The measurements cover zerocopy operations before rendering or worker
+The measurements cover heaplark operations before rendering or worker
 messaging. Full-tile packing into a fresh buffer varied more. In Chromium the
 edited-tile median rose from 1,518 to 1,786 µs, while the same-build control
 ranged from 1,677 to 2,068 µs across its two arms. The benchmark above also

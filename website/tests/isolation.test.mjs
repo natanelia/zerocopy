@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { ATTEMPT_PARAMETER, prepareIsolation } from '../assets/isolation.mjs';
 import { cacheEarlyRegistration } from './isolation-registration-cache.mjs';
 
-const route = 'https://example.test/zerocopy/previews/pr-10/test/compare/';
+const route = 'https://example.test/heaplark/previews/pr-10/test/compare/';
 const workerURL = new URL('isolation-sw.js', route);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 class Events extends EventTarget {
@@ -226,7 +226,7 @@ test('the cached-wrapper browser fixture leaves a fresh observer document native
   runInNewContext(`(${cacheEarlyRegistration.toString()})();`, { location: { pathname: '/' }, navigator });
   assert.equal(reads, 0);
   assert.throws(() => runInNewContext(`(${cacheEarlyRegistration.toString()})();`, {
-    location: { pathname: '/zerocopy/previews/pr-22/test/compare/' }, navigator,
+    location: { pathname: '/heaplark/previews/pr-22/test/compare/' }, navigator,
   }), /Observer API must remain untouched/);
   assert.equal(reads, 1, 'The regression fixture must still apply to demo documents');
 });

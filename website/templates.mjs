@@ -9,7 +9,7 @@ export { useCases } from './use-cases-template.mjs';
 
 export function shell({ title, description, body, base, route = '', script, version, sha, origin, noindex = false, verification, searchTitle = title }) {
   const href = path => base + path;
-  const wordmark = `<a class="wordmark" href="${href('')}" aria-label="zerocopy home"><span class="brand-symbol" aria-hidden="true"></span>zerocopy</a>`;
+  const wordmark = `<a class="wordmark" href="${href('')}" aria-label="HeapLark home"><span class="brand-symbol" aria-hidden="true"></span>HeapLark</a>`;
   const navigation = [
     ['Docs', 'docs/getting-started/', route.startsWith('docs/')],
     ['Playground', 'playground/', route === 'playground/'],
@@ -20,14 +20,14 @@ export function shell({ title, description, body, base, route = '', script, vers
     return `<a href="${href(path)}"${current}>${label}</a>`;
   }).join('');
   const canonical = origin ? `<link rel="canonical" href="${escape(origin + href(route))}"><meta property="og:url" content="${escape(origin + href(route))}">` : '';
-  const pageTitle = route ? `${searchTitle} · zerocopy` : title;
+  const pageTitle = route ? `${searchTitle} · HeapLark` : title;
   const discovery = discoveryHead({ base, route, origin, noindex, title, description, verification });
   const social = origin && !noindex ? escape(origin + href('assets/social.webp')) : '';
   const image = social ? `<meta property="og:image" content="${social}">
     <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="zerocopy. A main thread and three workers connected to a stack of shared memory.">
+    <meta property="og:image:alt" content="HeapLark. A main thread and three workers connected to a stack of shared memory.">
     <meta name="twitter:image" content="${social}">` : '';
-  const metadata = `<meta property="og:site_name" content="zerocopy">${image}<meta name="twitter:card" content="${social ? 'summary_large_image' : 'summary'}">${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
+  const metadata = `<meta property="og:site_name" content="HeapLark">${image}<meta name="twitter:card" content="${social ? 'summary_large_image' : 'summary'}">${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
   const style = file => `<link rel="stylesheet" href="${base}assets/${file}.css">`;
   const styles = !route ? style('home') + style('city')
     : route.startsWith('docs/') ? style('docs')
@@ -43,7 +43,7 @@ export function shell({ title, description, body, base, route = '', script, vers
   <meta property="og:type" content="website">${canonical}${metadata}${discovery}
   <link rel="icon" href="${href('assets/icon.svg')}" type="image/svg+xml">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="${href('assets/geist.woff2')}">
-  <script>try{if(localStorage.getItem('zerocopy-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+  <script>try{if(localStorage.getItem('heaplark-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
   ${!route ? `<link rel="modulepreload" href="${href('assets/memory-scene.mjs')}">
   <script>
     // A slow or blocked module still gets the static diagram.

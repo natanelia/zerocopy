@@ -10,7 +10,7 @@ import { MEMORY_SCHEMA, METHOD, KINDS, FIXTURES, STAGES, decorateColumns, median
 import { generateColumns } from '../website/assets/explorer-core.mjs';
 import { reference } from '../website/assets/explorer-reference.mjs';
 import { stageRuntime } from './investigation-memory-runtime.mjs';
-const root=fileURLToPath(new URL('../',import.meta.url)), runtime=mkdtempSync(join(tmpdir(),'zerocopy-worker-memory-'));
+const root=fileURLToPath(new URL('../',import.meta.url)), runtime=mkdtempSync(join(tmpdir(),'heaplark-worker-memory-'));
 const output=resolve(process.env.MEMORY_OUT || join(root,'proofs/results/investigation-memory'));
 const entries=Number(process.env.MEMORY_ENTRIES || 100000), trials=Number(process.env.MEMORY_TRIALS || 3);
 assert.ok(Number.isSafeInteger(trials)&&trials>=1&&trials<=10);

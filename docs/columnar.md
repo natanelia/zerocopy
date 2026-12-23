@@ -1,12 +1,12 @@
 # Column tables
 
-Use `ColumnTable` from `zerocopy/columnar` when you repeatedly filter or sum numeric and boolean columns across a fixed set of rows. For example, a dashboard can total the prices of active products by scanning only the price and availability columns. Edits produce new snapshots, and readers can keep using older ones.
+Use `ColumnTable` from `heaplark/columnar` when you repeatedly filter or sum numeric and boolean columns across a fixed set of rows. For example, a dashboard can total the prices of active products by scanning only the price and availability columns. Edits produce new snapshots, and readers can keep using older ones.
 
 If readers look up a product by string ID and read a few fields from a fixed schema, use [RecordMap](records.md). If new rows keep arriving, use [SharedList](api.md#lists-stacks-and-queues) to append them.
 
 <!-- example: column-table -->
 ```ts
-import { ColumnTable, openPublisher, openReader } from 'zerocopy/columnar';
+import { ColumnTable, openPublisher, openReader } from 'heaplark/columnar';
 
 const prices = ColumnTable.fromColumns(
   { cents: 'uint32', active: 'boolean' },
