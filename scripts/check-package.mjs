@@ -29,7 +29,7 @@ try {
   const imports = Object.keys(pkg.exports).map(path => path === '.' ? pkg.name : pkg.name + path.slice(1));
   const smoke = `import assert from 'node:assert/strict';
 import { SharedList, SharedMap, resetOrderedMap, resetOrderedSet } from 'heaplark';
-import { isSharedCollection, isHeapLarkCollection } from 'heaplark/redux';
+import { isSharedCollection, isHeapLarkCollection, isZerocopyCollection } from 'heaplark/redux';
 import { connect, createSharedState } from 'heaplark/worker';
 import { createState } from 'heaplark/state';
 assert.equal(createState, createSharedState);
@@ -41,7 +41,7 @@ if (typeof Bun !== 'undefined') {
   assert.equal(createState.name, 'createSharedState');
   assert.equal(resetOrderedSet.name, 'resetOrderedMap');
 }
-assert.equal(isSharedCollection, isHeapLarkCollection);
+assert.equal(isSharedCollection, isHeapLarkCollection, isZerocopyCollection);
 assert.equal(isSharedCollection.name, 'isSharedCollection');
 assert.equal(Object.hasOwn(connect, 'prototype'), false);
 assert.equal(Object.prototype.toString.call(connect), '[object AsyncFunction]');
