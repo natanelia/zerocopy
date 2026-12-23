@@ -8,8 +8,8 @@ export const MAX_EVENTS = 200_000;
 export const BATCH_SIZE = 2_000;
 export const PAGE_SIZE = 50;
 export const BUCKETS = 60;
-export const CHANNEL = 'zerocopy-log-explorer';
-export const RPC = 'zerocopy/log-demo/v1';
+export const CHANNEL = 'heaplark-log-explorer';
+export const RPC = 'heaplark/log-demo/v1';
 
 function integer(value, min, max, name) {
   if (!Number.isSafeInteger(value) || value < min || value > max) throw new RangeError(`${name} must be an integer from ${min} to ${max}`);
@@ -93,7 +93,7 @@ export function rowAt(view, index) {
 }
 // Yield a real task, not a microtask. Chained setTimeout(0) calls acquire a
 // minimum delay in browsers and can dominate the measurement. This scheduler
-// is shared by native, Immutable.js, and zerocopy paths with the same frequency.
+// is shared by native, Immutable.js, and heaplark paths with the same frequency.
 let yieldChannel;
 const yieldQueue = [];
 export function yieldToEvents() {

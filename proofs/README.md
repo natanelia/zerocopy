@@ -1,10 +1,10 @@
 # Benchmark reports
 
-The [README](../README.md#performance) compares zerocopy with Immutable.js and native collections. Reports in this directory preserve experiments against specific source versions. Do not apply their historical results or implementation descriptions to a different engine build.
+The [README](../README.md#performance) compares heaplark with Immutable.js and native collections. Reports in this directory preserve experiments against specific source versions. Do not apply their historical results or implementation descriptions to a different engine build.
 
 Current pull requests run the shared correctness checks in [CI](../.github/workflows/ci.yml). Use the manual [Diagnostics](../.github/workflows/diagnostics.yml) workflow for a selected compatibility or performance investigation; timing experiments do not run on every pull request.
 
-The former experiment-specific workflows are retained in [Git history](https://github.com/natanelia/zerocopy/tree/6ee24d20e6be91e1d757995770654a249b489d0f/.github/workflows), and report links below point to those archived definitions. To reproduce a historical experiment, check out its recorded source revision and follow that revision's workflow. This includes branch-specific protocols such as block traversal and worker-arena source manifests, which intentionally bind their original workflow and compiler inputs. Existing recordings, checksums, and historical patches remain unchanged.
+The former experiment-specific workflows are retained in [Git history](https://github.com/natanelia/heaplark/tree/6ee24d20e6be91e1d757995770654a249b489d0f/.github/workflows), and report links below point to those archived definitions. To reproduce a historical experiment, check out its recorded source revision and follow that revision's workflow. This includes branch-specific protocols such as block traversal and worker-arena source manifests, which intentionally bind their original workflow and compiler inputs. Existing recordings, checksums, and historical patches remain unchanged.
 
 | Report | Comparison |
 | --- | --- |
@@ -15,7 +15,7 @@ The former experiment-specific workflows are retained in [Git history](https://g
 | [Heap insertion allocation](heap-insert-allocation.md) | Avoid one discarded node on priority promotion; x64 Node/Bun results with five uncertain controls, October 9, 2026 |
 | [UTF-8 value writes](utf8-write-performance.md) | Reuse a portable encoding buffer; matched Node and Bun rounds, October 7, 2026 |
 | [Scalar map writes](map-set-performance.md) | Three libraries and a paired writer-index experiment, September 14, 2026 |
-| [Revision performance](revision-performance.md) | Block-storage revision against earlier zerocopy versions, September 13, 2026 |
+| [Revision performance](revision-performance.md) | Block-storage revision against earlier heaplark versions, September 13, 2026 |
 | [Recorded evidence](results/README.md) | Source hashes, raw rounds, summaries, and verification records |
 
 ## Initial persistent-engine experiment
@@ -139,9 +139,9 @@ node proofs/restore-local-evidence.mjs
 For the three-variant comparison, use a separate checkout. The driver writes generated WASM and a copy of the harness there; do not use a worktree with changes you need to keep.
 
 ```sh
-git worktree add --detach ../zerocopy-base 7aea44447177d37a303ab5c1b26d7c5e00e1c1f7
-ln -s "$PWD/node_modules" ../zerocopy-base/node_modules
-node proofs/run-comparison.mjs ../zerocopy-base proofs/results/ci.json
+git worktree add --detach ../heaplark-base 7aea44447177d37a303ab5c1b26d7c5e00e1c1f7
+ln -s "$PWD/node_modules" ../heaplark-base/node_modules
+node proofs/run-comparison.mjs ../heaplark-base proofs/results/ci.json
 ```
 
 The driver records raw samples and metadata and checks source hashes. `RESUME=1` resumes a checkpoint only when source and harness hashes match. New source builds produce new experiments; keep their results separate from the historical record. Correctness and deterministic allocation checks are gates, not noisy timing ratios.

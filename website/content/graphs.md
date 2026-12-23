@@ -18,6 +18,6 @@ Do not assume that two independently scheduled tasks capture the same revision. 
 
 ## Limits
 
-Zerocopy supplies collections and transport, not a graph algorithm, language server, conflict resolver, or parser. Long-lived analysis caches can retain old arenas. Bound cache lifetime, and compare against one graph-owning worker before adding more shared readers.
+HeapLark supplies collections and transport, not a graph algorithm, language server, conflict resolver, or parser. Long-lived analysis caches can retain old arenas. Bound cache lifetime, and compare against one graph-owning worker before adding more shared readers.
 
 This is a design pattern. The repository does not claim a completed graph application or measured graph-specific speedup.

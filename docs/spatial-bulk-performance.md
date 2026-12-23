@@ -4,7 +4,7 @@
 
 The accepted code is `9c87bd4075e01807c26168448bcce7e0a29af58c`, stacked on numeric range head `141bd6c02f3071d1a84f099a7017fcdb9362250c`. The production baseline for existing list iteration remains main `75e3626ccc6400d1ae195aefdd3526906622009e`. Existing `SharedList.forEach` code is unchanged.
 
-[Proof run 36251558718](https://github.com/natanelia/zerocopy/actions/runs/36251558718) passed on both Linux x64 and ARM64 before the PR was opened. Both jobs passed all **591 tests across 30 files**, source and strict public type checks, Wasm/browser/declaration builds, real Node worker proofs, and Node/Bun spatial performance gates. The earlier numeric range performance gate also passed.
+[Proof run 36251558718](https://github.com/natanelia/heaplark/actions/runs/36251558718) passed on both Linux x64 and ARM64 before the PR was opened. Both jobs passed all **591 tests across 30 files**, source and strict public type checks, Wasm/browser/declaration builds, real Node worker proofs, and Node/Bun spatial performance gates. The earlier numeric range performance gate also passed.
 
 ## Measured public API change
 
@@ -31,6 +31,6 @@ The range PR verified Chromium/Firefox browser-worker transport and documented a
 
 ## Raw samples and reproduction
 
-[Raw x64 samples and browser cases](https://github.com/natanelia/zerocopy/actions/runs/36251558718/artifacts/10909291245). [Raw ARM64 samples](https://github.com/natanelia/zerocopy/actions/runs/36251558718/artifacts/10909630489). Artifacts retain samples for 30 days. This summary and the reproduction scripts remain in the repository.
+[Raw x64 samples and browser cases](https://github.com/natanelia/heaplark/actions/runs/36251558718/artifacts/10909291245). [Raw ARM64 samples](https://github.com/natanelia/heaplark/actions/runs/36251558718/artifacts/10909630489). Artifacts retain samples for 30 days. This summary and the reproduction scripts remain in the repository.
 
 Run `PERF_GATE=1 node proofs/spatial-bulk-benchmark.mjs` and `PERF_GATE=1 bun proofs/spatial-bulk-benchmark.mjs` after the Wasm and browser builds. See `spatial-bulk.md` for API semantics. Rejected vectorized kernels remain on the experiment branch only.

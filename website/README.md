@@ -1,8 +1,8 @@
-# zerocopy documentation website
+# heaplark documentation website
 
-A static site for people learning to share immutable JavaScript collections across workers. The [homepage](https://natanelia.github.io/zerocopy/) opens with a three-dimensional storage diagram. Switch between shared and cloned storage to see what each worker holds. The walkthrough then shows the owner and reader code with a real example you can run in Node.js.
+A static site for people learning to share immutable JavaScript collections across workers. The [homepage](https://natanelia.github.io/heaplark/) opens with a three-dimensional storage diagram. Switch between shared and cloned storage to see what each worker holds. The walkthrough then shows the owner and reader code with a real example you can run in Node.js.
 
-[Browse every guide](https://natanelia.github.io/zerocopy/docs/) or open the [snapshot playground](https://natanelia.github.io/zerocopy/playground/). The catalog comparison and benchmarks use real workers. The Singapore illustration is a separate step-by-step simulation that loads only when opened.
+[Browse every guide](https://natanelia.github.io/heaplark/docs/) or open the [snapshot playground](https://natanelia.github.io/heaplark/playground/). The catalog comparison and benchmarks use real workers. The Singapore illustration is a separate step-by-step simulation that loads only when opened.
 
 ![The shared-memory stack separates into a backing store for each thread](tests/screenshots/home-motion.webp)
 
@@ -48,7 +48,7 @@ At `/historical/log-benchmark/`, compare six cases: shared snapshots; Immutable.
 
 Measure initial sharing, a query on attached data, and append + publish + query separately. Queries do not resend the dataset. Each case uses identical data and operations. A separate array implementation validates rows, counts, timeline buckets, service totals, errors, and latency sums outside timing.
 
-Two warm-ups precede seven samples per case. Order rotates, all 42 measured samples are exported with schema `zerocopy-investigation-benchmark/v3`, and no winner is assumed. Dataset construction is reported separately. Timings use a coordinator in place of the UI and exclude DOM paint, worker startup, and module loading. This is not a memory benchmark. The separate Map transport lab compares zerocopy, Immutable.js Map, and Immer Map. For append-only arrays, native designs can also retain an earlier view by length.
+Two warm-ups precede seven samples per case. Order rotates, all 42 measured samples are exported with schema `zerocopy-investigation-benchmark/v3`, and no winner is assumed. Dataset construction is reported separately. Timings use a coordinator in place of the UI and exclude DOM paint, worker startup, and module loading. This is not a memory benchmark. The separate Map transport lab compares heaplark, Immutable.js Map, and Immer Map. For append-only arrays, native designs can also retain an earlier view by length.
 
 ## Playground
 
@@ -60,13 +60,13 @@ The demo is opt-in. Disconnect and page navigation remove the session and termin
 
 To record the default transport and catalog runs together, build the website, install the Playwright Chromium and WebKit browsers and run `node website/tests/benchmark-defaults.mjs` from the repository root. It drives both pages at 10,000 entries with two readers, verifies the downloaded results and saves four JSON files to `website/artifacts/`. Use a separate `BROWSER_ARTIFACTS_DIR` for each build. Compare matching browser, case and phase medians. A cold local query and the time through the first answer measure different work.
 
-At `/lab/`, a dedicated coordinator builds deterministic string-keyed numeric maps, starts one to four reader workers, and measures full-snapshot fan-out plus a lookup for every key. The three paths use real zerocopy `SharedMap`, Immutable.js `Map`, and Immer-managed `Map` implementations. **Immutable.js and Immer use full copy on every publication**; zerocopy publishes shared descriptors. This control does not send incremental updates.
+At `/lab/`, a dedicated coordinator builds deterministic string-keyed numeric maps, starts one to four reader workers, and measures full-snapshot fan-out plus a lookup for every key. The three paths use real heaplark `SharedMap`, Immutable.js `Map`, and Immer-managed `Map` implementations. **Immutable.js and Immer use full copy on every publication**; heaplark publishes shared descriptors. This control does not send incremental updates.
 
-Each path gets two warm-ups and seven samples, in rotating order. Every reader checksum is verified. Bars show the median; text shows the interquartile range. Worker creation and library loading are outside timing. Every publication includes zerocopy descriptor creation and shared attachment, Immutable.js entry encoding plus structured cloning and Map reconstruction, or Immer Map structured cloning and replica freezing.
+Each path gets two warm-ups and seven samples, in rotating order. Every reader checksum is verified. Bars show the median; text shows the interquartile range. Worker creation and library loading are outside timing. Every publication includes heaplark descriptor creation and shared attachment, Immutable.js entry encoding plus structured cloning and Map reconstruction, or Immer Map structured cloning and replica freezing.
 
-Construction is reported separately: zerocopy uses persistent sets, Immutable.js uses `withMutations`, and Immer uses one `produce` batch with `enableMapSet` and default auto-freezing. These setup costs are not an equivalent immutable-update comparison. Snapshots do not change during the measured publication trials.
+Construction is reported separately: heaplark uses persistent sets, Immutable.js uses `withMutations`, and Immer uses one `produce` batch with `enableMapSet` and default auto-freezing. These setup costs are not an equivalent immutable-update comparison. Snapshots do not change during the measured publication trials.
 
-Any path can win. The lab does not measure memory, pure transfer time, persistent edit workloads, or overall application performance. Raw JSON uses schema `zerocopy-browser-benchmark/v2` and includes all 21 measured samples, environment information, workload settings, method, dependency versions, and build commit. Both upstream libraries are pinned, licensed, and served locally inside the lab's isolation scope. Neither is a zerocopy runtime dependency. Nothing is uploaded.
+Any path can win. The lab does not measure memory, pure transfer time, persistent edit workloads, or overall application performance. Raw JSON uses schema `zerocopy-browser-benchmark/v2` and includes all 21 measured samples, environment information, workload settings, method, dependency versions, and build commit. Both upstream libraries are pinned, licensed, and served locally inside the lab's isolation scope. Neither is a heaplark runtime dependency. Nothing is uploaded.
 
 ## Static hosting and isolation
 
@@ -78,7 +78,7 @@ Shared memory requires HTTPS (or localhost) and cross-origin isolation. This is 
 
 On GitHub Pages, each demo prepares itself automatically. It registers a network-only service worker scoped to that demo path and waits until that worker is active. Setup also observes `navigator.serviceWorker.ready`, checking the exact scope and script, to recover when registration views or lifecycle events are stale. A new navigation uses the active registration even when another tab installed it and the current page was not claimed. The worker adds isolation headers to same-origin responses without caching data. A first visit then refreshes once. Return visits normally need no setup refresh. The comparison still waits for **Load all four paths**; setup does not allocate datasets or start benchmarks.
 
-A temporary `__zerocopy_isolation` query marker limits setup to one automatic navigation, even when cookies or browser storage are blocked. The marker is removed after success; other query parameters and the fragment are retained. A failed attempt does not reload repeatedly. **Retry setup** appears only after failure when another attempt could help. Registration and activation share a 12-second deadline. The next document must report actual cross-origin isolation before the demo is enabled. Late completion after a timeout cannot trigger a reload. Unknown or unrelated service workers are not removed.
+A temporary `__heaplark_isolation` query marker limits setup to one automatic navigation, even when cookies or browser storage are blocked. The marker is removed after success; other query parameters and the fragment are retained. A failed attempt does not reload repeatedly. **Retry setup** appears only after failure when another attempt could help. Registration and activation share a 12-second deadline. The next document must report actual cross-origin isolation before the demo is enabled. Late completion after a timeout cannot trigger a reload. Unknown or unrelated service workers are not removed.
 
 The homepage and guides do not register the worker and remain outside the demo scopes. Insecure pages, unsupported browsers, and blocked setup retain readable documentation and a clear error. There is no silent copy fallback. Run `node --test website/tests/isolation.test.mjs` for state-machine tests and `node website/tests/isolation-browser.mjs` for Chromium/WebKit first-visit, return-visit, storage-blocked, failed-setup, and no-reload-loop tests.
 
@@ -86,7 +86,7 @@ Test this hosting path with `SITE_ISOLATED=false node website/serve.mjs`. Server
 
 ## Build paths and metadata
 
-`SITE_BASE=/zerocopy/` builds for a repository subpath. It defaults to `/`. Set `SITE_ORIGIN=https://natanelia.github.io` for canonical URLs and a sitemap. `SITE_COMMIT` or `GITHUB_SHA` records the actual build source; local builds use Git HEAD. Do not label an unverified npm version as the installed release.
+`SITE_BASE=/heaplark/` builds for a repository subpath. It defaults to `/`. Set `SITE_ORIGIN=https://natanelia.github.io` for canonical URLs and a sitemap. `SITE_COMMIT` or `GITHUB_SHA` records the actual build source; local builds use Git HEAD. Do not label an unverified npm version as the installed release.
 
 The site serves local search, a 404 page, standalone Markdown guides, an agent index and a build manifest. Geist and Geist Mono are served locally with their SIL Open Font Licenses in `assets/`. Brand marks come from Simple Icons. Demos use local copies of Immutable.js and Immer. There are no analytics or third-party runtime requests.
 
@@ -108,7 +108,7 @@ node website/tests/comparison-browser.mjs
 node website/tests/memory-browser.mjs
 ```
 
-Build first. Browser tests use the root Playwright dependency with Chromium and WebKit. `CHROMIUM_EXECUTABLE` can select a local executable. Tests cover live snapshot updates, retained history, checksum-checked benchmarks and export, cancellation, keyboard search, no-JS docs, mobile overflow, and the scoped service-worker fallback. Build and run these checks with both `/` and `/zerocopy/` prefixes.
+Build first. Browser tests use the root Playwright dependency with Chromium and WebKit. `CHROMIUM_EXECUTABLE` can select a local executable. Tests cover live snapshot updates, retained history, checksum-checked benchmarks and export, cancellation, keyboard search, no-JS docs, mobile overflow, and the scoped service-worker fallback. Build and run these checks with both `/` and `/heaplark/` prefixes.
 
 CI uploads the static output, test logs, and desktop/mobile screenshots. Existing library and Markdown checks remain separate and unchanged.
 
@@ -123,7 +123,7 @@ Include `<!-- no-pages-preview -->` in the PR body to run the checks and retain 
 The `Documentation website` workflow now publishes tested **same-repository PRs** to GitHub Pages. Each preview has its own path:
 
 ```text
-/zerocopy/previews/pr-<number>/<head-commit>/
+/heaplark/previews/pr-<number>/<head-commit>/
 ```
 
 The workflow creates or updates one bot comment with links to the homepage, live comparison and benchmark. The comment names both the PR head and the tested merge commit. It says **Preview ready** only after the public `build.json` matches the tested build. Failed or stale builds do not claim a working link. Closing a PR removes its preview files; reopening it builds a new preview.
@@ -138,16 +138,16 @@ Tested `main` builds publish the production documentation by default. Set the re
 
 ## Search indexing and repository discovery
 
-The [production site](https://natanelia.github.io/zerocopy/) exposes a [sitemap](https://natanelia.github.io/zerocopy/sitemap.xml) and a linked [guide directory](https://natanelia.github.io/zerocopy/docs/). Every page has a distinct title and description. Production HTML includes canonical URLs and social previews. The homepage associates the repository with the npm package through `SoftwareSourceCode`. The directory and guides use `CollectionPage`, `TechArticle` and breadcrumb markup. The 404 page, compatibility redirects and PR previews carry `noindex,nofollow`. Preview builds omit the sitemap, site verification, IndexNow key and structured data.
+The [production site](https://natanelia.github.io/heaplark/) exposes a [sitemap](https://natanelia.github.io/heaplark/sitemap.xml) and a linked [guide directory](https://natanelia.github.io/heaplark/docs/). Every page has a distinct title and description. Production HTML includes canonical URLs and social previews. The homepage associates the repository with the npm package through `SoftwareSourceCode`. The directory and guides use `CollectionPage`, `TechArticle` and breadcrumb markup. The 404 page, compatibility redirects and PR previews carry `noindex,nofollow`. Preview builds omit the sitemap, site verification, IndexNow key and structured data.
 
-GitHub Pages serves this site under `/zerocopy/`. [Crawlers use the host's root robots.txt](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec). A file under `/zerocopy/` cannot announce the sitemap to the whole host. Submit the full sitemap URL through each search provider.
+GitHub Pages serves this site under `/heaplark/`. [Crawlers use the host's root robots.txt](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec). A file under `/heaplark/` cannot announce the sitemap to the whole host. Submit the full sitemap URL through each search provider.
 
 ### Verify ownership and submit the sitemap
 
-1. Add `https://natanelia.github.io/zerocopy/` as a URL-prefix property in [Google Search Console](https://search.google.com/search-console). Select [HTML tag verification](https://support.google.com/webmasters/answer/9008080?hl=en). In GitHub **Settings → Secrets and variables → Actions → Variables**, set `GOOGLE_SITE_VERIFICATION` to the tag's `content` value alone.
+1. Add `https://natanelia.github.io/heaplark/` as a URL-prefix property in [Google Search Console](https://search.google.com/search-console). Select [HTML tag verification](https://support.google.com/webmasters/answer/9008080?hl=en). In GitHub **Settings → Secrets and variables → Actions → Variables**, set `GOOGLE_SITE_VERIFICATION` to the tag's `content` value alone.
 2. [Bing Webmaster Tools](https://www2.bing.com/webmasters/help/add-and-verify-site-12184f8b) can import a verified Google property. For separate Bing verification, set `BING_SITE_VERIFICATION` to the `msvalidate.01` content value. Only use public verification tokens issued for this site. Keep account credentials out of the build.
 3. Publish the tested `main` build. Variables take effect on the next build. Run `node website/ci/discovery.mjs` to check the live manifest, sitemap, canonical links, crawler directives and Markdown files. Confirm the printed commit matches the deployment. This command only reads public pages by default.
-4. Complete verification and [submit the sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) at `https://natanelia.github.io/zerocopy/sitemap.xml`. Use URL Inspection for the homepage, quickstart and API guide. Look at the reported crawl date, chosen canonical and exclusion reason before changing the site again.
+4. Complete verification and [submit the sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) at `https://natanelia.github.io/heaplark/sitemap.xml`. Use URL Inspection for the homepage, quickstart and API guide. Look at the reported crawl date, chosen canonical and exclusion reason before changing the site again.
 
 Keep the repository About website and npm homepage pointed at the production URL. Leave verification variables configured so the tokens survive subsequent publishes. Search services decide if and when to list a page.
 
@@ -165,7 +165,7 @@ The script checks the public site before sending anything. The normal build, CI 
 
 ### Documentation for AI readers
 
-[llms.txt](https://natanelia.github.io/zerocopy/llms.txt) groups the guides by topic. [llms-full.txt](https://natanelia.github.io/zerocopy/llms-full.txt) includes all guides in one request. Each guide advertises its own `index.md` and the shared index with [alternate and describedby links](https://llmstxt.org/). Old `markdown/<slug>.md` URLs remain available. The homepage's `index.md` includes both runnable Node.js files. All outputs use the build's origin and path prefix for internal links.
+[llms.txt](https://natanelia.github.io/heaplark/llms.txt) groups the guides by topic. [llms-full.txt](https://natanelia.github.io/heaplark/llms-full.txt) includes all guides in one request. Each guide advertises its own `index.md` and the shared index with [alternate and describedby links](https://llmstxt.org/). Old `markdown/<slug>.md` URLs remain available. The homepage's `index.md` includes both runnable Node.js files. All outputs use the build's origin and path prefix for internal links.
 
 These files help readers that support Markdown. [Google's AI search features](https://developers.google.com/search/docs/appearance/ai-features) still rely on ordinary search eligibility. For ChatGPT search, [OpenAI documents OAI-SearchBot separately from GPTBot](https://developers.openai.com/api/docs/bots/). Check the host's robots policy and HTTP responses if the site moves behind a CDN.
 
@@ -173,9 +173,9 @@ Run `node --test website/tests/seo.test.mjs website/tests/discovery.test.mjs` af
 
 ## Side-by-side comparison
 
-The `/historical/log-compare/` route runs **zerocopy, Immutable.js, Immer, and native arrays** over identical deterministic events. Each implementation has two real reader workers. One control surface applies the same search, service, severity, time filter, pagination, append, and freeze operation to all four views.
+The `/historical/log-compare/` route runs **heaplark, Immutable.js, Immer, and native arrays** over identical deterministic events. Each implementation has two real reader workers. One control surface applies the same search, service, severity, time filter, pagination, append, and freeze operation to all four views.
 
-Native arrays, Immutable.js Lists and Immer arrays use **incremental copy** by default: full initial data, then only appended events. The **full copy** option sends the entire updated dataset to each reader on every append. Both modes read attached data during queries. All four can retain this append-only stream: zerocopy, Immutable.js, and Immer keep immutable roots; native arrays keep a prefix length. There are no artificial delays or precomputed results. All result pages and aggregates are checked against the independent array reference after timing.
+Native arrays, Immutable.js Lists and Immer arrays use **incremental copy** by default: full initial data, then only appended events. The **full copy** option sends the entire updated dataset to each reader on every append. Both modes read attached data during queries. All four can retain this append-only stream: heaplark, Immutable.js, and Immer keep immutable roots; native arrays keep a prefix length. There are no artificial delays or precomputed results. All result pages and aggregates are checked against the independent array reference after timing.
 
 The transport counter reports logical event deliveries to worker replicas. It does not measure bytes, retained heap, or result-message traffic. Shared mode still sends descriptors, allocates wrappers, and decodes strings. Timing reports show publication/attachment and query completion separately. Owner construction and append work, startup, and DOM rendering are not included. Concurrent timings can be affected by CPU contention; use the rotated six-case historical benchmark for controlled samples of both copy strategies.
 
@@ -196,7 +196,7 @@ The product catalog uses the same small Blob module bootstrap for document-owned
 
 ## Immutable.js comparison
 
-The build copies the root package's exact pinned `immutable` dependency, upstream ESM distribution, and MIT license into the site. The version is included in `build.json` and both raw exports. There is no CDN dependency and no handwritten substitute for Immutable.js. The package is used only by the demos, not by the zerocopy runtime.
+The build copies the root package's exact pinned `immutable` dependency, upstream ESM distribution, and MIT license into the site. The version is included in `build.json` and both raw exports. There is no CDN dependency and no handwritten substitute for Immutable.js. The package is used only by the demos, not by the heaplark runtime.
 
 All four live implementations use five columns of primitive values. Immutable.js uses one `List` per column, `withMutations` for batch appends, and direct `get` calls during queries. The owner and both readers hold real Lists. The frozen view retains actual roots, including when a full replica replacement arrives. No full `toJS()` or array conversion occurs during a query.
 
@@ -250,3 +250,7 @@ The export uses `zerocopy-product-catalog-browser/v5`. Its 126 read records (28 
 The displayed historical memory charts use the earlier synthetic-record fixture and runtime with **incremental copy only** for native, Immutable.js and Immer replicas. They do not measure this product catalog or full-copy updates. Original data, source hashes, proof drivers and fixture modules remain unchanged. The separate catalog model prevents changing the old proof workload when the live example evolves. See [the catalog guide](content/catalog.md) and [recorded memory method](../docs/feature-map-memory.md).
 
 The original log implementations remain at `/historical/log-explorer/`, `/historical/log-compare/` and `/historical/log-benchmark/`. The earlier sections describe those historical routes. Run `node website/tests/feature-browser.mjs` after building to check real product workers, replacements, retained reads, Stop/restart/navigation, export and mobile layout.
+
+### Moving existing ZeroCopy links
+
+Keep the old project path serving until the new package and site are ready. A GitHub repository redirect does not serve the old Pages path. After building the production site with `SITE_BASE=/heaplark/`, run `node website/ci/legacy-pages.mjs website/artifacts/legacy` with an existing parent directory and a new output directory. Deploy the generated `zerocopy/` directory at the **owner site root** only after the new routes work. It cannot redirect old traffic from inside the HeapLark project directory. Prefer permanent HTTP redirects at the host if available. The static fallback uses immediate refresh, canonical links and a script to preserve queries and fragments. Verify old deep links before submitting the new sitemap.

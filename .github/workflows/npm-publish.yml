@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    if: github.repository == 'natanelia/heaplark' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -38,5 +38,5 @@ jobs:
       - run: bun install
       - name: Build, validate, and publish through npm trusted publishing
         # npm prepublishOnly runs builds, type checks, tests, and a tarball consumer check.
-        # Configure natanelia/zerocopy + npm-publish.yml as the npm trusted publisher.
+        # Configure natanelia/heaplark + npm-publish.yml as the npm trusted publisher.
         run: npm publish --access public --provenance

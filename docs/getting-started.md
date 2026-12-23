@@ -8,27 +8,27 @@ The first snapshot contains 10,000 event messages. The owner appends a timeout w
 
 ## Before you start
 
-Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **zerocopy 0.3.0**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
+Use Node.js 22.12 or later, npm, and a current browser with shared WebAssembly memory. This walkthrough uses **Vite 8.3.4**, TypeScript files, and **heaplark 0.3.0**. Vite serves the TypeScript entry and bundles the worker; no framework is required. The [Vite guide](https://vite.dev/guide/) describes its runtime requirements.
 
 You will see the owner and worker reach **10,001 events**, while the worker's retained snapshot stays at **10,000**. To see the result before setting up a project, open the [snapshot playground](../website/README.md#playground).
 
 For a server-side application, start with the complete [Node.js worker example](workers.md#nodejs-workers). It does not need browser response headers.
 
-## Install zerocopy
+## Install heaplark
 
-Create a small application with the [npm package](https://www.npmjs.com/package/zerocopy):
+Create a small application with the [npm package](https://www.npmjs.com/package/heaplark):
 
 ```sh
-mkdir zerocopy-starter
-cd zerocopy-starter
+mkdir heaplark-starter
+cd heaplark-starter
 npm init -y
-npm install --save-exact zerocopy@0.3.0
+npm install --save-exact heaplark@0.3.0
 npm install --save-dev --save-exact vite@8.3.4
 ```
 
 Keep the generated lockfile. The package includes JavaScript bundles, embedded WASM, and TypeScript declarations. This application does not need Bun or a Rust build.
 
-Already have a TypeScript application? Install zerocopy there, then apply the browser settings below using your bundler's equivalent worker support.
+Already have a TypeScript application? Install heaplark there, then apply the browser settings below using your bundler's equivalent worker support.
 
 ## Set up the browser
 
@@ -46,7 +46,7 @@ const headers = {
 export default defineConfig({
   server: { headers },
   preview: { headers },
-  optimizeDeps: { include: ['zerocopy', 'zerocopy/state', 'zerocopy/worker'] },
+  optimizeDeps: { include: ['heaplark', 'heaplark/state', 'heaplark/worker'] },
   build: { target: 'esnext' },
   worker: { format: 'es' },
 });
@@ -93,8 +93,8 @@ if (!crossOriginIsolated) {
   output.textContent = 'Shared memory is unavailable. Check the isolation headers and use localhost or HTTPS.';
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedList } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
+const { SharedList } = await import('heaplark');
+const { createState } = await import('heaplark/state');
 
 let events = new SharedList('string');
 for (let index = 0; index < 10_000; index++) {
@@ -128,8 +128,8 @@ console.log(state.current.events.size); // 10001 immediately on the owner.
 
 <!-- example: readme-direct-reader -->
 ```ts
-import type { SharedList } from 'zerocopy';
-import { connectSharedSession } from 'zerocopy/worker';
+import type { SharedList } from 'heaplark';
+import { connectSharedSession } from 'heaplark/worker';
 
 type Model = { events: SharedList<'string'> };
 const shared = await connectSharedSession<Model>(); // Initial connection only.
@@ -212,8 +212,8 @@ Disposal does not free individual collection nodes. Retained snapshots can keep 
 To try unreleased changes, build the current `main` branch instead of installing from npm:
 
 ```sh
-git clone --branch main https://github.com/natanelia/zerocopy.git
-cd zerocopy
+git clone --branch main https://github.com/natanelia/heaplark.git
+cd heaplark
 rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown
 bun install
 bun run build:wasm
@@ -225,7 +225,7 @@ npm pack --ignore-scripts
 Install the archive printed by `npm pack` in your application, for example:
 
 ```sh
-npm install /path/to/zerocopy-0.3.0.tgz
+npm install /path/to/heaplark-0.3.0.tgz
 ```
 
 The repository's CI uses Bun 1.4.2, Node.js 22, and the Rust compiler pinned in `rust-toolchain.toml`. Install rustup before running the source-build commands. The archive's version follows the source checkout; applications installing it do not need the Rust toolchain.

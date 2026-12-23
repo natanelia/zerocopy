@@ -33,7 +33,7 @@ test('discovers the stated source/configuration union without tests or nested ap
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 test('includes Rust kernel and build inputs while excluding Cargo output', () => {
-  const root = mkdtempSync(join(tmpdir(), 'zerocopy-rust-sources-'));
+  const root = mkdtempSync(join(tmpdir(), 'heaplark-rust-sources-'));
   try {
     mkdirSync(join(root, 'rust/src'), { recursive: true });
     mkdirSync(join(root, 'rust/target/release'), { recursive: true });

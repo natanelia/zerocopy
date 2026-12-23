@@ -58,14 +58,14 @@ describe('byte-oriented checkpoint imports', () => {
   ])('rejects %s with the existing base64 validation error', (_name, change) => {
     const packet = copyPacket(encodeZerocopyState(new SharedList('number').push(7)));
     packet.arenas[0].base64 = change(packet.arenas[0].base64);
-    expect(() => decodeZerocopyState(packet)).toThrow('zerocopy/redux: invalid base64 arena');
+    expect(() => decodeZerocopyState(packet)).toThrow('heaplark/redux: invalid base64 arena');
   });
 
   it('checks the decoded byte count even when encoded length and alphabet pass', () => {
     for (const [remainder, { packet }] of packetsByRemainder()) {
       const arena = packet.arenas[0];
       arena.base64 = remainder ? arena.base64.replace(/=/g, 'A') : arena.base64.slice(0, -1) + '=';
-      expect(() => decodeZerocopyState(packet)).toThrow('zerocopy/redux: arena length does not match its data');
+      expect(() => decodeZerocopyState(packet)).toThrow('heaplark/redux: arena length does not match its data');
     }
   });
 

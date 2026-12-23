@@ -14,8 +14,8 @@ Readers that produce new collections allocate in their own arenas. Send commands
 
 ## Do not confuse collections with a compute engine
 
-Zerocopy does not supply a game engine, physics solver, GPU pipeline, deterministic scheduler, or hard real-time guarantee. Typed arrays and transferred buffers can be a better fit for dense numeric kernels, audio, video, and GPU-bound work.
+HeapLark does not supply a game engine, physics solver, GPU pipeline, deterministic scheduler, or hard real-time guarantee. Typed arrays and transferred buffers can be a better fit for dense numeric kernels, audio, video, and GPU-bound work.
 
 Benchmark the whole pipeline, including immutable allocation, publication frequency, decoded values, and retained history. A rapidly changing frame can make a persistent collection model less suitable than a dedicated buffer representation.
 
-This is an application design, not a production simulation shipped by zerocopy. Use the [log explorer](log-explorer.md) to see the ownership and stable-reader pattern in a smaller working application.
+This is an application design, not a production simulation shipped by heaplark. Use the [log explorer](log-explorer.md) to see the ownership and stable-reader pattern in a smaller working application.

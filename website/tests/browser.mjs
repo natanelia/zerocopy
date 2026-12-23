@@ -66,7 +66,7 @@ try {
     await nav.getByRole('link', { name: label, exact: true }).click();
     assert.deepEqual(await navLinks(), primaryLinks);
     assert.equal(await nav.getByRole('link', { name: label }).getAttribute('aria-current'), 'page');
-    assert.equal(await page.locator('footer').getByRole('link', { name: 'zerocopy home' }).getAttribute('href'), base);
+    assert.equal(await page.locator('footer').getByRole('link', { name: 'HeapLark home' }).getAttribute('href'), base);
   }
   assert.ok(await page.locator('article').innerText().then(text => text.includes('connectSharedSession')));
   await page.screenshot({ path: screenshots + '/docs-desktop.png', fullPage: true });
@@ -162,13 +162,13 @@ try {
   assert.equal(await plain.locator('.scene-controls').isVisible(), false);
   assert.match(await plain.locator('.memory-scene canvas').evaluate(el => getComputedStyle(el).backgroundImage), /memory-scene\.webp/);
   assert.equal(await plain.locator('.quickstart').isVisible(), true);
-  assert.match(await plain.title(), /^natanelia\/zerocopy:/);
-  assert.equal(await plain.locator('footer a', { hasText: 'natanelia/zerocopy' }).isVisible(), true);
+  assert.match(await plain.title(), /^HeapLark:/);
+  assert.equal(await plain.locator('footer a', { hasText: 'natanelia/heaplark' }).isVisible(), true);
   assert.match(await plain.locator('.product-intro p').innerText(), /JavaScript and TypeScript library/);
   assert.equal(await plain.locator('#panel-owner pre').isVisible(), true);
   assert.equal(await plain.locator('#panel-reader pre').isVisible(), true);
   assert.equal(await plain.getByRole('link', { name: 'Try the product catalog' }).isVisible(), true);
-  assert.equal(await plain.locator('a[href="https://www.npmjs.com/package/zerocopy"]').isVisible(), true);
+  assert.equal(await plain.locator('a[href="https://www.npmjs.com/package/heaplark"]').isVisible(), true);
   await plain.goto(origin + base + 'docs/collections/'); assert.ok((await plain.locator('article').innerText()).includes('SharedMap')); await noJs.close();
   await context.close();
   console.log('Passed: desktop/mobile layout, lazy runtime, navigation, safe search, no-JS docs, actual worker snapshots, live benchmark checksums/export, and cancellation.');

@@ -2,14 +2,14 @@
 
 Background validation should not force the user to stop editing. Immutable snapshots give a calculation a stable view while newer edits create new versions.
 
-This is an application design pattern. Zerocopy does not supply an editor, undo manager, or collaboration protocol.
+This is an application design pattern. HeapLark does not supply an editor, undo manager, or collaboration protocol.
 
 ## Keep the version a calculation needs
 
 A collection update returns a new handle:
 
 ```ts
-import { SharedMap } from 'zerocopy';
+import { SharedMap } from 'heaplark';
 
 const before = new SharedMap('string').set('document-1', 'Draft title');
 const after = before.set('document-1', 'Updated title');
@@ -40,4 +40,4 @@ See [memory and ownership](../../docs/architecture.md) before treating immutable
 
 Multiple users editing one document need conflict handling. Shared memory does not supply conflict-free replication or a multi-writer allocator. Keep one owner for each writable arena and define how external edits become owner commands.
 
-Use zerocopy for local shared reads where it fits. Keep your collaboration and persistence mechanisms explicit.
+Use heaplark for local shared reads where it fits. Keep your collaboration and persistence mechanisms explicit.

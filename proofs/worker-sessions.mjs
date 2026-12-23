@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { Worker, MessageChannel, isMainThread, parentPort } from 'node:worker_threads';
-import * as z from 'zerocopy';
-import { createSharedState, connectSharedSession } from 'zerocopy/worker';
-import { bindRedux, zerocopyMiddlewareOptions } from 'zerocopy/redux';
+import * as z from 'heaplark';
+import { createSharedState, connectSharedSession } from 'heaplark/worker';
+import { bindRedux, heaplarkMiddlewareOptions } from 'heaplark/redux';
 import { configureStore } from '@reduxjs/toolkit';
 
 function waitFor(worker, sequence) {
@@ -90,7 +90,7 @@ if (!isMainThread) {
       if (action.type === 'panel') return { ...state, panel: !state.panel };
       return state;
     },
-    middleware: getDefault => getDefault(zerocopyMiddlewareOptions), devTools: false,
+    middleware: getDefault => getDefault(heaplarkMiddlewareOptions), devTools: false,
   });
   const { port1, port2 } = new MessageChannel();
   const receiving = connectSharedSession({ endpoint: port2 });

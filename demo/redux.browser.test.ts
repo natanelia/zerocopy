@@ -1,19 +1,19 @@
 import { expect, it } from 'vitest';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import { SharedMap, getWorkerData } from '../dist/shared.js';
-import { zerocopyMiddlewareOptions, isSharedCollection, createZerocopyCodec, createZerocopyDevToolsOptions } from '../dist/redux.js';
+import { heaplarkMiddlewareOptions, isSharedCollection, createHeapLarkCodec, createHeapLarkDevToolsOptions } from '../dist/redux.js';
 
 it('uses one engine for browser Redux and package-root snapshots', () => {
   const slice = createSlice({ name: 'browser', initialState: { map: new SharedMap('number') }, reducers: {
     set(state) { state.map = state.map.set('a', 42); },
   } });
-  const store = configureStore({ reducer: slice.reducer, middleware: get => get(zerocopyMiddlewareOptions), devTools: false });
+  const store = configureStore({ reducer: slice.reducer, middleware: get => get(heaplarkMiddlewareOptions), devTools: false });
   const before = store.getState(); store.dispatch(slice.actions.set());
   expect(isSharedCollection(store.getState().map)).toBe(true);
   expect(before.map.size).toBe(0); expect(store.getState().map.get('a')).toBe(42);
-  const codec = createZerocopyCodec(), restored = codec.parse(codec.stringify(store.getState()));
+  const codec = createHeapLarkCodec(), restored = codec.parse(codec.stringify(store.getState()));
   expect(restored.map.set('b', 2).size).toBe(2);
-  const serializer = createZerocopyDevToolsOptions({ mode: 'portable' }).serialize;
+  const serializer = createHeapLarkDevToolsOptions({ mode: 'portable' }).serialize;
   expect(JSON.parse(JSON.stringify(store.getState(), serializer.replacer), serializer.reviver).map.get('a')).toBe(42);
 });
 

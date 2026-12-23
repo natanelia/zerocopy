@@ -110,3 +110,33 @@ export const createZerocopyDevTools = createZerocopyDevToolsOptions;
 
 export { bindRedux, reduxSource } from './worker-redux';
 export type { ReduxSourceStore, BindReduxOptions } from './worker-redux';
+
+// Both spellings reference the same implementations, including middleware objects.
+export { createZerocopyCodec as createHeapLarkCodec } from './redux-codec';
+export type {
+  ZerocopyCodec as HeapLarkCodec,
+  ZerocopyCodecOptions as HeapLarkCodecOptions,
+  ZerocopyReduxEnvelope as HeapLarkReduxEnvelope,
+} from './redux-codec';
+export {
+  encodeZerocopyState as encodeHeapLarkState,
+  decodeZerocopyState as decodeHeapLarkState,
+  serializeZerocopyState as serializeHeapLarkState,
+  deserializeZerocopyState as deserializeHeapLarkState,
+} from './redux-checkpoint';
+export type {
+  ZerocopyCodecOptions as HeapLarkCheckpointOptions,
+  ZerocopyStatePacket as HeapLarkStatePacket,
+} from './redux-checkpoint';
+export {
+  isZerocopyCollection as isHeapLarkCollection,
+  isZerocopySerializable as isHeapLarkSerializable,
+  getZerocopyEntries as getHeapLarkEntries,
+  zerocopySerializableCheck as heaplarkSerializableCheck,
+  zerocopyImmutableCheck as heaplarkImmutableCheck,
+  zerocopyMiddlewareOptions as heaplarkMiddlewareOptions,
+  sanitizeZerocopyState as sanitizeHeapLarkState,
+  summarizeZerocopyState as summarizeHeapLarkState,
+  createZerocopyDevToolsOptions as createHeapLarkDevToolsOptions,
+  createZerocopyDevTools as createHeapLarkDevTools,
+};

@@ -22,4 +22,4 @@ Limit export history and retained views. Plan compaction or dataset replacement 
 
 For small tables, native arrays are simpler. For SQL joins and column-oriented query planning, compare a database engine. For a central worker that already returns small results efficiently, sharing may add complexity without enough benefit.
 
-This is an application pattern, not a table/grid component shipped by zerocopy. The [log explorer](log-explorer.md) implements its key elements: column data, two readers, bounded result pages, and a UI that reads selected rows locally.
+This is an application pattern, not a table/grid component shipped by heaplark. The [log explorer](log-explorer.md) implements its key elements: column data, two readers, bounded result pages, and a UI that reads selected rows locally.

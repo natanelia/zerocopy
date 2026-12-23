@@ -31,7 +31,7 @@ export function readReduxHeap(heap: SharedPriorityQueue<any>, encode: (value: un
  */
 export function restoreReduxHeap(rows: any[], type: string, isMaxHeap: boolean, arena: Arena,
   decode: (value: unknown) => any, check: (value: unknown) => void): SharedPriorityQueue<any> {
-  const bad = (): never => { throw new TypeError('zerocopy Redux: invalid heap topology or priority'); };
+  const bad = (): never => { throw new TypeError('heaplark Redux: invalid heap topology or priority'); };
   const parents = new Uint8Array(rows.length), ranks = new Uint32Array(rows.length), sizes = new Uint32Array(rows.length);
   const priorities: number[] = [], values: number[] = [];
   for (let i = 0; i < rows.length; i++) {

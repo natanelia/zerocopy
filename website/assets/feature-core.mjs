@@ -7,7 +7,7 @@ export const READ_COUNT = 1_000;
 export const EDIT_COUNT = 100;
 export const PAGE_SIZE = 12;
 export const MAX_REVISION = 12;
-export const RPC = 'zerocopy/feature-map/v1';
+export const RPC = 'heaplark/feature-map/v1';
 
 export function integer(value, min, max, name) {
   if (!Number.isSafeInteger(value) || value < min || value > max) throw new RangeError(`${name} must be an integer from ${min} to ${max}`);

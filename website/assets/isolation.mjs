@@ -2,7 +2,7 @@
  * Server COOP/COEP headers take the zero-registration, zero-reload path.
  * Static hosts get one automatic, demo-scoped service-worker navigation.
  */
-export const ATTEMPT_PARAMETER = '__zerocopy_isolation';
+export const ATTEMPT_PARAMETER = '__heaplark_isolation';
 
 function canHandleNavigation(worker, url) {
   return worker?.scriptURL === url.href &&

@@ -3,10 +3,10 @@ import { historyIntro, logFilters } from './history-template.mjs';
 import { icon } from './icons.mjs';
 
 const paths = [
-  ['shared', 'WITH ZEROCOPY', 'Shared snapshots', 'Both readers attach immutable collection roots. Each lookup is local.'],
+  ['shared', 'WITH HEAPLARK', 'Shared snapshots', 'Both readers attach immutable collection roots. Each lookup is local.'],
   ['immutable', 'IMMUTABLE.JS', 'Persistent Lists', 'Each reader stores its own Lists and can still read earlier roots.'],
   ['immer', 'IMMER', 'Frozen arrays', 'Each reader stores frozen arrays. Appending via produce preserves earlier roots.'],
-  ['native', 'WITHOUT ZEROCOPY · NATIVE', 'Native arrays', 'Each reader has its own arrays. Keeping a prefix length preserves the old view.'],
+  ['native', 'WITHOUT HEAPLARK · NATIVE', 'Native arrays', 'Each reader has its own arrays. Keeping a prefix length preserves the old view.'],
 ];
 
 function lane([path, label, title, description]) {
@@ -87,7 +87,7 @@ export function comparison(base) {
         <details><summary>Collection updates and retained views</summary>
           <p>Immutable.js uses Lists and batched <code>withMutations</code> appends. It shares structure across versions within one worker. Each reader reconstructs Lists from cloned columns and queries them directly.</p>
           <p>Immer arrays use batched <code>produce</code> appends with default auto-freezing. Each reader freezes a full replica or appends the delta. Changed arrays copy on write within each worker.</p>
-          <p>Freeze keeps the actual Immer, Immutable.js and zerocopy roots. Native arrays keep the prefix length for this append-only workload.</p>
+          <p>Freeze keeps the actual Immer, Immutable.js and heaplark roots. Native arrays keep the prefix length for this append-only workload.</p>
         </details>
         <h3>How to read the timings</h3>
         <p>The implementations compete for CPU. Timings cover publication and attachment separately from the queries. They exclude dataset construction, owner-side appends, startup, rendering and result checks.</p>

@@ -34,7 +34,7 @@ function compile(source, extension, browser = false) {
   js = js.replace(/(['"])\.\/tasks\1/g, `'./tasks.${extension}'`)
     .replace(/(['"])(\.\/[^'"\n]+)\.ts\1/g, (_match, _quote, file) => `'${file}.${extension}'`);
   if (browser) {
-    js = js.replace(/(['"])zerocopy(?:\/(worker|state))?\1/g,
+    js = js.replace(/(['"])heaplark(?:\/(worker|state))?\1/g,
       (_match, _quote, entry) => `'/dist/${entry ?? 'shared'}.js'`);
   }
   return js;
@@ -80,8 +80,8 @@ function checkTypes() {
   // for type checking; the complete quickstart files are executed unchanged.
   const previewPath = join(temporary, 'readme-preview.ts');
   writeFileSync(previewPath, `
-import type { SharedList } from 'zerocopy';
-import { connectSharedSession, type SharedState } from 'zerocopy/worker';
+import type { SharedList } from 'heaplark';
+import { connectSharedSession, type SharedState } from 'heaplark/worker';
 type Model = { events: SharedList<'string'> };
 declare const state: SharedState<Model>;
 declare const worker: Worker;
@@ -127,7 +127,7 @@ async function checkNode() {
   console.log('Passed: documented local execution and immediate update.');
 
   const { tasks } = await import(pathToFileURL(join(localDirectory, 'tasks.mjs')).href);
-  const { SharedMap } = await import('zerocopy');
+  const { SharedMap } = await import('heaplark');
   const stock = new SharedMap('number').set('headphones', 12).set('keyboard', 8).set('mouse', 0);
   const context = { state: { stock }, signal: new AbortController().signal };
   assert.deepEqual(tasks.findAvailable(context, ['mouse', 'missing', 'keyboard', 'headphones']), ['keyboard', 'headphones']);

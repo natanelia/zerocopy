@@ -16,8 +16,8 @@ Follow the [package installation and browser setup](getting-started.md) first. T
 
 <!-- example: dx-tasks -->
 ```ts
-import type { SharedMap } from 'zerocopy';
-import { defineTasks } from 'zerocopy/worker';
+import type { SharedMap } from 'heaplark';
+import { defineTasks } from 'heaplark/worker';
 
 export interface Model { stock: SharedMap<'number'> }
 export const tasks = defineTasks<Model>()({
@@ -34,7 +34,7 @@ export type Tasks = typeof tasks;
 
 <!-- example: dx-worker -->
 ```ts
-import { serve } from 'zerocopy/worker';
+import { serve } from 'heaplark/worker';
 import { tasks } from './tasks';
 
 await serve(tasks);
@@ -51,9 +51,9 @@ import type { Tasks } from './tasks';
 if (!crossOriginIsolated) {
   throw new Error('Shared worker memory requires cross-origin isolation');
 }
-const { SharedMap } = await import('zerocopy');
-const { createState } = await import('zerocopy/state');
-const { spawn } = await import('zerocopy/worker');
+const { SharedMap } = await import('heaplark');
+const { createState } = await import('heaplark/state');
+const { spawn } = await import('heaplark/worker');
 
 const state = createState({
   stock: new SharedMap('number')

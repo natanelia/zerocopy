@@ -30,8 +30,8 @@ export function configuration(env = process.env) {
 }
 
 export function plan(config, { root = repository, output, baseline } = {}) {
-  const results = resolve(output || join(tmpdir(), 'zerocopy-diagnostic-plan'));
-  const before = baseline || join(tmpdir(), 'zerocopy-diagnostic-baseline');
+  const results = resolve(output || join(tmpdir(), 'heaplark-diagnostic-plan'));
+  const before = baseline || join(tmpdir(), 'heaplark-diagnostic-baseline');
   const steps = [], fixedOutputs = [];
   const add = (name, command, args, env = {}) => steps.push({ name, command, args, env });
   const node = (name, args, env) => add(name, 'node', args, env);
@@ -215,7 +215,7 @@ function main() {
     'Usage: node scripts/ci/diagnostics.mjs [--validate|--plan]');
   if (process.argv[2] === '--validate') { console.log(JSON.stringify(config, null, 2)); return; }
   if (process.argv[2] === '--plan') { console.log(JSON.stringify(plan(config), null, 2)); return; }
-  const temporary = mkdtempSync(join(tmpdir(), 'zerocopy-diagnostics-'));
+  const temporary = mkdtempSync(join(tmpdir(), 'heaplark-diagnostics-'));
   try {
     const output = resolve(process.env.DIAGNOSTIC_OUTPUT || join(temporary, 'artifacts'));
     execute(plan(config, { output, baseline: join(temporary, 'baseline') }), config);

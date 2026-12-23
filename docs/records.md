@@ -4,13 +4,13 @@ Use `RecordMap` when many records have the same shape and workers need to look t
 
 Choose [SharedMap with typed JSON](api.md#typed-json-objects) if products have different fields or you usually replace whole objects. Choose [ColumnTable](columnar.md) if you need a total across a fixed set of products, such as the sum of prices for available items.
 
-Install `zerocopy@0.3.0` and import `RecordMap` from `zerocopy/records`.
+Install `heaplark@0.3.0` and import `RecordMap` from `heaplark/records`.
 
 ## Build and read a snapshot
 
 <!-- example: record-map -->
 ```ts
-import { RecordMap } from 'zerocopy/records';
+import { RecordMap } from 'heaplark/records';
 
 const inventory = RecordMap.from({
   name: 'string',

@@ -68,10 +68,10 @@ function steps() {
 
 function questions(base) {
   const items = [
-    ['What does “zero copy” mean?', 'zerocopy lets Web Workers and Node.js worker threads read the same immutable collections. In shared mode, workers attach to one backing store through SharedArrayBuffer and WebAssembly. Connecting and publishing still send descriptors. Decoding a string or turning a JSON record into a JavaScript object can still allocate.', 'mental-model', 'See how sharing works'],
+    ['What does “zero copy” mean?', 'heaplark lets Web Workers and Node.js worker threads read the same immutable collections. In shared mode, workers attach to one backing store through SharedArrayBuffer and WebAssembly. Connecting and publishing still send descriptors. Decoding a string or turning a JSON record into a JavaScript object can still allocate.', 'mental-model', 'See how sharing works'],
     ['Which runtimes support it?', 'Node.js worker threads support shared memory. Dedicated Web Workers require cross-origin isolation, including the COOP and COEP response headers. Bun copies snapshots by default. Browser SharedWorker connections need explicit copy mode.', 'workers/#browser-setup', 'Check the setup'],
     ['Can multiple workers write at once?', 'Each memory arena has one writer. Other threads read immutable snapshots. Send edits to the owner or create a separate collection with its own writer. Plan for compaction in long-running applications.', 'memory', 'Understand ownership'],
-    ['When should I use a native Map instead?', 'For small collections or work on a single thread, a native Map or array is usually simpler. Try zerocopy when several workers need the same large, changing input and copying it is expensive.', 'use-cases', 'Compare alternatives'],
+    ['When should I use a native Map instead?', 'For small collections or work on a single thread, a native Map or array is usually simpler. Try heaplark when several workers need the same large, changing input and copying it is expensive.', 'use-cases', 'Compare alternatives'],
   ];
   return `<div class="answers">${items.map(([title, content, route, label]) => `<details>
     <summary>${title}<span aria-hidden="true"></span></summary><p>${content}</p>
@@ -86,11 +86,11 @@ export function home(base, version) {
       <div class="hero-inner wrap">
         <div class="product-intro">
           <a class="release-link" href="${npmPackage}/v/${escape(version)}"><span class="status-dot"></span> v${escape(version)} <span>Available on npm</span>${icon('external', 14)}</a>
-          <h1 id="product-title">One dataset.<br>Many workers.<br><span>Zero copies.</span></h1>
+          <h1 id="product-title">HeapLark.<br>Many workers.<br><span>Zero copies.</span></h1>
           <p>A JavaScript and TypeScript library for sharing immutable maps, lists, and sets across workers without cloning your data.</p>
           <div class="product-actions">
             <a class="quickstart button primary" href="${base}docs/getting-started/">Get started ${icon('right', 18)}</a>
-            <div class="install-command"><span aria-hidden="true">$</span><code>npm i zerocopy</code><button type="button" class="copy-install" aria-label="Copy npm install command" title="Copy npm install command" disabled>${icon('copy', 17)}${icon('check', 17)}</button></div>
+            <div class="install-command"><span aria-hidden="true">$</span><code>npm i heaplark</code><button type="button" class="copy-install" aria-label="Copy npm install command" title="Copy npm install command" disabled>${icon('copy', 17)}${icon('check', 17)}</button></div>
           </div>
         </div>
         ${memoryScene()}

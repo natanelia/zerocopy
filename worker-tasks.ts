@@ -82,7 +82,7 @@ function releaseResource(resource: any): void {
   try { resource.port?.close?.(); } catch {}
 }
 function report(options: Pick<ServeOptions, 'onError'>, error: Error): void {
-  try { options.onError?.(error); } catch (failure) { console.error('[zerocopy/worker]', failure); }
+  try { options.onError?.(error); } catch (failure) { console.error('[heaplark/worker]', failure); }
 }
 function checkCall(closed: boolean, signal?: AbortSignal, pool = false) {
   if (closed) throw new Error(pool ? 'Worker pool is closed' : 'Worker executor is closed');

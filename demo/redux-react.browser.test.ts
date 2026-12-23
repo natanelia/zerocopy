@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { Provider, useSelector } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import { SharedMap, compact } from '../dist/shared.js';
-import { zerocopyMiddlewareOptions, createSharedMapValueSelector } from '../dist/redux.js';
+import { heaplarkMiddlewareOptions, createSharedMapValueSelector } from '../dist/redux.js';
 
 it('does not render an uncached selected entity for unrelated Redux updates', () => {
   const map = compact(new SharedMap('object').setMany(Array.from({ length: 2060 }, (_, i) => [String(i), { i }])));
@@ -15,7 +15,7 @@ it('does not render an uncached selected entity for unrelated Redux updates', ()
     otherEntity(state) { state.map = state.map.set('other', { i: -1 }); },
     selectedEntity(state) { state.map = state.map.set('2050', { i: 42 }); },
   } });
-  const store = configureStore({ reducer: slice.reducer, middleware: get => get(zerocopyMiddlewareOptions), devTools: false });
+  const store = configureStore({ reducer: slice.reducer, middleware: get => get(heaplarkMiddlewareOptions), devTools: false });
   const select = createSharedMapValueSelector(state => state.map, () => '2050');
   let renders = 0;
   const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});

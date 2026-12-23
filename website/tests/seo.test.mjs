@@ -15,7 +15,9 @@ test('production documentation publishes by default, with an explicit opt-out', 
 
 test('the homepage identifies the library, not only its slogan', () => {
   const html = read('index.html');
-  assert.match(html, /<title>natanelia\/zerocopy: Immutable collections for JavaScript and TypeScript<\/title>/);
+  assert.match(html, /<title>HeapLark: Immutable collections for JavaScript and TypeScript<\/title>/);
+  assert.match(html, /<meta name="description" content="HeapLark shares/);
+  assert.match(html, /<h1 id="product-title">HeapLark/);
   const body = html.split('<body')[1];
   assert.ok(body.includes(`<a href="${repository}">${projectName}</a>`));
   assert.match(body, /A JavaScript and TypeScript library for sharing immutable maps, lists, and sets/);
@@ -78,7 +80,7 @@ test('built pages describe the source project only on the canonical production h
     assert.equal(data[0]['@type'], 'SoftwareSourceCode');
     assert.equal(data[0]['@id'], repository);
     assert.equal(data[0].name, projectName);
-    assert.equal(data[0].alternateName, 'zerocopy');
+    assert.equal(data[0].alternateName, 'HeapLark');
     assert.equal(data[0].url, canonical[1]);
     assert.equal(data[0].codeRepository, repository);
     assert.equal(data[0].license, `${repository}/blob/main/LICENSE`);
@@ -91,7 +93,7 @@ test('built pages describe the source project only on the canonical production h
 test('project identity uses the deployment URL and cannot escape its JSON-LD script', () => {
   const description = 'Shared "maps" & lists </script><script>alert(1)</script>';
   const options = { title: projectName, description, body: '<main></main>', version: '0.2.1', sha: 'a'.repeat(40), origin: 'https://example.test' };
-  for (const base of ['/', '/zerocopy/']) {
+  for (const base of ['/', '/heaplark/']) {
     const html = shell({ ...options, base });
     assert.equal(projectData(html)[0].url, options.origin + base);
     assert.equal(projectData(html)[0].description, description);
@@ -140,7 +142,7 @@ test('titles and descriptions identify distinct pages, with production breadcrum
 });
 
 test('verification tags are opt-in and confined to the production homepage', () => {
-  const options = { base: '/zerocopy/', title: 'Guide', description: 'Example', body: '', version: '0.2.1', sha: 'a'.repeat(40), origin: 'https://example.test' };
+  const options = { base: '/heaplark/', title: 'Guide', description: 'Example', body: '', version: '0.2.1', sha: 'a'.repeat(40), origin: 'https://example.test' };
   const verification = { google: 'abc_123-xyz', bing: 'F123456789ABC' };
   assert.doesNotMatch(shell(options), /google-site-verification|msvalidate\.01/);
   const html = shell({ ...options, verification });

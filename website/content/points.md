@@ -1,16 +1,16 @@
 # Coordinates and bounds
 
-A shared numeric list can store a sequence of two-dimensional points as alternating x and y coordinates. The optional `zerocopy/geometry` and `zerocopy/numeric` modules read a snapshot directly. They work in a reader worker too.
+A shared numeric list can store a sequence of two-dimensional points as alternating x and y coordinates. The optional `heaplark/geometry` and `heaplark/numeric` modules read a snapshot directly. They work in a reader worker too.
 
 ## Measure a set of points
 
-This example works with `zerocopy@0.3.0`. Save it as `points.mjs` and run `node points.mjs`.
+This example works with `heaplark@0.3.0`. Save it as `points.mjs` and run `node points.mjs`.
 
 <!-- example: point-bounds -->
 ```js
-import { SharedList } from 'zerocopy';
-import { bboxXY } from 'zerocopy/geometry';
-import { countPointsInBox } from 'zerocopy/numeric';
+import { SharedList } from 'heaplark';
+import { bboxXY } from 'heaplark/geometry';
+import { countPointsInBox } from 'heaplark/numeric';
 
 const points = new SharedList('number').pushMany([
   1, 1,   // A

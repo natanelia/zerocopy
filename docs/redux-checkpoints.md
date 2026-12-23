@@ -4,11 +4,11 @@ These additions preserve the logical persistence codec, Redux helpers, regressio
 
 ## Development checks
 
-`zerocopyMiddlewareOptions` keeps Redux Toolkit checks enabled. Shared collections are validated as atomic immutable values; their entries and WASM bytes are not scanned on each dispatch. `zerocopySerializableCheck` and `zerocopyImmutableCheck` are also exported separately. The immutability policy matches Toolkit's normal primitive/frozen-object policy. Unsupported ordinary action values and mutations still produce errors.
+`heaplarkMiddlewareOptions` keeps Redux Toolkit checks enabled. Shared collections are validated as atomic immutable values; their entries and WASM bytes are not scanned on each dispatch. `heaplarkSerializableCheck` and `heaplarkImmutableCheck` are also exported separately. The immutability policy matches Toolkit's normal primitive/frozen-object policy. Unsupported ordinary action values and mutations still produce errors.
 
 ## DevTools modes
 
-`createZerocopyDevToolsOptions()` defaults to summary mode with a 50-state history limit. Its summary contains collection kind, size, and value type. It does not read collection contents. The sanitizer does not execute ordinary getters. The in-page store retains the real snapshots.
+`createHeapLarkDevToolsOptions()` defaults to summary mode with a 50-state history limit. Its summary contains collection kind, size, and value type. It does not read collection contents. The sanitizer does not execute ordinary getters. The in-page store retains the real snapshots.
 
 Summary mode explicitly enables pause, lock, jump, skip, reorder, and dispatch controls. It disables import, export, persistence, and generated tests because display summaries cannot reconstruct state. A partial DevTools features object otherwise disables unspecified controls, including time travel.
 
@@ -16,12 +16,12 @@ Portable mode provides the full replacer, reviver, and JSAN options as a unit. D
 
 Tests use real JSAN and Redux DevTools instrumentation. They cover export/import, retained state reads, and writes after committing an older state as a new history root. They do not automate the installed browser extension's interface.
 
-`createZerocopyDevTools` aliases `createZerocopyDevToolsOptions`. `sanitizeZerocopyState` aliases the display operation also exposed as `summarizeZerocopyState`. Do not persist a sanitizer result.
+`createHeapLarkDevTools` aliases `createHeapLarkDevToolsOptions`. `sanitizeHeapLarkState` aliases the display operation also exposed as `summarizeHeapLarkState`. Do not persist a sanitizer result.
 
 ## Selectors with arguments
 
 ```ts
-import { createSharedMapEntrySelector } from 'zerocopy/redux';
+import { createSharedMapEntrySelector } from 'heaplark/redux';
 
 const selectStock = createSharedMapEntrySelector(
   (state: RootState) => state.catalog.stock,
@@ -34,24 +34,24 @@ Create one selector per component or independent key stream. It caches one resul
 
 ## Complete binary checkpoints
 
-Use `createZerocopyCodec()` from the main guide for normal portable persistence. The additional API below is for trusted, same-binary-format checkpoints:
+Use `createHeapLarkCodec()` from the main guide for normal portable persistence. The additional API below is for trusted, same-binary-format checkpoints:
 
 ```ts
 import {
-  serializeZerocopyState,
-  deserializeZerocopyState,
-} from 'zerocopy/redux';
+  serializeHeapLarkState,
+  deserializeHeapLarkState,
+} from 'heaplark/redux';
 
-const saved = serializeZerocopyState(store.getState(), {
+const saved = serializeHeapLarkState(store.getState(), {
   maxBytes: 64 * 1024 * 1024,
   maxNodes: 100_000,
   maxDepth: 128,
 });
-const restored: unknown = deserializeZerocopyState(saved);
+const restored: unknown = deserializeHeapLarkState(saved);
 // Validate the application's schema before using restored as preloadedState.
 ```
 
-`encodeZerocopyState` and `decodeZerocopyState` operate on the structured packet instead of the JSON text. Public types are `ZerocopyCheckpointOptions` and `ZerocopyStatePacket`.
+`encodeHeapLarkState` and `decodeHeapLarkState` operate on the structured packet instead of the JSON text. Public types are `HeapLarkCheckpointOptions` and `HeapLarkStatePacket`.
 
 The checkpoint contains selected live data, not only root pointers. It compacts before export so obsolete values elsewhere in source arenas are not included. It supports all 12 collections and nested dependencies. It retains repeated references to the same snapshot wrapper in the surrounding state tree. It restores frozen ordinary state and gives every import fresh writable arena identities. Two imports can therefore be combined into nested worker snapshots without arena-ID collisions.
 

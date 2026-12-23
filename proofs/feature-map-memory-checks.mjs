@@ -75,7 +75,7 @@ test('median and observed ranges retain all signed samples without mutating inpu
 
 // Opt in explicitly: this launches actual workloads and must share the benchmark lane.
 test('all four representations use real readers, retained roots, sparse edits, and clean shutdown', { skip: process.env.FEATURE_MEMORY_SMOKE !== '1', timeout: 180000 }, () => {
-  const directory = process.env.FEATURE_MEMORY_SMOKE_OUT || mkdtempSync(join(tmpdir(), 'zerocopy-feature-map-memory-smoke-'));
+  const directory = process.env.FEATURE_MEMORY_SMOKE_OUT || mkdtempSync(join(tmpdir(), 'heaplark-feature-map-memory-smoke-'));
   const output = join(directory, 'results');
   let succeeded = false;
   try {

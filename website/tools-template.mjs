@@ -95,7 +95,7 @@ export function lab(base) {
         <div id="benchmark-status" role="status" aria-live="polite">Ready to measure on your device.</div>
         <progress id="benchmark-progress" max="27" value="0" aria-label="Benchmark progress" hidden></progress>
         <div class="result-chart" id="benchmark-chart">
-          ${['zerocopy · shared snapshot', 'Immutable.js Map · full copy', 'Immer Map · full copy'].map(label =>
+          ${['heaplark · shared snapshot', 'Immutable.js Map · full copy', 'Immer Map · full copy'].map(label =>
             `<div class="result-row"><div><span>${label}</span><strong>— <small>ms</small></strong></div><div class="result-track"></div></div>`).join('')}
           <p class="empty-result">No stored scores. Run the benchmark to populate this chart.</p>
         </div>
@@ -109,7 +109,7 @@ export function lab(base) {
       <h2>What the timer includes</h2>
       <p>End-to-end publication and reads. Not a memory benchmark.</p>
       <div class="method-grid">
-        <div><h3>From owner to readers</h3><p>The timer covers encoding, sending to all readers, attachment or reconstruction, every lookup, and the replies. zerocopy attaches read-only views. Immutable.js encodes and clones all entries, then rebuilds the map. Immer clones the map and freezes each replica.</p></div>
+        <div><h3>From owner to readers</h3><p>The timer covers encoding, sending to all readers, attachment or reconstruction, every lookup, and the replies. heaplark attaches read-only views. Immutable.js encodes and clones all entries, then rebuilds the map. Immer clones the map and freezes each replica.</p></div>
         <div><h3>Setup is separate</h3><p>Worker startup and library loading happen before warm-up. Dataset construction happens once and has its own reported timing. The bars exclude these costs.</p></div>
         <div><h3>Checked answers</h3><p>All three paths use the same deterministic string keys and numeric values. Each reader reports a checksum. A mismatch fails the run. The order rotates, and the median and interquartile range use all seven samples.</p></div>
         <div><h3>What changes the result</h3><p>Each trial publishes a full snapshot. Immer uses produce with Map support and default auto-freezing. Different value types, edit histories, and incremental updates can change the ranking.</p></div>

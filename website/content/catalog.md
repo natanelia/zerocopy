@@ -19,7 +19,7 @@ The example uses the current object codec and public batch API:
 
 <!-- example: catalog-snapshots -->
 ```ts
-import { SharedMap, getWorkerData, json } from 'zerocopy';
+import { SharedMap, getWorkerData, json } from 'heaplark';
 
 type Product = {
   name: string;
@@ -52,7 +52,7 @@ const message = getWorkerData({ products: current }, { copy: false });
 A reader worker can attach to the supplied shared memory:
 
 ```js
-import { initWorker } from 'zerocopy';
+import { initWorker } from 'heaplark';
 
 self.onmessage = async ({ data }) => {
   const { products } = await initWorker(data);

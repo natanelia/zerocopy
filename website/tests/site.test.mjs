@@ -31,7 +31,7 @@ test('checks each reader rather than only a combined checksum', () => {
   assert.throws(() => verifyChecksums([], 1, 1000));
 });
 test('rejects unsafe deployment prefixes', () => {
-  for (const base of ['/', '/zerocopy/', '/nested/site/']) assert.equal(basePath(base), base);
+  for (const base of ['/', '/heaplark/', '/nested/site/']) assert.equal(basePath(base), base);
   for (const base of ['//bad/', '/a/../', '/a?b/', 'https://x/', '/a']) assert.throws(() => basePath(base));
 });
 test('code is escaped before syntax highlighting', () => {
@@ -97,13 +97,13 @@ test('docs are prerendered and search points to generated pages', () => {
 test('the introduction identifies the library and leads into a two-file worker example', () => {
   const home = readFileSync(join(out, 'index.html'), 'utf8');
   const intro = home.slice(home.indexOf('<div class="product-intro">'), home.indexOf('<figure class="worker-example"'));
-  assert.match(intro, /One dataset\.<br>Many workers\.<br><span>Zero copies\./);
+  assert.match(intro, /HeapLark\.<br>Many workers\.<br><span>Zero copies\./);
   assert.match(intro, /data-storage="shared" aria-pressed="true"/);
   assert.match(intro, /data-storage="cloned" aria-pressed="false"/);
   assert.match(intro, /three workers share one backing store/);
   for (const key of ['owner', 'reader', 'update']) assert.ok(home.includes(`data-step="${key}"`));
   assert.match(intro, /JavaScript and TypeScript library for sharing immutable maps, lists, and sets across workers/);
-  assert.ok(intro.includes('npm i zerocopy'));
+  assert.ok(intro.includes('npm i heaplark'));
   assert.ok(intro.includes(`href="${meta.base}docs/getting-started/"`));
   assert.match(home, /node main\.mjs/);
   assert.match(home, /Bun copies snapshots by default/);

@@ -24,12 +24,12 @@ test('diagnostic, incomplete, duplicate or redefined memory records cannot rende
 });
 test('reader-only RSS chart uses exact whole-process bytes and every measured map', () => {
   for (const name of ['rss', 'rss-eight']) {
-    const model = featureChartModel(name), html = featureMemoryFigure(name, '/zerocopy/');
+    const model = featureChartModel(name), html = featureMemoryFigure(name, '/heaplark/');
     const widths = [...html.matchAll(/width:([\d.]+)%/g)].map(match => Number(match[1]));
     assert.deepEqual(widths, model.groups.flatMap(group => group.points.map(point => point.bytes / (model.maximum * 1048576) * 100)));
     assert.ok(widths.every(width => width > 0 && width <= 100));
     for (const text of ['Recorded Node.js', 'Not browser RAM', 'not confidence intervals', 'SharedMap', 'Native Map', 'Immutable.js Map', 'Immer Map']) assert.ok(html.includes(text), text);
-    assert.ok(html.includes(name === 'rss-eight' ? '/zerocopy/assets/feature-memory-eight-data.json' : '/zerocopy/assets/feature-memory-data.json'));
+    assert.ok(html.includes(name === 'rss-eight' ? '/heaplark/assets/feature-memory-eight-data.json' : '/heaplark/assets/feature-memory-data.json'));
     assert.equal(readFileSync(new URL(`../../docs/assets/feature-memory-${name}.svg`, import.meta.url), 'utf8'), featureMemorySVG(name));
   }
   const model = featureChartModel('rss');
@@ -71,7 +71,7 @@ test('eight readers retain a separate complete cohort, source binding and native
   const html = featureMemoryFigure('rss-eight');
   assert.ok(html.includes('Separate 8-reader run · AMD EPYC 7763'));
   assert.ok(html.includes('70.75% lower median RSS'));
-  const section = featureMemory('/zerocopy/');
+  const section = featureMemory('/heaplark/');
   for (const note of ['Recorded runtime baselines: 8ad5788', 'f140ebe', 'predate the later main-branch optimizations, including PR30', 'do not measure the current live example build', 'earlier synthetic-record fixture, not the current product catalog']) assert.ok(section.includes(note), note);
   for (const mutate of [value => value.recordingType = 'full-matrix', value => value.runCount = 36, value => value.summary.pop(), value => value.summary[0].readers = 4, value => value.referenceRecording.summarySHA256 = '0'.repeat(64), value => value.hashes['library/shared.js'] = '0'.repeat(64)]) {
     const value = structuredClone(eight); mutate(value); assert.throws(() => validateEightReaderMemory(value));

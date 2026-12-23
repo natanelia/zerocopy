@@ -2,7 +2,7 @@
 // A Pages project cannot write /robots.txt or a key file at the host root.
 import { fileURLToPath } from 'node:url';
 
-const root = 'https://natanelia.github.io/zerocopy/';
+const root = 'https://natanelia.github.io/heaplark/';
 const endpoint = 'https://api.indexnow.org/indexnow';
 
 function check(condition, message) {

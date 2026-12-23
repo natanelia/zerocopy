@@ -1,5 +1,5 @@
-import { SharedList, getWorkerData, initWorker } from 'zerocopy';
-import { countPointsInBox, type Bounds2D } from 'zerocopy/numeric';
+import { SharedList, getWorkerData, initWorker } from 'heaplark';
+import { countPointsInBox, type Bounds2D } from 'heaplark/numeric';
 const points = new SharedList('number').pushMany([0, 0, 1, 1]);
 const bounds: Bounds2D = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
 const count: number = countPointsInBox(points, bounds);

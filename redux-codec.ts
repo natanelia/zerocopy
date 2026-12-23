@@ -28,7 +28,7 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
   while (Object.getPrototypeOf(root) !== null) root = Object.getPrototypeOf(root);
   return proto === root;
 }
-function fail(message: string): never { throw new TypeError(`zerocopy Redux: ${message}`); }
+function fail(message: string): never { throw new TypeError(`heaplark Redux: ${message}`); }
 function hasOwn(value: object, key: PropertyKey): boolean { return Object.prototype.hasOwnProperty.call(value, key); }
 function setKind(kind: Kind): boolean { return kind === 'SharedSet' || kind === 'SharedOrderedSet' || kind === 'SharedSortedSet'; }
 function mapKind(kind: Kind): boolean { return kind === 'SharedMap' || kind === 'SharedOrderedMap' || kind === 'SharedSortedMap'; }
@@ -81,11 +81,11 @@ export function createZerocopyCodec(options: ZerocopyCodecOptions = {}) {
   function budget() {
     let nodes = 0;
     return (depth: number) => {
-      if (depth > limits.maxDepth || ++nodes > limits.maxNodes) throw new RangeError('zerocopy Redux: codec limit exceeded');
+      if (depth > limits.maxDepth || ++nodes > limits.maxNodes) throw new RangeError('heaplark Redux: codec limit exceeded');
     };
   }
   function size(length: number): void {
-    if (length > limits.maxCollectionSize) throw new RangeError('zerocopy Redux: collection limit exceeded');
+    if (length > limits.maxCollectionSize) throw new RangeError('heaplark Redux: collection limit exceeded');
   }
   function encode(value: unknown): ZerocopyReduxEnvelope {
     const visit = budget(), active = new WeakSet<object>();
@@ -227,11 +227,11 @@ export function createZerocopyCodec(options: ZerocopyCodecOptions = {}) {
   }
   function stringify(value: unknown): string {
     const text = JSON.stringify(encode(value));
-    if (text.length > limits.maxTextLength) throw new RangeError('zerocopy Redux: text limit exceeded');
+    if (text.length > limits.maxTextLength) throw new RangeError('heaplark Redux: text limit exceeded');
     return text;
   }
   function parse(text: string): unknown {
-    if (typeof text !== 'string' || text.length > limits.maxTextLength) throw new RangeError('zerocopy Redux: text limit exceeded');
+    if (typeof text !== 'string' || text.length > limits.maxTextLength) throw new RangeError('heaplark Redux: text limit exceeded');
     return decode(JSON.parse(text));
   }
   return Object.freeze({ encode, decode, stringify, parse });

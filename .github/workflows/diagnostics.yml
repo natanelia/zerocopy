@@ -35,7 +35,7 @@ permissions:
 
 concurrency:
   # Manual investigations share one runner slot, including across branches.
-  group: zerocopy-diagnostics
+  group: heaplark-diagnostics
   cancel-in-progress: false
 
 jobs:
@@ -69,13 +69,13 @@ jobs:
         run: bun run build:wasm && bun run build:browser && bun run build:types
       - name: Run the selected suite sequentially
         env:
-          DIAGNOSTIC_OUTPUT: ${{ runner.temp }}/zerocopy-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          DIAGNOSTIC_OUTPUT: ${{ runner.temp }}/heaplark-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
         run: node scripts/ci/diagnostics.mjs
       - name: Retain results, partial measurements, and exact run metadata
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: diagnostics-${{ inputs.suite }}-${{ inputs.architecture }}-node${{ inputs.node_version }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/zerocopy-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}/
+          path: ${{ runner.temp }}/heaplark-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}/
           retention-days: 30
           if-no-files-found: warn

@@ -1,4 +1,4 @@
-import { SharedList, type TextSearchOptions } from 'zerocopy';
+import { SharedList, type TextSearchOptions } from 'heaplark';
 const options: TextSearchOptions = { caseSensitive: false };
 const values = new SharedList('string').push('Request completed');
 const matches: (index: number) => boolean = values.compileTextSearch('request', options);

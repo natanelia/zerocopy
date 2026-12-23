@@ -1,5 +1,5 @@
 [package]
-name = "zerocopy-kernels"
+name = "heaplark-kernels"
 version = "0.1.0"
 edition = "2021"
 publish = false

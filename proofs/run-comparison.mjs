@@ -14,7 +14,7 @@ const bun = process.env.BUN_BIN ?? 'bun';
 const baseSHA = '7aea44447177d37a303ab5c1b26d7c5e00e1c1f7';
 const entries = ['shared-map', 'shared-list', 'linked-list', 'singly-linked-list', 'doubly-linked-list', 'ordered-map', 'sorted-tree', 'priority-queue'];
 const flags = ['--importMemory', '--sharedMemory', '--initialMemory', '2', '--maximumMemory', '65536', '--enable', 'threads', '--runtime', 'stub', '--optimizeLevel', '3', '--shrinkLevel', '0'];
-const temp = mkdtempSync(join(tmpdir(), 'zerocopy-proof-'));
+const temp = mkdtempSync(join(tmpdir(), 'heaplark-proof-'));
 const run = (command, args, cwd, env = {}) => {
   const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (result.status !== 0) throw Error(`${command} ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);

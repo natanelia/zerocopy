@@ -1,5 +1,5 @@
-import { SharedList, getWorkerData, initWorker } from 'zerocopy';
-import { countInRange } from 'zerocopy/numeric';
+import { SharedList, getWorkerData, initWorker } from 'heaplark';
+import { countInRange } from 'heaplark/numeric';
 const list = new SharedList('number').pushMany([1, 2, 3]);
 const count: number = countInRange(list, 1, 2);
 void count;

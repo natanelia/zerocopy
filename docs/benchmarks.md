@@ -16,7 +16,7 @@ The local collection timings below were recorded before the follow-up changes to
 
 ### How to read these results
 
-Measured December 15, 2026 (Singapore time) on an Apple M3 Pro running macOS arm64, Bun 1.4.2, Immutable.js 5.1.9 and the Rust 1.100.0 WASM kernel. **Before** is [8bcc341c](https://github.com/natanelia/zerocopy/commit/8bcc341c124024da4542936f79730b93ae006e97). **Shared** is the revised library identified by the [recorded source hashes](../proofs/collection-timings-20261215/README.md). All times are **milliseconds per complete workload**, with lower times better. A ratio above 1 means Shared was faster than Before. A dash means the driver has no comparable Immutable.js case.
+Measured December 15, 2026 (Singapore time) on an Apple M3 Pro running macOS arm64, Bun 1.4.2, Immutable.js 5.1.9 and the Rust 1.100.0 WASM kernel. **Before** is [8bcc341c](https://github.com/natanelia/heaplark/commit/8bcc341c124024da4542936f79730b93ae006e97). **Shared** is the revised library identified by the [recorded source hashes](../proofs/collection-timings-20261215/README.md). All times are **milliseconds per complete workload**, with lower times better. A ratio above 1 means Shared was faster than Before. A dash means the driver has no comparable Immutable.js case.
 
 Each cell is the median of 45 samples from three process rounds with ten warm-ups per case. The drivers rotate library order and validate outputs and retained bases outside timing. Native builds use a mutable Map or Array. Updates to an existing native collection copy once per workload unless indicated. Shared and Immutable.js produce persistent versions at each scalar update. These local timings exclude worker dispatch and transfer.
 
@@ -116,9 +116,9 @@ The [product-catalog worker benchmark](../website/README.md#catalog-benchmark) s
 
 The following historical timings and memory measurements retain their original source, platform and methodology. The December run above uses a different machine and kernel. Compare versions within each run.
 
-**Zerocopy vs Immutable.js vs native collections.** `Shared` means zerocopy. Times cover complete workloads, not single calls. Lower times are better. Ratios compare Shared with the named reference.
+**HeapLark vs Immutable.js vs native collections.** `Shared` means heaplark. Times cover complete workloads, not single calls. Lower times are better. Ratios compare Shared with the named reference.
 
-Measured on September 14, 2026, in the [GitHub validation run](https://github.com/natanelia/zerocopy/actions/runs/34801792862). The runner used Bun 1.4.2, Immutable.js 5.1.9, AssemblyScript 0.28.20, Linux x64, and an AMD EPYC 7763 processor. Each result is the median of 45 samples across three process rounds, with ten warm-ups per case and rotated library order. Results and retained bases are checked outside timing.
+Measured on September 14, 2026, in the [GitHub validation run](https://github.com/natanelia/heaplark/actions/runs/34801792862). The runner used Bun 1.4.2, Immutable.js 5.1.9, AssemblyScript 0.28.20, Linux x64, and an AMD EPYC 7763 processor. Each result is the median of 45 samples across three process rounds, with ten warm-ups per case and rotated library order. Results and retained bases are checked outside timing.
 
 **The first tables exclude arena creation and use repeated reads.** Every build creates a fresh collection through individual persistent updates. First-use results below include arena creation. Native builds use a fresh mutable Map or Array. Updates to an existing native collection include one copy per workload to preserve its base, then apply changes to that copy. Shared and Immutable.js return new versions at each scalar update.
 
@@ -251,7 +251,7 @@ These fixed-order workloads differ from the independent-process shuffled write s
 
 ### Evidence
 
-The [recorded summary](../proofs/results/map-set-index-summary.json) contains scalar-write medians, memory results, source and driver checksums, and test counts. The [September 14 validation run](https://github.com/natanelia/zerocopy/actions/runs/34801792862) records the original workflow.
+The [recorded summary](../proofs/results/map-set-index-summary.json) contains scalar-write medians, memory results, source and driver checksums, and test counts. The [September 14 validation run](https://github.com/natanelia/heaplark/actions/runs/34801792862) records the original workflow.
 
 The raw archive expired on December 13, 2026. It held 1,800 paired scalar-write timing samples, 4,005 original-table samples, 1,080 first-use samples, 540 extra read-workload samples, 108 isolated memory measurements, and test logs. The committed summary omits the individual timing samples and test logs.
 
@@ -259,7 +259,7 @@ The [scalar-write report](../proofs/map-set-performance.md) explains the compari
 
 ## Memory: Shared vs Immutable.js vs native
 
-Lower memory is better. One MiB is 1,048,576 bytes. These measurements use the same validated source and runner as the speed tables. They compare libraries, not different zerocopy releases.
+Lower memory is better. One MiB is 1,048,576 bytes. These measurements use the same validated source and runner as the speed tables. They compare libraries, not different heaplark releases.
 
 The metric is **incremental post-GC V8 heap use plus full retained backing buffers**. It includes Shared's JavaScript keys, values, caches, wrappers, auxiliary buffers, and unused space in active WASM memory. It is not a comparison of Shared payload bytes with another library's complete storage.
 

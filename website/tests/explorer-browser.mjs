@@ -26,7 +26,7 @@ try {
   page = await context.newPage(); page.setDefaultTimeout(60_000); page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin + base);
   assert.equal(await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Use cases' }).getAttribute('href'), base + 'use-cases/');
-  assert.equal(await page.getByRole('heading', { level: 1, name: /^One dataset\. Many workers\. Zero copies\./ }).isVisible(), true);
+  assert.equal(await page.getByRole('heading', { level: 1, name: /^HeapLark\. Many workers\. Zero copies\./ }).isVisible(), true);
   await page.goto(origin + base + 'historical/log-explorer/');
   assert.equal(await page.locator('#log-size').inputValue(), '100000');
   await page.locator('#load-logs').click(); await count('view-count', 100000); await matches(100000);

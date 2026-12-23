@@ -1,10 +1,10 @@
 # Numeric snapshot operations
 
-`zerocopy/numeric` is an optional entry point for operations over `SharedList<'number'>`.
+`heaplark/numeric` is an optional entry point for operations over `SharedList<'number'>`.
 
 ```ts
-import { SharedList } from 'zerocopy';
-import { countInRange } from 'zerocopy/numeric';
+import { SharedList } from 'heaplark';
+import { countInRange } from 'heaplark/numeric';
 
 const values = new SharedList('number').pushMany([1, 2, 3, 4, NaN]);
 const count = countInRange(values, 2, 3); // 2

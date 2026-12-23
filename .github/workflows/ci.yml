@@ -105,16 +105,15 @@ jobs:
           node proofs/sorted-foreach-20261105/worker.mjs
           node proofs/sorted-foreach-20261105/verify.mjs
       - name: Check the installed npm tarball
+        env:
+          CHECKED_PACKAGE_DIR: ${{ runner.temp }}/npm-package
         run: bun run check:package
       - name: Verify historical evidence
         run: node proofs/restore-local-evidence.mjs
-      - name: Pack the validated release archive
-        if: github.ref == 'refs/heads/main'
-        run: |
-          mkdir -p "$RUNNER_TEMP/npm-package"
-          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-package"
+      # Keep the exact tarball installed by the consumer test. This also
+      # permits a first npm release before production docs switch packages.
       - name: Retain the validated npm package
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: npm-package-${{ github.sha }}

@@ -1,5 +1,5 @@
-import { SharedList } from 'zerocopy';
-import { bboxXY, type BoundsXY } from 'zerocopy/geometry';
+import { SharedList } from 'heaplark';
+import { bboxXY, type BoundsXY } from 'heaplark/geometry';
 const bounds: BoundsXY = bboxXY(new SharedList('number').pushMany([0, 0, 2, 3]));
 const laneBounds: BoundsXY = bboxXY(new SharedList('number').pushMany([0, 0, 2, 3]), { start: 2, end: 4 });
 const minimum: number = bounds[0];

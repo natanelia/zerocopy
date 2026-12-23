@@ -48,7 +48,7 @@ $('stop-investigation-bench').addEventListener('click', async () => {
 $('export-investigation-bench').addEventListener('click', () => {
   if (!result) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'zerocopy-investigation-benchmark.json'; link.click();
+  const link = document.createElement('a'); link.href = url; link.download = 'heaplark-investigation-benchmark.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 window.addEventListener('pagehide', () => { generation++; peer?.close(); });

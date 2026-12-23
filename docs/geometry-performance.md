@@ -10,7 +10,7 @@ The accepted change is the separate scalar bulk `bboxXY` operation. Its gain com
 
 Baseline: main `75e3626ccc6400d1ae195aefdd3526906622009e`.
 Production candidate: `18207cde4ae1082c297f5a60209d7ea482c5d9ed`.
-[Verification and benchmark run 36287258447](https://github.com/natanelia/zerocopy/actions/runs/36287258447) completed successfully on Linux x64 and ARM64 before opening a PR.
+[Verification and benchmark run 36287258447](https://github.com/natanelia/heaplark/actions/runs/36287258447) completed successfully on Linux x64 and ARM64 before opening a PR.
 
 Median milliseconds for **32 complete bounds calculations over 131,072 random points**, with inputs already in their respective storage formats:
 
@@ -27,7 +27,7 @@ Each case uses eight warm-up rounds, then 21 measured rounds with alternating im
 
 Turf receives a corresponding flat MultiPoint with `{ recompute: true }`; its cached bbox return is intentionally not compared against a scan. The existing list implementation is unchanged from main. The new API reads a pre-existing numeric list; converting a GeoJSON object for one call has an additional cost not included here.
 
-Raw samples: [x64 plus browser cases](https://github.com/natanelia/zerocopy/actions/runs/36287258447/artifacts/10920619594), [ARM64](https://github.com/natanelia/zerocopy/actions/runs/36287258447/artifacts/10920629597). Artifacts expire after 30 days. The committed scripts and this pinned summary remain available.
+Raw samples: [x64 plus browser cases](https://github.com/natanelia/heaplark/actions/runs/36287258447/artifacts/10920619594), [ARM64](https://github.com/natanelia/heaplark/actions/runs/36287258447/artifacts/10920629597). Artifacts expire after 30 days. The committed scripts and this pinned summary remain available.
 
 ## Exact output checks
 
@@ -43,7 +43,7 @@ Random testing is evidence of agreement on the tested inputs, not a proof for ev
 
 ## Rejected bounds SIMD
 
-[Experiment branch](https://github.com/natanelia/zerocopy/tree/agent/geometry-bbox), final candidate `54fb08d101667bdd2dbf9af1e3675ecdbe05f377`, [run 36286719711](https://github.com/natanelia/zerocopy/actions/runs/36286719711).
+[Experiment branch](https://github.com/natanelia/heaplark/tree/agent/geometry-bbox), final candidate `54fb08d101667bdd2dbf9af1e3675ecdbe05f377`, [run 36286719711](https://github.com/natanelia/heaplark/actions/runs/36286719711).
 
 The initial single-accumulator version was slower on ARM64. Independent striped accumulators improved common cases but needed a second scan to preserve the first signed zero. A late-zero adversary exposed the cost of that scan. Contiguous per-leaf groups removed the repair scan and preserved exact tie order. An unrolled variant then won on Node ARM64 but lost on Bun ARM64.
 
@@ -51,7 +51,7 @@ For 32 scans of 131,072 random points in the last Bun ARM64 experiment, the best
 
 ## Rejected prepared polygon membership
 
-[Experiment branch](https://github.com/natanelia/zerocopy/tree/agent/geometry-polygon), candidate `72f293ffa28b8b1e38d1737f9fd97d074d3466b6`, [run 36286492794](https://github.com/natanelia/zerocopy/actions/runs/36286492794).
+[Experiment branch](https://github.com/natanelia/heaplark/tree/agent/geometry-polygon), candidate `72f293ffa28b8b1e38d1737f9fd97d074d3466b6`, [run 36286492794](https://github.com/natanelia/heaplark/actions/runs/36286492794).
 
 The API prototype prepares closed finite ring snapshots and returns ascending matching point indices. It supports holes, boundary inclusion/exclusion, and same-arena batch kernels, with a cross-arena scalar path. Numerically uncertain predicates use robust-predicates instead of a fixed coordinate epsilon.
 
@@ -63,7 +63,7 @@ The Turf benchmark returns equivalent point indices rather than a complete GeoJS
 
 ## Rejected Douglas-Peucker SIMD
 
-[Experiment branch](https://github.com/natanelia/zerocopy/tree/agent/geometry-simplify), last candidate `1495d7300c500c2864960e96fdb19197521dcf3b`, [run 36287149781](https://github.com/natanelia/zerocopy/actions/runs/36287149781).
+[Experiment branch](https://github.com/natanelia/heaplark/tree/agent/geometry-simplify), last candidate `1495d7300c500c2864960e96fdb19197521dcf3b`, [run 36287149781](https://github.com/natanelia/heaplark/actions/runs/36287149781).
 
 The prototype returns retained vertex indices. It keeps scalar arithmetic grouping, first-index distance ties, endpoint branches, and tolerance rules. The public algorithm uses an iterative work stack; an independent JavaScript reference uses recursive subdivision. Both scalar and SIMD Wasm paths were compared against the reference, including exact squared-distance values.
 

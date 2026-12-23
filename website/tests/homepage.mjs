@@ -165,7 +165,7 @@ export async function checkHomepage(browser, url, screenshots) {
 
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await hero.getByRole('button', { name: 'Copy npm install command' }).press('Enter');
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'npm i zerocopy');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'npm i heaplark');
     const installCopy = hero.getByRole('button', { name: 'Copy npm install command' });
     assert.equal(await installCopy.getAttribute('data-copy-success'), '');
     assert.equal(await installCopy.evaluate(node => node.getAnimations({ subtree: true }).length), 0);

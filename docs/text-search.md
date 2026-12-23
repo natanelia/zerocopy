@@ -5,7 +5,7 @@ A shared string is stored as UTF-8 bytes. Calling `get()` gives you a JavaScript
 Compile a literal search once. Test indices locally. Decode only the rows you need to display.
 
 ```ts
-import { SharedList } from 'zerocopy';
+import { SharedList } from 'heaplark';
 
 const messages = new SharedList('string').pushMany([
   'Request completed',

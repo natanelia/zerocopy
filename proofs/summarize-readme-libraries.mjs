@@ -37,7 +37,7 @@ for (const row of first.rows) {
     versusImmutable: ms.immutable === undefined ? null : ms.immutable / ms.shared, versusNative: ms.native / ms.shared });
 }
 if (!first.caseFilter) assert.equal(rows.length, 36);
-const summary = { schema: 1, comparison: 'Zerocopy vs Immutable.js vs native', N: first.N, sourceCommit: first.sourceCommit,
+const summary = { schema: 1, comparison: 'HeapLark vs Immutable.js vs native', N: first.N, sourceCommit: first.sourceCommit,
   measuredAt: inputs.map(x => x.data.measuredAt), runtime: first.runtime, rounds: 3, samplesPerVariant: 45, totalSamples: first.rows.length * 45, warmups: first.warmups, includeArenaSetup: first.includeArenaSetup ?? true, caseFilter: first.caseFilter ?? null,
   engineSHA256: first.engineSHA256, wasmSHA256: first.wasmSHA256, benchmarkSHA256: first.benchmarkSHA256,
   rawFiles: inputs.map(({ path, sha256 }) => ({ path, sha256 })), rows };

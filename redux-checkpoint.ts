@@ -25,7 +25,7 @@ export interface ZerocopyStatePacket {
   readonly arenas: readonly Readonly<ArenaRecord>[];
   readonly structures: Readonly<Record<string, Readonly<StructureRecord>>>;
 }
-function fail(message: string): never { throw new TypeError(`zerocopy/redux: ${message}`); }
+function fail(message: string): never { throw new TypeError(`heaplark/redux: ${message}`); }
 function limits(options: ZerocopyCodecOptions): Limits {
   const result = { maxBytes: options.maxBytes ?? 64 * 1024 * 1024, maxNodes: options.maxNodes ?? 100000, maxDepth: options.maxDepth ?? 128 };
   for (const [key, value] of Object.entries(result)) {
