@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#08090d">
+  <title>Use cases for shared collections · HeapLark</title><meta name="description" content="Explore how workers can share product records, document nodes, table rows, and graph edges.">
+  <meta property="og:title" content="Use cases for shared collections · HeapLark"><meta property="og:description" content="Explore how workers can share product records, document nodes, table rows, and graph edges.">
+  <meta property="og:type" content="website"><link rel="canonical" href="https://natanelia.github.io/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/use-cases/"><meta property="og:url" content="https://natanelia.github.io/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/use-cases/"><meta property="og:site_name" content="HeapLark"><meta name="twitter:card" content="summary"><meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/assets/geist.woff2">
+  <script>try{if(localStorage.getItem('heaplark-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+  
+  <link rel="stylesheet" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/assets/site.css"><link rel="stylesheet" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/assets/use-cases.css">
+  <noscript><style>.code-demo [data-inactive]{display:block!important;visibility:visible!important}
+    .needs-js,.search-open,.menu-toggle,.copy-code,.copy-page,.copy-install{display:none!important}
+    @media(max-width:900px){#mobile-nav[hidden]{display:flex!important;position:static;flex-wrap:wrap;gap:10px 24px}}
+  </style></noscript>
+  <script type="module" src="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/assets/main.mjs"></script>
+  
+</head><body data-base="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/" data-source="c24daf59fd7a194106c23254026671bb20a98b01">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside class="preview-banner">PR #113 preview · f7e336c · Not a release · <a href="https://github.com/natanelia/heaplark/pull/113">Return to PR</a></aside><header class="site-header"><div class="header-inner wrap">
+    <a class="wordmark" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/" aria-label="HeapLark home"><span class="brand-symbol" aria-hidden="true"></span>HeapLark</a>
+    <nav class="desktop-nav" aria-label="Main"><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/getting-started/">Docs</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/playground/">Playground</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/use-cases/" aria-current="page">Use cases</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/investigation-benchmark/">Benchmarks</a></nav>
+    <div class="header-actions">
+      <button class="search-open" aria-keyshortcuts="Meta+k Control+k"><svg class="icon icon-search" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg><span>Search docs</span><kbd>⌘ K</kbd></button>
+      <a class="github-link" href="https://github.com/natanelia/heaplark" aria-label="GitHub repository" title="GitHub repository"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+      <button class="theme-switch needs-js" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="icon icon-sun" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.5v2M12 20.5v2M1.5 12h2M20.5 12h2M4.5 4.5 6 6m12 12 1.5 1.5m0-15L18 6M6 18l-1.5 1.5"/></svg><svg class="icon icon-moon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M21 14a9.5 9.5 0 0 1-11-11A9.5 9.5 0 1 0 21 14Z"/></svg></button>
+      <button class="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="mobile-nav"><svg class="icon icon-menu" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M3 7h18M3 17h18"/></svg><svg class="icon icon-close" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+    </div>
+  </div></header>
+  <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile" hidden><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/getting-started/">Docs</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/playground/">Playground</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/use-cases/" aria-current="page">Use cases</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/investigation-benchmark/">Benchmarks</a>
+    <a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/compare/">Live comparison</a><a href="https://github.com/natanelia/heaplark">GitHub <svg class="icon icon-external" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+  </nav>
+  <main id="main" class="wrap use-case-page">
+    <div class="page-intro"><div class="eyebrow"><svg class="icon icon-grid" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Use cases</div>
+      <h1>What can you share?</h1><p>Look for a large, changing dataset that several workers need to read. These six patterns show where to start.</p>
+    </div>
+    <div class="use-case-grid"><a class="use-case-card" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/catalog/">
+      <div class="case-art catalog"><svg class="artwork" viewBox="0 0 400 190" aria-hidden="true" fill="none" stroke-width="1.25">
+    <defs>
+      <linearGradient id="sheet-catalog" x2="1" y2="1">
+        <stop stop-color="#2458bc"/><stop offset=".46" stop-color="#132d77"/><stop offset="1" stop-color="#0a173e"/>
+      </linearGradient>
+      <linearGradient id="lit-catalog" x2="1" y2="1">
+        <stop stop-color="#cefbff"/><stop offset=".45" stop-color="#58b3ff"/><stop offset="1" stop-color="#174fff"/>
+      </linearGradient>
+    </defs>
+    <g style="--sheet:url(#sheet-catalog);--lit:url(#lit-catalog)"><g transform="translate(200 54)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(248 76)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(296 98)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(152 76)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(200 71)">
+  <g class="block hot" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#1851df"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#247dff"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(248 120)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(104 98)">
+  <g class="block hot" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#1851df"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#247dff"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(152 120)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g><g transform="translate(200 142)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-42 0 0 21V38L-42 17Z" fill="#0e2667"/>
+    <path d="M42 0 0 21V38L42 17Z" fill="#123384"/>
+    <path class="block-lid" d="M-42 0 0 -21 42 0 0 21Z"/>
+  </g></g></g>
+  </svg></div>
+      <div class="case-copy"><h2>Product catalogs <svg class="icon icon-right" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h2><p>Look up products by ID and check prices and stock. Compare the result with a retained catalog revision.</p></div>
+    </a><a class="use-case-card" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/editors/">
+      <div class="case-art editors"><svg class="artwork" viewBox="0 0 400 190" aria-hidden="true" fill="none" stroke-width="1.25">
+    <defs>
+      <linearGradient id="sheet-editors" x2="1" y2="1">
+        <stop stop-color="#2458bc"/><stop offset=".46" stop-color="#132d77"/><stop offset="1" stop-color="#0a173e"/>
+      </linearGradient>
+      <linearGradient id="lit-editors" x2="1" y2="1">
+        <stop stop-color="#cefbff"/><stop offset=".45" stop-color="#58b3ff"/><stop offset="1" stop-color="#174fff"/>
+      </linearGradient>
+    </defs>
+    <g style="--sheet:url(#sheet-editors);--lit:url(#lit-editors)"><g transform="translate(96 54) skewY(-14)">
+    <g transform="translate(0 0)">
+      <rect width="166" height="96" rx="7" class="sheet" opacity="0.45"/>
+      <path d="M0 18h166M9 9h18" stroke="#7ebaff"/></g><g transform="translate(21 13)">
+      <rect width="166" height="96" rx="7" class="sheet" opacity="0.72"/>
+      <path d="M0 18h166M9 9h18" stroke="#7ebaff"/></g><g transform="translate(42 26)">
+      <rect width="166" height="96" rx="7" class="sheet" opacity="0.99"/>
+      <path d="M0 18h166M9 9h18" stroke="#7ebaff"/></g>
+    <g stroke-linecap="round" stroke-width="4" class="details">
+      <path d="M62 66h32m12 0h40m-84 15h61m-61 30h98" stroke="#89baff"/>
+      <path d="M62 96h96" stroke="#d7efff" class="hot"/></g>
+    <path class="pointer hot" fill="#d2f1ff" stroke="#549aff" stroke-width="2" d="M165 90l33 26-17 1-10 15z"/></g></g>
+  </svg></div>
+      <div class="case-copy"><h2>Editors and history <svg class="icon icon-right" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h2><p>Keep editing a document while a worker exports the exact version you saved.</p></div>
+    </a><a class="use-case-card" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/data-tables/">
+      <div class="case-art data-tables"><svg class="artwork" viewBox="0 0 400 190" aria-hidden="true" fill="none" stroke-width="1.25">
+    <defs>
+      <linearGradient id="sheet-data-tables" x2="1" y2="1">
+        <stop stop-color="#2458bc"/><stop offset=".46" stop-color="#132d77"/><stop offset="1" stop-color="#0a173e"/>
+      </linearGradient>
+      <linearGradient id="lit-data-tables" x2="1" y2="1">
+        <stop stop-color="#cefbff"/><stop offset=".45" stop-color="#58b3ff"/><stop offset="1" stop-color="#174fff"/>
+      </linearGradient>
+    </defs>
+    <g style="--sheet:url(#sheet-data-tables);--lit:url(#lit-data-tables)"><g transform="translate(78 79) skewY(-13)">
+    <rect width="145" height="96" rx="8" class="sheet"/><path d="M0 22h145M0 40h145M0 58h145M0 76h145M40 0v96M93 0v96" stroke="#4383ff"/>
+    <path d="M10 12h19m25 0h22M10 31h10" stroke="#aad6ff" stroke-width="3" stroke-linecap="round"/></g>
+    <g transform="translate(195 101)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-13 0 0 6.5V34.5L-13 28Z" fill="#0e2667"/>
+    <path d="M13 0 0 6.5V34.5L13 28Z" fill="#123384"/>
+    <path class="block-lid" d="M-13 0 0 -6.5 13 0 0 6.5Z"/>
+  </g></g><g transform="translate(222 75)">
+  <g class="block hot" stroke-linejoin="round">
+    <path d="M-13 0 0 6.5V55.5L-13 49Z" fill="#1851df"/>
+    <path d="M13 0 0 6.5V55.5L13 49Z" fill="#247dff"/>
+    <path class="block-lid" d="M-13 0 0 -6.5 13 0 0 6.5Z"/>
+  </g></g><g transform="translate(249 85)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-13 0 0 6.5V40.5L-13 34Z" fill="#0e2667"/>
+    <path d="M13 0 0 6.5V40.5L13 34Z" fill="#123384"/>
+    <path class="block-lid" d="M-13 0 0 -6.5 13 0 0 6.5Z"/>
+  </g></g><g transform="translate(276 45)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-13 0 0 6.5V75.5L-13 69Z" fill="#0e2667"/>
+    <path d="M13 0 0 6.5V75.5L13 69Z" fill="#123384"/>
+    <path class="block-lid" d="M-13 0 0 -6.5 13 0 0 6.5Z"/>
+  </g></g><g transform="translate(303 22)">
+  <g class="block hot" stroke-linejoin="round">
+    <path d="M-13 0 0 6.5V93.5L-13 87Z" fill="#1851df"/>
+    <path d="M13 0 0 6.5V93.5L13 87Z" fill="#247dff"/>
+    <path class="block-lid" d="M-13 0 0 -6.5 13 0 0 6.5Z"/>
+  </g></g></g>
+  </svg></div>
+      <div class="case-copy"><h2>Tables and dashboards <svg class="icon icon-right" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h2><p>Filter, group, and chart the same table in separate workers while the UI displays the visible rows.</p></div>
+    </a><a class="use-case-card" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/analytics/">
+      <div class="case-art analytics"><svg class="artwork" viewBox="0 0 400 190" aria-hidden="true" fill="none" stroke-width="1.25">
+    <defs>
+      <linearGradient id="sheet-analytics" x2="1" y2="1">
+        <stop stop-color="#2458bc"/><stop offset=".46" stop-color="#132d77"/><stop offset="1" stop-color="#0a173e"/>
+      </linearGradient>
+      <linearGradient id="lit-analytics" x2="1" y2="1">
+        <stop stop-color="#cefbff"/><stop offset=".45" stop-color="#58b3ff"/><stop offset="1" stop-color="#174fff"/>
+      </linearGradient>
+    </defs>
+    <g style="--sheet:url(#sheet-analytics);--lit:url(#lit-analytics)"><g transform="translate(89 45) skewY(-8)">
+    <g transform="translate(0 0)">
+      <rect width="180" height="24" rx="6" class="sheet"/>
+      <path d="M15 12h7m14 0h64" stroke="#87bfff" stroke-width="4" stroke-linecap="round" opacity=".7"/></g><g transform="translate(0 31)">
+      <rect width="180" height="24" rx="6" class="sheet"/>
+      <path d="M15 12h7m14 0h87" stroke="#87bfff" stroke-width="4" stroke-linecap="round" opacity=".7"/></g><g transform="translate(0 62)">
+      <rect width="180" height="24" rx="6" class="sheet"/>
+      <path d="M15 12h7m14 0h110" stroke="#87bfff" stroke-width="4" stroke-linecap="round" opacity=".7"/></g><g transform="translate(0 93)">
+      <rect width="180" height="24" rx="6" class="sheet"/>
+      <path d="M15 12h7m14 0h64" stroke="#87bfff" stroke-width="4" stroke-linecap="round" opacity=".7"/></g>
+    <path d="M12 74h51" stroke="#e6faff" stroke-width="5" class="hot" stroke-linecap="round"/></g>
+    <g class="pointer"><path d="M276 114l33 33" stroke="#4d91ff" stroke-linecap="round" stroke-width="15"/>
+    <circle cx="243" cy="83" r="48" fill="#0f3783" fill-opacity=".76" stroke="#65b5ff" stroke-width="5"/>
+    <circle class="hot" cx="243" cy="83" r="46" stroke="#addfff" stroke-width="2"/>
+    <path d="M218 78h47m-47 17h30" stroke-linecap="round" stroke="#eafaff" stroke-width="6"/></g></g>
+  </svg></div>
+      <div class="case-copy"><h2>Search and filtering <svg class="icon icon-right" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h2><p>Build facets and calculate availability across a changing catalog. Keep the filter results on one version.</p></div>
+    </a><a class="use-case-card" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/graphs/">
+      <div class="case-art graphs"><svg class="artwork" viewBox="0 0 400 190" aria-hidden="true" fill="none" stroke-width="1.25">
+    <defs>
+      <linearGradient id="sheet-graphs" x2="1" y2="1">
+        <stop stop-color="#2458bc"/><stop offset=".46" stop-color="#132d77"/><stop offset="1" stop-color="#0a173e"/>
+      </linearGradient>
+      <linearGradient id="lit-graphs" x2="1" y2="1">
+        <stop stop-color="#cefbff"/><stop offset=".45" stop-color="#58b3ff"/><stop offset="1" stop-color="#174fff"/>
+      </linearGradient>
+    </defs>
+    <g style="--sheet:url(#sheet-graphs);--lit:url(#lit-graphs)"><path class="edge" stroke="#538eff" d="M83,96L141,52"/><path class="edge" stroke="#538eff" d="M83,96L153,147"/><path class="edge" stroke="#538eff" d="M141,52L210,93"/><path class="edge" stroke="#538eff" d="M141,52L242,35"/><path class="edge" stroke="#538eff" d="M210,93L242,35"/><path class="edge" stroke="#538eff" d="M210,93L153,147"/><path class="edge" stroke="#538eff" d="M210,93L269,143"/><path class="edge" stroke="#538eff" d="M242,35L316,75"/><path class="edge" stroke="#538eff" d="M153,147L269,143"/><path class="edge" stroke="#538eff" d="M269,143L316,75"/><g transform="translate(83 89)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-19 0 0 9.5V23.5L-19 14Z" fill="#0e2667"/>
+    <path d="M19 0 0 9.5V23.5L19 14Z" fill="#123384"/>
+    <path class="block-lid" d="M-19 0 0 -9.5 19 0 0 9.5Z"/>
+  </g></g><g transform="translate(141 45)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-19 0 0 9.5V23.5L-19 14Z" fill="#0e2667"/>
+    <path d="M19 0 0 9.5V23.5L19 14Z" fill="#123384"/>
+    <path class="block-lid" d="M-19 0 0 -9.5 19 0 0 9.5Z"/>
+  </g></g><g transform="translate(210 86)">
+  <g class="block hot" stroke-linejoin="round">
+    <path d="M-30 0 0 15V38L-30 23Z" fill="#1851df"/>
+    <path d="M30 0 0 15V38L30 23Z" fill="#247dff"/>
+    <path class="block-lid" d="M-30 0 0 -15 30 0 0 15Z"/>
+  </g></g><g transform="translate(242 28)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-19 0 0 9.5V23.5L-19 14Z" fill="#0e2667"/>
+    <path d="M19 0 0 9.5V23.5L19 14Z" fill="#123384"/>
+    <path class="block-lid" d="M-19 0 0 -9.5 19 0 0 9.5Z"/>
+  </g></g><g transform="translate(153 140)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-19 0 0 9.5V23.5L-19 14Z" fill="#0e2667"/>
+    <path d="M19 0 0 9.5V23.5L19 14Z" fill="#123384"/>
+    <path class="block-lid" d="M-19 0 0 -9.5 19 0 0 9.5Z"/>
+  </g></g><g transform="translate(269 136)">
+  <g class="block" stroke-linejoin="round">
+    <path d="M-19 0 0 9.5V23.5L-19 14Z" fill="#0e2667"/>
+    <path d="M19 0 0 9.5V23.5L19 14Z" fill="#123384"/>
+    <path class="block-lid" d="M-19 0 0 -9.5 19 0 0 9.5Z"/>
+  </g></g><g transform="translate(316 68)">
+  <g class="block hot" stroke-linejoin="round">
+    <path d="M-19 0 0 9.5V23.5L-19 14Z" fill="#1851df"/>
+    <path d="M19 0 0 9.5V23.5L19 14Z" fill="#247dff"/>
+    <path class="block-lid" d="M-19 0 0 -9.5 19 0 0 9.5Z"/>
+  </g></g></g>
+  </svg></div>
+      <div class="case-copy"><h2>Dependency graphs <svg class="icon icon-right" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h2><p>Calculate layout and find affected modules without a full graph copy for every analysis.</p></div>
+    </a><a class="use-case-card" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/simulations/">
+      <div class="case-art simulations"><svg class="artwork" viewBox="0 0 400 190" aria-hidden="true" fill="none" stroke-width="1.25">
+    <defs>
+      <linearGradient id="sheet-simulations" x2="1" y2="1">
+        <stop stop-color="#2458bc"/><stop offset=".46" stop-color="#132d77"/><stop offset="1" stop-color="#0a173e"/>
+      </linearGradient>
+      <linearGradient id="lit-simulations" x2="1" y2="1">
+        <stop stop-color="#cefbff"/><stop offset=".45" stop-color="#58b3ff"/><stop offset="1" stop-color="#174fff"/>
+      </linearGradient>
+    </defs>
+    <g style="--sheet:url(#sheet-simulations);--lit:url(#lit-simulations)"><g class="terrain"><path d="M200 63 206.5 65 213 68 219.5 70 226 72 232.5 75 239 77 245.5 79 252 82 258.5 84 265 86 271.5 88 278 90 284.5 92 291 94 297.5 96 304 98 310.5 101 317 103 323.5 106 330 109 336.5 112 343 114 349.5 117 356 119 L349.5 122 343 119 336.5 116 330 113 323.5 110 317 107 310.5 104 304 101 297.5 98 291 96 284.5 94 278 92 271.5 91 265 89 258.5 87 252 86 245.5 84 239 81 232.5 79 226 77 219.5 75 213 72 206.5 70 200 68 193.5 65 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M193.5 65 200 68 206.5 70 213 72 219.5 75 226 77 232.5 79 239 81 245.5 84 252 86 258.5 87 265 89 271.5 91 278 92 284.5 94 291 96 297.5 98 304 101 310.5 104 317 107 323.5 110 330 113 336.5 116 343 119 349.5 122 L343 123 336.5 120 330 117 323.5 114 317 110 310.5 106 304 102 297.5 99 291 97 284.5 94 278 93 271.5 92 265 91 258.5 90 252 88 245.5 87 239 85 232.5 83 226 81 219.5 79 213 77 206.5 74 200 72 193.5 70 187 68 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M187 68 193.5 70 200 72 206.5 74 213 77 219.5 79 226 81 232.5 83 239 85 245.5 87 252 88 258.5 90 265 91 271.5 92 278 93 284.5 94 291 97 297.5 99 304 102 310.5 106 317 110 323.5 114 330 117 336.5 120 343 123 L336.5 125 330 122 323.5 118 317 113 310.5 109 304 104 297.5 99 291 95 284.5 92 278 91 271.5 90 265 89 258.5 89 252 89 245.5 89 239 88 232.5 86 226 85 219.5 83 213 81 206.5 79 200 77 193.5 74 187 72 180.5 70 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M180.5 70 187 72 193.5 74 200 77 206.5 79 213 81 219.5 83 226 85 232.5 86 239 88 245.5 89 252 89 258.5 89 265 89 271.5 90 278 91 284.5 92 291 95 297.5 99 304 104 310.5 109 317 113 323.5 118 330 122 336.5 125 L330 127 323.5 122 317 118 310.5 112 304 106 297.5 100 291 94 284.5 89 278 86 271.5 84 265 84 258.5 85 252 86 245.5 87 239 88 232.5 88 226 87 219.5 85 213 84 206.5 82 200 80 193.5 78 187 76 180.5 74 174 72 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M174 72 180.5 74 187 76 193.5 78 200 80 206.5 82 213 84 219.5 85 226 87 232.5 88 239 88 245.5 87 252 86 258.5 85 265 84 271.5 84 278 86 284.5 89 291 94 297.5 100 304 106 310.5 112 317 118 323.5 122 330 127 L323.5 128 317 123 310.5 117 304 110 297.5 102 291 93 284.5 86 278 80 271.5 76 265 75 258.5 76 252 78 245.5 81 239 84 232.5 85 226 86 219.5 86 213 85 206.5 84 200 82 193.5 81 187 79 180.5 78 174 76 167.5 74 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M167.5 74 174 76 180.5 78 187 79 193.5 81 200 82 206.5 84 213 85 219.5 86 226 86 232.5 85 239 84 245.5 81 252 78 258.5 76 265 75 271.5 76 278 80 284.5 86 291 93 297.5 102 304 110 310.5 117 317 123 323.5 128 L317 129 310.5 123 304 115 297.5 106 291 96 284.5 86 278 76 271.5 69 265 65 258.5 64 252 66 245.5 70 239 75 232.5 79 226 82 219.5 83 213 84 206.5 84 200 83 193.5 82 187 81 180.5 80 174 79 167.5 78 161 76 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M161 76 167.5 78 174 79 180.5 80 187 81 193.5 82 200 83 206.5 84 213 84 219.5 83 226 82 232.5 79 239 75 245.5 70 252 66 258.5 64 265 65 271.5 69 278 76 284.5 86 291 96 297.5 106 304 115 310.5 123 317 129 L310.5 130 304 123 297.5 114 291 103 284.5 91 278 78 271.5 67 265 58 258.5 53 252 52 245.5 55 239 61 232.5 67 226 73 219.5 77 213 79 206.5 80 200 81 193.5 80 187 80 180.5 80 174 80 167.5 79 161 79 154.5 78 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M154.5 78 161 79 167.5 79 174 80 180.5 80 187 80 193.5 80 200 81 206.5 80 213 79 219.5 77 226 73 232.5 67 239 61 245.5 55 252 52 258.5 53 265 58 271.5 67 278 78 284.5 91 291 103 297.5 114 304 123 310.5 130 L304 131 297.5 123 291 113 284.5 100 278 86 271.5 71 265 58 258.5 48 252 42 245.5 42 239 46 232.5 53 226 60 219.5 67 213 72 206.5 74 200 76 193.5 76 187 77 180.5 77 174 78 167.5 79 161 79 154.5 80 148 79 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M148 79 154.5 80 161 79 167.5 79 174 78 180.5 77 187 77 193.5 76 200 76 206.5 74 213 72 219.5 67 226 60 232.5 53 239 46 245.5 42 252 42 258.5 48 265 58 271.5 71 278 86 284.5 100 291 113 297.5 123 304 131 L297.5 132 291 124 284.5 113 278 99 271.5 83 265 67 258.5 53 252 42 245.5 36 239 35 232.5 40 226 47 219.5 55 213 62 206.5 67 200 69 193.5 71 187 71 180.5 72 174 73 167.5 75 161 77 154.5 79 148 80 141.5 80 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M141.5 80 148 80 154.5 79 161 77 167.5 75 174 73 180.5 72 187 71 193.5 71 200 69 206.5 67 213 62 219.5 55 226 47 232.5 40 239 35 245.5 36 252 42 258.5 53 265 67 271.5 83 278 99 284.5 113 291 124 297.5 132 L291 134 284.5 126 278 114 271.5 100 265 84 258.5 67 252 52 245.5 41 239 35 232.5 34 226 38 219.5 45 213 52 206.5 59 200 63 193.5 65 187 65 180.5 66 174 67 167.5 69 161 72 154.5 76 148 78 141.5 80 135 81 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M135 81 141.5 80 148 78 154.5 76 161 72 167.5 69 174 67 180.5 66 187 65 193.5 65 200 63 206.5 59 213 52 219.5 45 226 38 232.5 34 239 35 245.5 41 252 52 258.5 67 265 84 271.5 100 278 114 284.5 126 291 134 L284.5 137 278 128 271.5 117 265 104 258.5 88 252 72 245.5 57 239 46 232.5 40 226 39 219.5 42 213 48 206.5 54 200 59 193.5 61 187 62 180.5 62 174 62 167.5 63 161 66 154.5 70 148 74 141.5 78 135 81 128.5 83 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M128.5 83 135 81 141.5 78 148 74 154.5 70 161 66 167.5 63 174 62 180.5 62 187 62 193.5 61 200 59 206.5 54 213 48 219.5 42 226 39 232.5 40 239 46 245.5 57 252 72 258.5 88 265 104 271.5 117 278 128 284.5 137 L278 140 271.5 132 265 122 258.5 110 252 95 245.5 81 239 67 232.5 57 226 51 219.5 49 213 51 206.5 55 200 59 193.5 62 187 63 180.5 62 174 61 167.5 60 161 62 154.5 65 148 69 141.5 74 135 79 128.5 82 122 84 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M122 84 128.5 82 135 79 141.5 74 148 69 154.5 65 161 62 167.5 60 174 61 180.5 62 187 63 193.5 62 200 59 206.5 55 213 51 219.5 49 226 51 232.5 57 239 67 245.5 81 252 95 258.5 110 265 122 271.5 132 278 140 L271.5 144 265 137 258.5 128 252 117 245.5 105 239 92 232.5 80 226 71 219.5 65 213 63 206.5 64 200 66 193.5 68 187 69 180.5 67 174 65 167.5 63 161 62 154.5 63 148 66 141.5 71 135 76 128.5 81 122 84 115.5 86 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M115.5 86 122 84 128.5 81 135 76 141.5 71 148 66 154.5 63 161 62 167.5 63 174 65 180.5 67 187 69 193.5 68 200 66 206.5 64 213 63 219.5 65 226 71 232.5 80 239 92 245.5 105 252 117 258.5 128 265 137 271.5 144 L265 148 258.5 142 252 134 245.5 125 239 115 232.5 105 226 95 219.5 87 213 82 206.5 79 200 79 193.5 79 187 79 180.5 78 174 75 167.5 71 161 68 154.5 66 148 67 141.5 70 135 74 128.5 79 122 84 115.5 87 109 89 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M109 89 115.5 87 122 84 128.5 79 135 74 141.5 70 148 67 154.5 66 161 68 167.5 71 174 75 180.5 78 187 79 193.5 79 200 79 206.5 79 213 82 219.5 87 226 95 232.5 105 239 115 245.5 125 252 134 258.5 142 265 148 L258.5 151 252 146 245.5 140 239 133 232.5 125 226 117 219.5 109 213 103 206.5 98 200 95 193.5 94 187 93 180.5 91 174 88 167.5 84 161 80 154.5 76 148 74 141.5 74 135 76 128.5 80 122 84 115.5 88 109 91 102.5 92 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M102.5 92 109 91 115.5 88 122 84 128.5 80 135 76 141.5 74 148 74 154.5 76 161 80 167.5 84 174 88 180.5 91 187 93 193.5 94 200 95 206.5 98 213 103 219.5 109 226 117 232.5 125 239 133 245.5 140 252 146 258.5 151 L252 155 245.5 151 239 146 232.5 140 226 134 219.5 128 213 122 206.5 117 200 113 193.5 110 187 107 180.5 105 174 103 167.5 99 161 95 154.5 90 148 86 141.5 84 135 83 128.5 84 122 87 115.5 90 109 93 102.5 95 96 96 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M96 96 102.5 95 109 93 115.5 90 122 87 128.5 84 135 83 141.5 84 148 86 154.5 90 161 95 167.5 99 174 103 180.5 105 187 107 193.5 110 200 113 206.5 117 213 122 219.5 128 226 134 232.5 140 239 146 245.5 151 252 155 L245.5 158 239 155 232.5 151 226 146 219.5 142 213 137 206.5 132 200 128 193.5 124 187 121 180.5 119 174 116 167.5 113 161 109 154.5 105 148 100 141.5 96 135 94 128.5 93 122 93 115.5 95 109 96 102.5 98 96 99 89.5 99 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M89.5 99 96 99 102.5 98 109 96 115.5 95 122 93 128.5 93 135 94 141.5 96 148 100 154.5 105 161 109 167.5 113 174 116 180.5 119 187 121 193.5 124 200 128 206.5 132 213 137 219.5 142 226 146 232.5 151 239 155 245.5 158 L239 161 232.5 158 226 155 219.5 151 213 148 206.5 144 200 140 193.5 137 187 133 180.5 131 174 128 167.5 125 161 122 154.5 118 148 114 141.5 110 135 106 128.5 104 122 102 115.5 102 109 102 102.5 103 96 103 89.5 103 83 103 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M83 103 89.5 103 96 103 102.5 103 109 102 115.5 102 122 102 128.5 104 135 106 141.5 110 148 114 154.5 118 161 122 167.5 125 174 128 180.5 131 187 133 193.5 137 200 140 206.5 144 213 148 219.5 151 226 155 232.5 158 239 161 L232.5 164 226 161 219.5 158 213 155 206.5 152 200 149 193.5 146 187 143 180.5 140 174 137 167.5 135 161 132 154.5 129 148 125 141.5 122 135 118 128.5 115 122 112 115.5 110 109 109 102.5 109 96 108 89.5 108 83 107 76.5 106 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M76.5 106 83 107 89.5 108 96 108 102.5 109 109 109 115.5 110 122 112 128.5 115 135 118 141.5 122 148 125 154.5 129 161 132 167.5 135 174 137 180.5 140 187 143 193.5 146 200 149 206.5 152 213 155 219.5 158 226 161 232.5 164 L226 167 219.5 164 213 161 206.5 159 200 156 193.5 153 187 150 180.5 148 174 145 167.5 143 161 140 154.5 137 148 134 141.5 131 135 128 128.5 125 122 122 115.5 119 109 117 102.5 116 96 114 89.5 113 83 112 76.5 111 70 109 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M70 109 76.5 111 83 112 89.5 113 96 114 102.5 116 109 117 115.5 119 122 122 128.5 125 135 128 141.5 131 148 134 154.5 137 161 140 167.5 143 174 145 180.5 148 187 150 193.5 153 200 156 206.5 159 213 161 219.5 164 226 167 L219.5 169 213 167 206.5 164 200 162 193.5 159 187 157 180.5 154 174 151 167.5 149 161 146 154.5 144 148 141 141.5 139 135 136 128.5 133 122 130 115.5 127 109 125 102.5 123 96 121 89.5 119 83 117 76.5 116 70 114 63.5 112 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M63.5 112 70 114 76.5 116 83 117 89.5 119 96 121 102.5 123 109 125 115.5 127 122 130 128.5 133 135 136 141.5 139 148 141 154.5 144 161 146 167.5 149 174 151 180.5 154 187 157 193.5 159 200 162 206.5 164 213 167 219.5 169 L213 172 206.5 169 200 167 193.5 164 187 162 180.5 159 174 157 167.5 154 161 152 154.5 150 148 147 141.5 145 135 142 128.5 139 122 137 115.5 134 109 132 102.5 129 96 127 89.5 125 83 123 76.5 121 70 119 63.5 117 57 115 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M57 115 63.5 117 70 119 76.5 121 83 123 89.5 125 96 127 102.5 129 109 132 115.5 134 122 137 128.5 139 135 142 141.5 145 148 147 154.5 150 161 152 167.5 154 174 157 180.5 159 187 162 193.5 164 200 167 206.5 169 213 172 L206.5 174 200 172 193.5 169 187 167 180.5 164 174 162 167.5 160 161 157 154.5 155 148 152 141.5 150 135 148 128.5 145 122 143 115.5 140 109 138 102.5 135 96 133 89.5 130 83 128 76.5 126 70 124 63.5 122 57 119 50.5 117 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M50.5 117 57 119 63.5 122 70 124 76.5 126 83 128 89.5 130 96 133 102.5 135 109 138 115.5 140 122 143 128.5 145 135 148 141.5 150 148 152 154.5 155 161 157 167.5 160 174 162 180.5 164 187 167 193.5 169 200 172 206.5 174 L200 176 193.5 174 187 172 180.5 169 174 167 167.5 164 161 162 154.5 160 148 157 141.5 155 135 153 128.5 150 122 148 115.5 145 109 143 102.5 140 96 138 89.5 136 83 133 76.5 131 70 129 63.5 126 57 124 50.5 122 44 120 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path d="M44 120 50.5 122 57 124 63.5 126 70 129 76.5 131 83 133 89.5 136 96 138 102.5 140 109 143 115.5 145 122 148 128.5 150 135 153 141.5 155 148 157 154.5 160 161 162 167.5 164 174 167 180.5 169 187 172 193.5 174 200 176 L193.5 179 187 176 180.5 174 174 172 167.5 169 161 167 154.5 164 148 162 141.5 160 135 157 128.5 155 122 153 115.5 150 109 148 102.5 145 96 143 89.5 141 83 138 76.5 136 70 134 63.5 131 57 129 50.5 127 44 124 37.5 122 Z" stroke="#3678fe" fill="#0e2768" stroke-width=".8"/><path stroke="#7abaff" stroke-width=".65" d="M200 63 193.5 65 187 68 180.5 70 174 72 167.5 74 161 76 154.5 78 148 79 141.5 80 135 81 128.5 83 122 84 115.5 86 109 89 102.5 92 96 96 89.5 99 83 103 76.5 106 70 109 63.5 112 57 115 50.5 117 44 120 37.5 122 "/><path stroke="#7abaff" stroke-width=".65" d="M206.5 65 200 68 193.5 70 187 72 180.5 74 174 76 167.5 78 161 79 154.5 80 148 80 141.5 80 135 81 128.5 82 122 84 115.5 87 109 91 102.5 95 96 99 89.5 103 83 107 76.5 111 70 114 63.5 117 57 119 50.5 122 44 124 "/><path stroke="#7abaff" stroke-width=".65" d="M213 68 206.5 70 200 72 193.5 74 187 76 180.5 78 174 79 167.5 79 161 79 154.5 79 148 78 141.5 78 135 79 128.5 81 122 84 115.5 88 109 93 102.5 98 96 103 89.5 108 83 112 76.5 116 70 119 63.5 122 57 124 50.5 127 "/><path stroke="#7abaff" stroke-width=".65" d="M219.5 70 213 72 206.5 74 200 77 193.5 78 187 79 180.5 80 174 80 167.5 79 161 77 154.5 76 148 74 141.5 74 135 76 128.5 79 122 84 115.5 90 109 96 102.5 103 96 108 89.5 113 83 117 76.5 121 70 124 63.5 126 57 129 "/><path stroke="#7abaff" stroke-width=".65" d="M226 72 219.5 75 213 77 206.5 79 200 80 193.5 81 187 81 180.5 80 174 78 167.5 75 161 72 154.5 70 148 69 141.5 71 135 74 128.5 80 122 87 115.5 95 109 102 102.5 109 96 114 89.5 119 83 123 76.5 126 70 129 63.5 131 "/><path stroke="#7abaff" stroke-width=".65" d="M232.5 75 226 77 219.5 79 213 81 206.5 82 200 82 193.5 82 187 80 180.5 77 174 73 167.5 69 161 66 154.5 65 148 66 141.5 70 135 76 128.5 84 122 93 115.5 102 109 109 102.5 116 96 121 89.5 125 83 128 76.5 131 70 134 "/><path stroke="#7abaff" stroke-width=".65" d="M239 77 232.5 79 226 81 219.5 83 213 84 206.5 84 200 83 193.5 80 187 77 180.5 72 174 67 167.5 63 161 62 154.5 63 148 67 141.5 74 135 83 128.5 93 122 102 115.5 110 109 117 102.5 123 96 127 89.5 130 83 133 76.5 136 "/><path stroke="#7abaff" stroke-width=".65" d="M245.5 79 239 81 232.5 83 226 85 219.5 85 213 85 206.5 84 200 81 193.5 76 187 71 180.5 66 174 62 167.5 60 161 62 154.5 66 148 74 141.5 84 135 94 128.5 104 122 112 115.5 119 109 125 102.5 129 96 133 89.5 136 83 138 "/><path stroke="#7abaff" stroke-width=".65" d="M252 82 245.5 84 239 85 232.5 86 226 87 219.5 86 213 84 206.5 80 200 76 193.5 71 187 65 180.5 62 174 61 167.5 63 161 68 154.5 76 148 86 141.5 96 135 106 128.5 115 122 122 115.5 127 109 132 102.5 135 96 138 89.5 141 "/><path stroke="#7abaff" stroke-width=".65" d="M258.5 84 252 86 245.5 87 239 88 232.5 88 226 86 219.5 83 213 79 206.5 74 200 69 193.5 65 187 62 180.5 62 174 65 167.5 71 161 80 154.5 90 148 100 141.5 110 135 118 128.5 125 122 130 115.5 134 109 138 102.5 140 96 143 "/><path stroke="#7abaff" stroke-width=".65" d="M265 86 258.5 87 252 88 245.5 89 239 88 232.5 85 226 82 219.5 77 213 72 206.5 67 200 63 193.5 61 187 63 180.5 67 174 75 167.5 84 161 95 154.5 105 148 114 141.5 122 135 128 128.5 133 122 137 115.5 140 109 143 102.5 145 "/><path stroke="#7abaff" stroke-width=".65" d="M271.5 88 265 89 258.5 90 252 89 245.5 87 239 84 232.5 79 226 73 219.5 67 213 62 206.5 59 200 59 193.5 62 187 69 180.5 78 174 88 167.5 99 161 109 154.5 118 148 125 141.5 131 135 136 128.5 139 122 143 115.5 145 109 148 "/><path stroke="#7abaff" stroke-width=".65" d="M278 90 271.5 91 265 91 258.5 89 252 86 245.5 81 239 75 232.5 67 226 60 219.5 55 213 52 206.5 54 200 59 193.5 68 187 79 180.5 91 174 103 167.5 113 161 122 154.5 129 148 134 141.5 139 135 142 128.5 145 122 148 115.5 150 "/><path stroke="#7abaff" stroke-width=".65" d="M284.5 92 278 92 271.5 92 265 89 258.5 85 252 78 245.5 70 239 61 232.5 53 226 47 219.5 45 213 48 206.5 55 200 66 193.5 79 187 93 180.5 105 174 116 167.5 125 161 132 154.5 137 148 141 141.5 145 135 148 128.5 150 122 153 "/><path stroke="#7abaff" stroke-width=".65" d="M291 94 284.5 94 278 93 271.5 90 265 84 258.5 76 252 66 245.5 55 239 46 232.5 40 226 38 219.5 42 213 51 206.5 64 200 79 193.5 94 187 107 180.5 119 174 128 167.5 135 161 140 154.5 144 148 147 141.5 150 135 153 128.5 155 "/><path stroke="#7abaff" stroke-width=".65" d="M297.5 96 291 96 284.5 94 278 91 271.5 84 265 75 258.5 64 252 52 245.5 42 239 35 232.5 34 226 39 219.5 49 213 63 206.5 79 200 95 193.5 110 187 121 180.5 131 174 137 167.5 143 161 146 154.5 150 148 152 141.5 155 135 157 "/><path stroke="#7abaff" stroke-width=".65" d="M304 98 297.5 98 291 97 284.5 92 278 86 271.5 76 265 65 258.5 53 252 42 245.5 36 239 35 232.5 40 226 51 219.5 65 213 82 206.5 98 200 113 193.5 124 187 133 180.5 140 174 145 167.5 149 161 152 154.5 155 148 157 141.5 160 "/><path stroke="#7abaff" stroke-width=".65" d="M310.5 101 304 101 297.5 99 291 95 284.5 89 278 80 271.5 69 265 58 258.5 48 252 42 245.5 41 239 46 232.5 57 226 71 219.5 87 213 103 206.5 117 200 128 193.5 137 187 143 180.5 148 174 151 167.5 154 161 157 154.5 160 148 162 "/><path stroke="#7abaff" stroke-width=".65" d="M317 103 310.5 104 304 102 297.5 99 291 94 284.5 86 278 76 271.5 67 265 58 258.5 53 252 52 245.5 57 239 67 232.5 80 226 95 219.5 109 213 122 206.5 132 200 140 193.5 146 187 150 180.5 154 174 157 167.5 160 161 162 154.5 164 "/><path stroke="#7abaff" stroke-width=".65" d="M323.5 106 317 107 310.5 106 304 104 297.5 100 291 93 284.5 86 278 78 271.5 71 265 67 258.5 67 252 72 245.5 81 239 92 232.5 105 226 117 219.5 128 213 137 206.5 144 200 149 193.5 153 187 157 180.5 159 174 162 167.5 164 161 167 "/><path stroke="#7abaff" stroke-width=".65" d="M330 109 323.5 110 317 110 310.5 109 304 106 297.5 102 291 96 284.5 91 278 86 271.5 83 265 84 258.5 88 252 95 245.5 105 239 115 232.5 125 226 134 219.5 142 213 148 206.5 152 200 156 193.5 159 187 162 180.5 164 174 167 167.5 169 "/><path stroke="#7abaff" stroke-width=".65" d="M336.5 112 330 113 323.5 114 317 113 310.5 112 304 110 297.5 106 291 103 284.5 100 278 99 271.5 100 265 104 258.5 110 252 117 245.5 125 239 133 232.5 140 226 146 219.5 151 213 155 206.5 159 200 162 193.5 164 187 167 180.5 169 174 172 "/><path stroke="#7abaff" stroke-width=".65" d="M343 114 336.5 116 330 117 323.5 118 317 118 310.5 117 304 115 297.5 114 291 113 284.5 113 278 114 271.5 117 265 122 258.5 128 252 134 245.5 140 239 146 232.5 151 226 155 219.5 158 213 161 206.5 164 200 167 193.5 169 187 172 180.5 174 "/><path stroke="#7abaff" stroke-width=".65" d="M349.5 117 343 119 336.5 120 330 122 323.5 122 317 123 310.5 123 304 123 297.5 123 291 124 284.5 126 278 128 271.5 132 265 137 258.5 142 252 146 245.5 151 239 155 232.5 158 226 161 219.5 164 213 167 206.5 169 200 172 193.5 174 187 176 "/><path stroke="#7abaff" stroke-width=".65" d="M356 119 349.5 122 343 123 336.5 125 330 127 323.5 128 317 129 310.5 130 304 131 297.5 132 291 134 284.5 137 278 140 271.5 144 265 148 258.5 151 252 155 245.5 158 239 161 232.5 164 226 167 219.5 169 213 172 206.5 174 200 176 193.5 179 "/>
+    <circle class="hot" cx="239" cy="36" r="4" fill="#ceefff" stroke="#509cff"/></g></g>
+  </svg></div>
+      <div class="case-copy"><h2>Simulations <svg class="icon icon-right" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h2><p>Publish a world snapshot and let rendering and analysis finish independently of the next update.</p></div>
+    </a></div>
+    <div class="case-footnote"><div><h2>Is sharing a good fit?</h2><p>If your data fits comfortably on one thread, start with a native Map or array.</p></div>
+      <a class="button secondary" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/use-cases/">Compare alternatives <svg class="icon icon-right" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="wrap">
+    <div class="footer-main">
+      <div><a class="wordmark" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/" aria-label="HeapLark home"><span class="brand-symbol" aria-hidden="true"></span>HeapLark</a><p>Shared immutable collections for JavaScript and TypeScript.</p><a href="https://github.com/natanelia/heaplark">natanelia/heaplark</a></div>
+      <div><h2>Learn</h2><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/">All guides</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/getting-started/">Get started</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/mental-model/">How sharing works</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/collections/">API reference</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/use-cases/">Use cases</a></div>
+      <div><h2>Explore</h2><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/playground/">Playground</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/compare/">Live comparison</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/investigation-benchmark/">Benchmarks</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/lab/">Map lab</a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/benchmarks/">Recorded results</a></div>
+      <div><h2>Project</h2><a href="https://github.com/natanelia/heaplark">GitHub <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://www.npmjs.com/package/heaplark">npm package <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/heaplark/issues">Issues <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="https://github.com/natanelia/heaplark/blob/main/LICENSE">MIT license <svg class="icon icon-external" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M6 18 18 6M6 6h12v12"/></svg></a><a href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/llms.txt">Docs for AI agents <svg class="icon icon-file" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></svg></a></div>
+    </div>
+    <div class="build-info"><span>Source build v0.3.0 · <a href="https://github.com/natanelia/heaplark/commit/c24daf59fd7a194106c23254026671bb20a98b01">c24daf5</a></span><span>No analytics. Benchmarks stay in your browser.</span></div>
+  </div></footer>
+  <dialog class="search-dialog" aria-labelledby="search-title">
+    <div class="search-top"><label id="search-title" for="search-input" class="sr-only">Search the docs</label><svg class="icon icon-search" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5L21 21"/></svg>
+      <input id="search-input" type="search" placeholder="Search guides, methods, and types…" autocomplete="off" aria-describedby="search-status search-help" aria-controls="search-results">
+      <button class="search-close" aria-keyshortcuts="Escape">Esc<span class="sr-only"> Close search</span></button></div>
+    <p id="search-status" role="status">Type a topic to find a guide.</p>
+    <button id="search-retry" class="text-button" type="button" hidden>Retry search</button>
+    <nav aria-label="Search results"><ol id="search-results"></ol></nav>
+    <div id="search-help"><span>↑ ↓ Navigate &nbsp; ↵ Open</span><a class="search-browse" href="/zerocopy/previews/pr-113/f7e336cdc637ad5516fd5bd7391f70c443316f8d/docs/">Browse documentation →</a></div>
+  </dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body></html>
